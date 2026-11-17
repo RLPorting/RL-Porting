@@ -400,7 +400,7 @@ function render(){
     return `<div class="card ${SEL.has(c.code)?'sel':''}" data-c="${c.code}" data-q="${c.qualite||''}" title="${QLAB[c.qualite]||''}"><span class="fav${FAV.has(MODE+':'+c.code)?' on':''}" title="Favori">${FAV.has(MODE+':'+c.code)?'★':'☆'}</span><span class="dot ${c.etat}">${c.variantes?c.variantes.length+(c.blends?(c.variantes.length>1?' ambiances':' ambiance'):(c.variantes.length>1?' variantes':' variante')):LAB[c.etat]}</span>
       <img loading="lazy" decoding="async" src="${vsrc(src)}" onload="this.classList.add('ok')" alt=""><div class="t"><div class="n" title="${c.nom||c.code}">${c.nom||'(sans nom)'}</div><div class="c">${MODE==='voitures'?(c.nb_decals?c.nb_decals+(c.nb_decals>1?' décalcomanies':' décalcomanie'):c.code):c.code}</div></div></div>`}).join('');
   const e=$('#empty');
-  if(!CARS.length){e.style.display='block';e.innerHTML=STATE.miniatures_ok?'Aucune voiture.':'<p>Pas encore de catalogue.</p><p>Ouvre <b>Réglages</b> puis clique sur <b>Mettre à jour le catalogue</b> : l'application lit les objets de ton jeu et fabrique leurs miniatures (quelques minutes à un peu plus d'une heure la première fois).</p>'}
+  if(!CARS.length){e.style.display='block';e.innerHTML=STATE.miniatures_ok?'Aucune voiture.':'<p>Pas encore de catalogue.</p><p>Ouvre <b>Réglages</b> puis clique sur <b>Mettre à jour le catalogue</b> : l’application lit les objets de ton jeu et fabrique leurs miniatures (quelques minutes à un peu plus d’une heure la première fois).</p>'}
   else if(!v.length){e.style.display='block';e.textContent='Aucune voiture ne correspond.'}else e.style.display='none';
   footer();
 }
