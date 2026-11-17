@@ -14,6 +14,7 @@ sys.path.insert(0, BASE + r"\scripts")
 import decals_voiture
 
 args = sys.argv[1:]; sortie = args.pop(0); force = "--force" in args; codes = [a for a in args if not a.startswith("--")]
+AVANT = "--avant-construction" in args      # appelé par lote.py juste avant de construire la voiture : elle n'existe pas encore, et lote.py la construit ensuite
 os.makedirs(DEC, exist_ok=True); os.makedirs(EXP, exist_ok=True)
 
 def run(cmd, env=None, timeout=1800):
@@ -49,7 +50,7 @@ for r in rows:
     dossier = os.path.join(sortie, label); blend = os.path.join(dossier, label + ".blend"); ddec = os.path.join(dossier, "decals")
     st = {"code": code, "nom": nom, "t": time.strftime("%H:%M:%S")}; t0 = time.time()
     try:
-        if not os.path.exists(blend): continue                                    # la voiture n'est pas construite
+        if not os.path.exists(blend) and not AVANT: continue                      # la voiture n'est pas construite
         if os.path.exists(os.path.join(ddec, "decals.json")) and not force: st["etat"] = "deja fait"
         else:
             base, tier = base_et_tier(code)
@@ -85,7 +86,7 @@ for r in rows:
                     if tg: icones[os.path.splitext(p)[0]] = os.path.join(et, "Texture2D", tg[0])
                 idx, ign = decals_voiture.fabriquer(code, tier, ddec, exports, 1024, noms_decal, icones)
                 st.update(etat="ok", paquets=len(pk), sans_cle=sans_cle, decals=len(idx), ignores=len(ign))
-                if idx:                                                            # reconstruire le .blend avec l'emplacement de decalcomanie
+                if idx and not AVANT:                                              # reconstruire le .blend avec l'emplacement de decalcomanie
                     run([PY, "-I", BASE + r"\scripts\lote.py", sortie, "--force", code])
     except Exception as e:
         st["etat"] = "exception: %s" % str(e)[:150]

@@ -76,7 +76,7 @@ def save_cfg(): json.dump(CFG, open(CFG_PATH, "w", encoding="utf-8"), indent=2, 
 save_cfg()
 
 def env_outils():
-    return dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"])
+    return dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"], RL_BALLES=CFG["balles"])
 
 # ------------------------------------------------------------------ vignettes (réduites + détourées, en cache disque)
 # Les miniatures du jeu sont des PNG sur fond noir (256 px) et certaines vues font 2048 px : la page recevait tout en
@@ -152,14 +152,18 @@ def etats_rapport():
             except Exception: pass
     return out
 
-QUAL = None
+QUAL = None; _QUAL_DATE = [None]
 def qualite(paquet="", nom=""):
-    """rareté officielle (items.json : Common, Rare, VeryRare, Import, Exotic, BlackMarket, Limited...) d'un objet, par son paquet ou à défaut son nom"""
+    """rareté officielle (items.json : Common, Rare, VeryRare, Import, Exotic, BlackMarket, Limited...) d'un objet, par son paquet ou à défaut son nom.
+    Relue quand items.json change (bêta : chez un nouvel utilisateur il n'existe pas au lancement, la mise à jour du catalogue le télécharge ensuite)."""
     global QUAL
-    if QUAL is None:
-        QUAL = ({}, {})
+    f_items = os.path.join(CFG["tools"], "telechargements", "items.json")
+    try: date = os.path.getmtime(f_items)
+    except OSError: date = None
+    if QUAL is None or date != _QUAL_DATE[0]:
+        QUAL = ({}, {}); _QUAL_DATE[0] = date
         try:
-            for it in json.load(open(os.path.join(CFG["tools"], "telechargements", "items.json"), encoding="utf-8-sig"))["Items"]:
+            for it in json.load(open(f_items, encoding="utf-8-sig"))["Items"]:
                 q = it.get("Quality", "")
                 if not q: continue
                 QUAL[0].setdefault(os.path.splitext(it.get("AssetPackage", ""))[0].lower(), q)

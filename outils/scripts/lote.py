@@ -32,6 +32,21 @@ for tfc in [f for f in os.listdir(RL) if f.lower().startswith("textures") and f.
         try: os.link(os.path.join(RL, tfc), t)
         except Exception: pass
 
+# roue par défaut (OEM+) : construire_voiture.py pose ses 4 roues à partir de cet export ; sans lui, voiture SANS roues et donc sans rig
+# (bêta 2026-11-17 : absent chez un nouvel utilisateur). Extrait une fois, avant tout le reste.
+ROUE_DEFAUT = os.path.join(EXP, "wheel_oemplus_SF")
+if not os.path.isdir(os.path.join(ROUE_DEFAUT, "StaticMesh3")):
+    pk_r = dispo.get("wheel_oemplus_sf.upk")
+    if pk_r:
+        print("roue par defaut (OEM+) : extraction", flush=True)
+        if not os.path.exists(os.path.join(DEC, pk_r)):
+            run([PY, "-I", BASE + r"\scripts\unpack_rl.py", pk_r], env=dict(os.environ, RL_OUT=DEC))
+        run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", pk_r])
+        if not os.path.isdir(os.path.join(ROUE_DEFAUT, "StaticMesh3")):
+            for d in os.listdir(EXP):                                  # UModel garde la casse du paquet (wheel_oemplus_SF)
+                if d.lower() == "wheel_oemplus_sf" and d != "wheel_oemplus_SF": os.rename(os.path.join(EXP, d), ROUE_DEFAUT)
+    print("roue par defaut :", "ok" if os.path.isdir(os.path.join(ROUE_DEFAUT, "StaticMesh3")) else "ECHEC (voitures sans roues)", flush=True)
+
 rap = open(BASE + r"\lote_rapport.jsonl", "a", encoding="utf-8")
 VERROU_EXPORT = threading.Lock(); VERROU_SORTIE = threading.Lock()
 
@@ -66,6 +81,10 @@ def traiter(r):
                         if not os.path.isdir(os.path.join(ed, "SkeletalMesh3")): st["etat"] = "export sans mesh"
                         elif code.lower() in COMMUN and not os.path.exists(MARQUEUR_COMMUN):      # materiaux partages du paquet Startup.upk, prepares une fois
                             run([PY, "-I", BASE + r"\scripts\preparer_commun.py"], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=1800)
+                        if st["etat"] == "?" and "--sans-decals" not in sys.argv and not os.path.exists(os.path.join(dossier, "decals", "decals.json")):
+                            # décalcomanies préparées AVANT la construction : la voiture sort directement avec son menu de décals (bêta 2026-11-17)
+                            run([PY, "-I", BASE + r"\scripts\lote_decals.py", sortie, "--avant-construction", code],
+                                env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL, RL_MINIATURES=MINIA), timeout=1800)
                 if st["etat"] == "?":                                     # construction Blender : en parallele
                     mini = os.path.join(MINIA, "%s (%s).png" % (nom, code))
                     res = run([BLENDER, "-b", "--factory-startup", "--python", BASE + r"\scripts\construire_voiture.py", "--", ed, code, nom, dossier] + ([mini] if os.path.exists(mini) else []))

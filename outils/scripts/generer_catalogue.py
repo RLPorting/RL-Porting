@@ -91,14 +91,14 @@ def etape3(res):
         if lot:
             subprocess.run([sys.executable, "-I", os.path.join(BASE, "scripts", "unpack_rl.py")] + lot, env=dict(os.environ, RL_OUT=DEC, RL_COOKED=COOKED, RL_TOOLS=BASE),
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW)
-        print("   decryptage %d/%d" % (min(i + 40, len(uniques)), len(uniques)), flush=True)
+        print("   miniatures : lecture du jeu %d/%d" % (min(i + 40, len(uniques)), len(uniques)), flush=True)
     umodel = os.path.join(BASE, "umodel", "umodel_64.exe")
     for i, f in enumerate(uniques):
         nom = f[:-4]
         if not os.path.isdir(os.path.join(EXP, nom)):
             subprocess.run([umodel, "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", nom], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW)
         if i % 100 == 0:
-            print("   export %d/%d" % (i, len(uniques)), flush=True)
+            print("   miniatures : extraction des images %d/%d" % (i, len(uniques)), flush=True)
     ok = 0
     for jpg, f in a_faire:
         td = os.path.join(EXP, f[:-4], "Texture2D")
