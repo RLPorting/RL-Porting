@@ -1,5 +1,6 @@
 """python -I lote_objets.py <dossier_sortie> <export_dir> <slot> <etiquette> [--force] : construit tous les objets (toppers/antennes) (par paquets de 120 par Blender) puis les apercus."""
 import os, sys, subprocess, re
+os.environ.setdefault("BLENDER_USER_EXTENSIONS", os.path.join(os.environ.get("LOCALAPPDATA", ""), "RL Porting", "blender_ext_vide")); os.makedirs(os.environ["BLENDER_USER_EXTENSIONS"], exist_ok=True)   # Blender « usine » : extensions à part (sinon il vide celles de l'utilisateur)
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"); BELOW = 0x00004000
 sortie, ED, SLOT, ETIQ = sys.argv[1:5]; SCRIPT = next((a[9:] for a in sys.argv if a.startswith("--script=")), "construire_objets.py"); force = "--force" in sys.argv; EXP = BASE + "\\" + ED; os.makedirs(sortie, exist_ok=True)

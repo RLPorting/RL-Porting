@@ -2,6 +2,7 @@
 Extrait un ou plusieurs elements du jeu a la demande : decrypte <code>.upk -> UModel -> .blend (« Nom (code)/Nom (code).blend »).
 categories : roues toppers antennes boosts trainees explosions finitions bannieres bordures | maps : <groupe> <Ambiance> <paquet_P> (voir plus bas)"""
 import os, sys, re, subprocess, json
+os.environ.setdefault("BLENDER_USER_EXTENSIONS", os.path.join(os.environ.get("LOCALAPPDATA", ""), "RL Porting", "blender_ext_vide")); os.makedirs(os.environ["BLENDER_USER_EXTENSIONS"], exist_ok=True)   # Blender « usine » : extensions à part (sinon il vide celles de l'utilisateur)
 def _lier_tfc(src, dst):
     """textures pleine resolution (Textures*.tfc du jeu) : lien physique (meme disque), sinon lien symbolique, sinon copie (disques differents : ~21 Go, une seule fois).
     Sans elles UModel n'exporte que les petites versions des textures (balles, roues et voitures floues, normales plates)."""

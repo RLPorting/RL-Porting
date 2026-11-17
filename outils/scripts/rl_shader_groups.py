@@ -47,11 +47,10 @@ def g_normale():
     ng, gi, go = _new_group("RL | Normale DXT5nm",
         [_C("Couleur", (0.5, 0.5, 1, 1)), _F("Alpha", 0.5, 0, 1, "FACTOR"), _F("Force", 1.0, 0, 5)], [("Normale", "NodeSocketVector")])
     sep = _n(ng, "ShaderNodeSeparateColor", "Separer", -600, 100)
-    inv = _n(ng, "ShaderNodeMath", "Inverser Y (OpenGL)", -350, 0, operation="SUBTRACT"); inv.inputs[0].default_value = 1.0
-    comb = _n(ng, "ShaderNodeCombineColor", "Recomposer", -100, 100)
-    nm = _n(ng, "ShaderNodeNormalMap", "Normal Map", 200, 100)
-    _l(ng, gi.outputs["Couleur"], sep.inputs["Color"]); _l(ng, sep.outputs["Green"], inv.inputs[1])
-    _l(ng, gi.outputs["Alpha"], comb.inputs["Red"]); _l(ng, inv.outputs[0], comb.inputs["Green"]); _l(ng, sep.outputs["Blue"], comb.inputs["Blue"])
+    comb = _n(ng, "ShaderNodeCombineColor", "Recomposer (X dans l'alpha)", -100, 100)
+    nm = _n(ng, "ShaderNodeNormalMap", "Normal Map", 200, 100); nm.convention = "DIRECTX"     # convention Unreal (vert inversé) : option du nœud, plus de « 1 - vert » à la main
+    _l(ng, gi.outputs["Couleur"], sep.inputs["Color"])
+    _l(ng, gi.outputs["Alpha"], comb.inputs["Red"]); _l(ng, sep.outputs["Green"], comb.inputs["Green"]); _l(ng, sep.outputs["Blue"], comb.inputs["Blue"])
     _l(ng, comb.outputs[0], nm.inputs["Color"]); _l(ng, gi.outputs["Force"], nm.inputs["Strength"]); _l(ng, nm.outputs["Normal"], go.inputs["Normale"])
     return ng
 
@@ -104,7 +103,7 @@ def g_chassis():
     ng, gi, go = _new_group("RL | Châssis",
         [_C("Diffuse", (0.2, 0.2, 0.2, 1)), _C("Masques (G = phares, R-B = feux arrière)", (0, 0, 0, 1)), _V("Normale"),
          _C("Couleur phares", (0.226548, 0.707292, 1.0, 1)), _F("Force phares", 6.0, 0, 50), _C("Couleur feux arrière", (1, 0, 0, 1)), _F("Force feux arrière", 3.0, 0, 50),
-         _F("Métal", 0.4, 0, 1, "FACTOR"), _F("Rugosité", 0.5, 0, 1, "FACTOR")], [("BSDF", "NodeSocketShader")])
+         _F("Métal", 0.8, 0, 1, "FACTOR"), _F("Rugosité", 0.25, 0, 1, "FACTOR")], [("BSDF", "NodeSocketShader")])
     sep = _n(ng, "ShaderNodeSeparateColor", "Separer masques", -700, -300)
     fg = _n(ng, "ShaderNodeMath", "Phares x force", -450, -150, operation="MULTIPLY")
     ph = _n(ng, "ShaderNodeVectorMath", "Couleur phares", -200, -150, operation="SCALE")

@@ -1,6 +1,7 @@
 """python roues_placement_lot.py : place les roues de chaque voiture déjà construite comme dans le jeu (voir roues_placement.py).
 Les voitures déjà traitées (propriété « roues_placees ») sont sautées par le script lui-même."""
 import os, re, subprocess, sys
+os.environ.setdefault("BLENDER_USER_EXTENSIONS", os.path.join(os.environ.get("LOCALAPPDATA", ""), "RL Porting", "blender_ext_vide")); os.makedirs(os.environ["BLENDER_USER_EXTENSIONS"], exist_ok=True)   # Blender « usine » : extensions à part (sinon il vide celles de l'utilisateur)
 BASE = os.environ.get("RL_TOOLS") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VOIT = os.environ.get("RL_VOITURES") or os.path.join(os.path.dirname(BASE), "Voitures")
 BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")

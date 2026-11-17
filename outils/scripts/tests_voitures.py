@@ -3,6 +3,7 @@ Lance verifier_materiaux.py sur toutes les voitures de la bibliothèque (ou cell
 réparties sur N Blender en parallèle (priorité basse). Résumé à l'écran + rapport tests_voitures.jsonl dans le dossier d'outils.
 Code de sortie 1 s'il y a au moins une erreur (pour s'en servir avant de livrer une modification des scripts de construction)."""
 import os, sys, json, subprocess, glob, concurrent.futures as cf, time
+os.environ.setdefault("BLENDER_USER_EXTENSIONS", os.path.join(os.environ.get("LOCALAPPDATA", ""), "RL Porting", "blender_ext_vide")); os.makedirs(os.environ["BLENDER_USER_EXTENSIONS"], exist_ok=True)   # Blender « usine » : extensions à part (sinon il vide celles de l'utilisateur)
 
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")

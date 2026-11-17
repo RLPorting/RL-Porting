@@ -1,6 +1,7 @@
 """python freins_groupes_lot.py [--force] : ajoute le groupe « RL_Freins » (disques + etriers) aux voitures deja construites (sans les reconstruire).
 Saute celles qui l'ont deja (liste _freins_groupes.json)."""
 import os, re, subprocess, sys, json
+os.environ.setdefault("BLENDER_USER_EXTENSIONS", os.path.join(os.environ.get("LOCALAPPDATA", ""), "RL Porting", "blender_ext_vide")); os.makedirs(os.environ["BLENDER_USER_EXTENSIONS"], exist_ok=True)   # Blender « usine » : extensions à part (sinon il vide celles de l'utilisateur)
 BASE = os.environ.get("RL_TOOLS") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VOIT = os.environ.get("RL_VOITURES") or os.path.join(os.path.dirname(BASE), "Voitures")
 BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")

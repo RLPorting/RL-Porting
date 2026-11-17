@@ -75,8 +75,14 @@ CFG = load_cfg()
 def save_cfg(): json.dump(CFG, open(CFG_PATH, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
 save_cfg()
 
-def env_outils():
-    return dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"], RL_BALLES=CFG["balles"])
+# Les Blender lancés en arrière-plan en mode « usine » (--factory-startup) VIDAIENT les bibliothèques des extensions de
+# l'utilisateur (extensions\.local, ex. Higgsfield : 119 paquets) : on leur donne un dossier d'extensions à part.
+EXT_VIDE = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting", "blender_ext_vide")
+def env_outils(usine=True):
+    e = dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"], RL_BALLES=CFG["balles"])
+    if usine:
+        os.makedirs(EXT_VIDE, exist_ok=True); e["BLENDER_USER_EXTENSIONS"] = EXT_VIDE
+    return e
 
 # ------------------------------------------------------------------ vignettes (réduites + détourées, en cache disque)
 # Les miniatures du jeu sont des PNG sur fond noir (256 px) et certaines vues font 2048 px : la page recevait tout en
@@ -297,6 +303,8 @@ def balles(cat="balles"):
                 m = re.match(r"(.*) \((.*)\)$", d)
                 it = {"code": d, "nom": m.group(1) if m else d, "fichier": "", "etat": "fait", "apercu": os.path.exists(os.path.join(p, "apercu.png")) or os.path.exists(os.path.join(p, "miniature.png")),
                       "qualite": qualite(m.group(2) if m else "", m.group(1) if m else d)}
+                for n_ in ("miniature.png", "apercu.png"):       # version de l'image dans l'adresse : une miniature remplacée s'affiche sans vider le cache
+                    if os.path.exists(os.path.join(p, n_)): it["iv"] = int(os.path.getmtime(os.path.join(p, n_))); break
                 vj = os.path.join(p, "variantes.json")      # groupe de variantes : un seul modele, une matiere par variante
                 if os.path.isfile(vj):
                     try:
@@ -708,7 +716,7 @@ class H(BaseHTTPRequestHandler):
             lb = label(c["nom"], c["code"]); blend = os.path.join(CFG["output"], lb, lb + ".blend")
             subprocess.Popen([CFG["blender"], blend], creationflags=0x00000008 | 0x00000200); return self._json({"ok": True})
         if self.path == "/api/library":
-            res = subprocess.run([CFG["blender"], "-b", "--python", sc("bib_prefs.py"), "--", CFG["output"]], capture_output=True, text=True, env=env_outils(), encoding="utf-8", errors="replace")
+            res = subprocess.run([CFG["blender"], "-b", "--python", sc("bib_prefs.py"), "--", CFG["output"]], capture_output=True, text=True, env=env_outils(usine=False), encoding="utf-8", errors="replace")
             return self._json({"ok": "BIB_OK" in res.stdout, "detail": res.stdout[-200:]})
         return self._json({"erreur": "inconnu"}, 404)
 

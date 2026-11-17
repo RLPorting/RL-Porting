@@ -2,6 +2,7 @@
     python -I lote_balles.py <dossier_balles_sortie>
 Etapes : [1/4] decryptage -> [2/4] export UModel (meshes + textures) -> [3/4] un .blend par balle -> [4/4] apercus."""
 import os, sys, subprocess
+os.environ.setdefault("BLENDER_USER_EXTENSIONS", os.path.join(os.environ.get("LOCALAPPDATA", ""), "RL Porting", "blender_ext_vide")); os.makedirs(os.environ["BLENDER_USER_EXTENSIONS"], exist_ok=True)   # Blender « usine » : extensions à part (sinon il vide celles de l'utilisateur)
 def _lier_tfc(src, dst):
     """textures pleine resolution (Textures*.tfc du jeu) : lien physique (meme disque), sinon lien symbolique, sinon copie (disques differents : ~21 Go, une seule fois).
     Sans elles UModel n'exporte que les petites versions des textures (balles, roues et voitures floues, normales plates)."""

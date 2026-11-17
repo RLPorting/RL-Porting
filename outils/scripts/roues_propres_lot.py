@@ -1,6 +1,7 @@
 """python roues_propres_lot.py [--force] : donne a chaque voiture SA roue quand un jeu de roues de meme nom existe (voitures sous licence...).
 Appariement par nom affiche (« BMW M3 (E30) » <-> « BMW M3 (E30) (wheel_chrisp_SF) »). Saute les voitures deja faites (propriete roues_propres de la collection)."""
 import os, re, subprocess, sys, json
+os.environ.setdefault("BLENDER_USER_EXTENSIONS", os.path.join(os.environ.get("LOCALAPPDATA", ""), "RL Porting", "blender_ext_vide")); os.makedirs(os.environ["BLENDER_USER_EXTENSIONS"], exist_ok=True)   # Blender « usine » : extensions à part (sinon il vide celles de l'utilisateur)
 BASE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")
 SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "roues_propres.py")

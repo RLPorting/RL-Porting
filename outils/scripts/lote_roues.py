@@ -1,5 +1,6 @@
 """python -I lote_roues.py <dossier_sortie> [--force] : construit toutes les roues (par paquets de 120 par Blender) puis les apercus."""
 import os, sys, subprocess, re
+os.environ.setdefault("BLENDER_USER_EXTENSIONS", os.path.join(os.environ.get("LOCALAPPDATA", ""), "RL Porting", "blender_ext_vide")); os.makedirs(os.environ["BLENDER_USER_EXTENSIONS"], exist_ok=True)   # Blender « usine » : extensions à part (sinon il vide celles de l'utilisateur)
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"); BELOW = 0x00004000
 sortie = sys.argv[1]; force = "--force" in sys.argv; EXP = BASE + r"\export_roues"; os.makedirs(sortie, exist_ok=True)

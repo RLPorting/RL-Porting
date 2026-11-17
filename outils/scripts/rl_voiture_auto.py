@@ -219,7 +219,7 @@ def groupe_chassis(prefix, D, N, M, mic):
     _sock(ng, "Force phares", "NodeSocketFloat", f_ph, 0, 50, pl)
     _sock(ng, "Couleur feux arrière", "NodeSocketColor", v.get("TailLightColor", (1, 0, 0, 1))[:3] + (1,), panel=pl)
     _sock(ng, "Force feux arrière", "NodeSocketFloat", f_ar, 0, 50, pl)
-    _sock(ng, "Métal", "NodeSocketFloat", 0.4, 0, 1, ps, True); _sock(ng, "Rugosité", "NodeSocketFloat", 0.5, 0, 1, ps, True)
+    _sock(ng, "Métal", "NodeSocketFloat", 0.8, 0, 1, ps, True); _sock(ng, "Rugosité", "NodeSocketFloat", 0.25, 0, 1, ps, True)   # 2026-11-17 : plus brillant (validé sur rendus)
     _sock(ng, "BSDF", "NodeSocketShader", out=True)
     uv = _uv(ng, -1300, 0)
     tD = _tex(ng, uv, D, True, -1000, 350, "Diffuse"); tN = _tex(ng, uv, N, False, -1000, -50, "Normale"); tM = _tex(ng, uv, M, False, -1000, -450, "Masques (lumières)")

@@ -398,7 +398,7 @@ function render(){
       <div class="ico"><i class="ic ${ICOSON[MODE]||'ic-hymne'}"></i></div><div class="t"><div class="n" title="${c.nom}">${c.nom}</div><div class="c">${MODE!=='hymnes'?c.n+(c.n>1?' sons':' son'):'Hymne'}</div></div></div>`).join('');
     $('#empty').style.display=v.length?'none':'block';if(!v.length)$('#empty').textContent='Aucun son ne correspond.';footer();return}
   g.innerHTML=v.map(c=>{
-    const src=MODE!=='voitures'?'/balleimg?cat='+MODE+'&l='+encodeURIComponent(c.code):((rend&&c.apercu)?'/apercu?code='+encodeURIComponent(c.code):'/thumb?f='+encodeURIComponent(c.fichier));
+    const src=MODE!=='voitures'?'/balleimg?cat='+MODE+'&l='+encodeURIComponent(c.code)+(c.iv?'&v='+c.iv:''):((rend&&c.apercu)?'/apercu?code='+encodeURIComponent(c.code):'/thumb?f='+encodeURIComponent(c.fichier));
     return `<div class="card ${SEL.has(c.code)?'sel':''}" data-c="${c.code}" data-q="${c.qualite||''}" title="${QLAB[c.qualite]||''}"><span class="fav${FAV.has(MODE+':'+c.code)?' on':''}" title="Favori">${FAV.has(MODE+':'+c.code)?'★':'☆'}</span><span class="dot ${c.etat}">${c.variantes?c.variantes.length+(c.blends?(c.variantes.length>1?' ambiances':' ambiance'):(c.variantes.length>1?' variantes':' variante')):LAB[c.etat]}</span>
       <img loading="lazy" decoding="async" src="${vsrc(src)}" onload="this.classList.add('ok')" alt=""><div class="t"><div class="n" title="${c.nom||c.code}">${c.nom||'(sans nom)'}</div><div class="c">${MODE==='voitures'?(c.nb_decals?c.nb_decals+(c.nb_decals>1?' décalcomanies':' décalcomanie'):c.code):c.code}</div></div></div>`}).join('');
   const e=$('#empty');
@@ -639,7 +639,7 @@ async function poll(){
 // ---------------------------------------------------------------- Tenue : voiture + roues + antenne + topper (+ décal) en un clic
 const TENUE={voiture:null,roues:null,antennes:null,toppers:null,decal:0,peinture:null},TNOM={},TVAR={};
 const TDEF=[['voiture','Voiture','🚗'],['roues','Roues','◎'],['antennes','Antenne','📡'],['toppers','Topper','🎩'],['decal','Décal','✦']];
-function imgDe(cat,it){return cat==='voiture'?'/thumb?f='+encodeURIComponent(it.fichier):'/balleimg?cat='+cat+'&l='+encodeURIComponent(it.code)}
+function imgDe(cat,it){return cat==='voiture'?'/thumb?f='+encodeURIComponent(it.fichier):'/balleimg?cat='+cat+'&l='+encodeURIComponent(it.code)+(it.iv?'&v='+it.iv:'')}
 function tenueDessin(){
   $('#slots').innerHTML=TDEF.map(([k,t,ico])=>{
     const v=TENUE[k],nom=TNOM[k],pas=k==='decal'&&!TENUE.voiture;
