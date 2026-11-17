@@ -4,6 +4,16 @@ Etapes : (1) decrypte les packages d'icones Body_*_T_SF.upk nouveaux ; si des cl
 (CrunchyRL/RLUPKTools, depot public) et reessaie ; (2) exporte les miniatures nouvelles avec UModel ; (3) met a jour items.json (noms) ;
 (4) relance make_icones.py (vignettes, index CSV, planches). Chaque etape ecrit une ligne « [n/4] ... » lue par l'interface."""
 import os, sys, subprocess, time, urllib.request, json
+def _lier_tfc(src, dst):
+    """textures pleine resolution (Textures*.tfc du jeu) : lien physique (meme disque), sinon lien symbolique, sinon copie (disques differents : ~21 Go, une seule fois).
+    Sans elles UModel n'exporte que les petites versions des textures (balles, roues et voitures floues, normales plates)."""
+    import shutil
+    for f in (os.link, os.symlink):
+        try: f(src, dst); return
+        except Exception: pass
+    print("textures pleine resolution : copie de %s (%d Mo), une seule fois..." % (os.path.basename(src), os.path.getsize(src) >> 20), flush=True)
+    try: shutil.copyfile(src, dst + ".part"); os.replace(dst + ".part", dst)
+    except Exception as e: print("textures pleine resolution indisponibles (%s : %s)" % (os.path.basename(src), e), flush=True)
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 COOKED = os.environ.get("RL_COOKED", r"C:\Program Files\Epic Games\rocketleague\TAGame\CookedPCConsole")
 PY = os.environ.get("RL_PYTHON", sys.executable)
@@ -27,9 +37,11 @@ def telecharger(nom, dest):
 os.makedirs(DEC, exist_ok=True); os.makedirs(EXP, exist_ok=True)
 for tfc in [f for f in os.listdir(COOKED) if f.lower().startswith("textures") and f.lower().endswith(".tfc")]:
     t = os.path.join(DEC, tfc)
+    if os.path.exists(t) and not os.path.samefile(t, os.path.join(COOKED, tfc)):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
+        try: os.remove(t)
+        except OSError: pass
     if not os.path.exists(t):
-        try: os.link(os.path.join(COOKED, tfc), t)
-        except Exception: pass
+        _lier_tfc(os.path.join(COOKED, tfc), t)
 
 # ---- 1. decryptage ----
 paquets = sorted(f for f in os.listdir(COOKED) if f.lower().startswith("body_") and f.lower().endswith("_t_sf.upk"))

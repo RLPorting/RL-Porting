@@ -2,6 +2,16 @@
     python -I lote_balles.py <dossier_balles_sortie>
 Etapes : [1/4] decryptage -> [2/4] export UModel (meshes + textures) -> [3/4] un .blend par balle -> [4/4] apercus."""
 import os, sys, subprocess
+def _lier_tfc(src, dst):
+    """textures pleine resolution (Textures*.tfc du jeu) : lien physique (meme disque), sinon lien symbolique, sinon copie (disques differents : ~21 Go, une seule fois).
+    Sans elles UModel n'exporte que les petites versions des textures (balles, roues et voitures floues, normales plates)."""
+    import shutil
+    for f in (os.link, os.symlink):
+        try: f(src, dst); return
+        except Exception: pass
+    print("textures pleine resolution : copie de %s (%d Mo), une seule fois..." % (os.path.basename(src), os.path.getsize(src) >> 20), flush=True)
+    try: shutil.copyfile(src, dst + ".part"); os.replace(dst + ".part", dst)
+    except Exception as e: print("textures pleine resolution indisponibles (%s : %s)" % (os.path.basename(src), e), flush=True)
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RL = os.environ.get("RL_COOKED", r"C:\Program Files\Epic Games\rocketleague\TAGame\CookedPCConsole")
 PY = os.environ.get("RL_PYTHON", sys.executable)
@@ -16,9 +26,11 @@ def run(cmd, env=None, timeout=1800):
 
 for tfc in [f for f in os.listdir(RL) if f.lower().startswith("textures") and f.lower().endswith(".tfc")]:
     t = os.path.join(DEC, tfc)
+    if os.path.exists(t) and not os.path.samefile(t, os.path.join(RL, tfc)):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
+        try: os.remove(t)
+        except OSError: pass
     if not os.path.exists(t):
-        try: os.link(os.path.join(RL, tfc), t)
-        except Exception: pass
+        _lier_tfc(os.path.join(RL, tfc), t)
 print("[1/4] decryptage de Mutators_Balls_SF.upk", flush=True)
 if not os.path.exists(os.path.join(DEC, "Mutators_Balls_SF.upk")):
     run([PY, "-I", BASE + r"\scripts\unpack_rl.py", "Mutators_Balls_SF.upk"], env=dict(os.environ, RL_OUT=DEC, RL_TOOLS=BASE, RL_COOKED=RL))

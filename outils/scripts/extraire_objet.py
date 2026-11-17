@@ -2,6 +2,16 @@
 Extrait un ou plusieurs elements du jeu a la demande : decrypte <code>.upk -> UModel -> .blend (« Nom (code)/Nom (code).blend »).
 categories : roues toppers antennes boosts trainees explosions finitions bannieres bordures | maps : <groupe> <Ambiance> <paquet_P> (voir plus bas)"""
 import os, sys, re, subprocess, json
+def _lier_tfc(src, dst):
+    """textures pleine resolution (Textures*.tfc du jeu) : lien physique (meme disque), sinon lien symbolique, sinon copie (disques differents : ~21 Go, une seule fois).
+    Sans elles UModel n'exporte que les petites versions des textures (balles, roues et voitures floues, normales plates)."""
+    import shutil
+    for f in (os.link, os.symlink):
+        try: f(src, dst); return
+        except Exception: pass
+    print("textures pleine resolution : copie de %s (%d Mo), une seule fois..." % (os.path.basename(src), os.path.getsize(src) >> 20), flush=True)
+    try: shutil.copyfile(src, dst + ".part"); os.replace(dst + ".part", dst)
+    except Exception as e: print("textures pleine resolution indisponibles (%s : %s)" % (os.path.basename(src), e), flush=True)
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 COOKED = os.environ.get("RL_COOKED", r"C:\Program Files\Epic Games\rocketleague\TAGame\CookedPCConsole")
 BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")
@@ -16,11 +26,11 @@ def lier_tfc(dec):
     for f in os.listdir(COOKED):
         if f.lower().endswith(".tfc") and f.lower().startswith("textures"):
             t = os.path.join(dec, f)
+            if os.path.exists(t) and not os.path.samefile(t, os.path.join(COOKED, f)):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
+                try: os.remove(t)
+                except OSError: pass
             if not os.path.exists(t):
-                try: os.link(os.path.join(COOKED, f), t)
-                except Exception:
-                    try: os.symlink(os.path.join(COOKED, f), t)
-                    except Exception: print("textures pleine resolution indisponibles (liaison de %s impossible)" % f, flush=True)
+                _lier_tfc(os.path.join(COOKED, f), t)
 
 def trouver(code):
     for f in os.listdir(COOKED):

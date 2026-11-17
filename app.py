@@ -137,7 +137,8 @@ def vignette(path, largeur=0, detour=False):
         im.save(tmp, "PNG", optimize=False); os.replace(tmp, out)
         return out
     except Exception:
-        return path
+        # image illisible ou en cours d'écriture (miniature tronquée) : on ne la renvoie jamais telle quelle, le navigateur l'afficherait corrompue
+        return ""
 
 # ------------------------------------------------------------------ catalogue
 def label(nom, code):
@@ -571,6 +572,7 @@ class H(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             w = int(q.get("w", ["0"])[0] or 0) if q.get("w", ["0"])[0].isdigit() else 0
             path = vignette(path, min(w, 1024), q.get("d", ["0"])[0] == "1")
+            if not path: return self._json({"erreur": "image illisible"}, 404)
             if path.endswith(".png"): ctype = "image/png"
             st = os.stat(path); etag = '"%x-%x"' % (int(st.st_mtime), st.st_size)
             if self.headers.get("If-None-Match") == etag:            # déjà dans le cache du navigateur
@@ -583,7 +585,7 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(z - a + 1)); self.send_header("Accept-Ranges", "bytes"); self.end_headers(); self.wfile.write(b[a:z + 1]); return
             self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b)))
             if ctype.startswith("audio/"): self.send_header("Accept-Ranges", "bytes")
-            self.send_header("ETag", etag); self.send_header("Cache-Control", "max-age=604800, must-revalidate"); self.end_headers(); self.wfile.write(b); return
+            self.send_header("ETag", etag); self.send_header("Cache-Control", "no-cache"); self.end_headers(); self.wfile.write(b); return
         b = open(path, "rb").read()
         if ctype.startswith("text/html"): b = b.replace(b"__RL_JETON__", JETON.encode("ascii"))
         self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store" if ctype.startswith("text/html") else "max-age=60"); self.end_headers(); self.wfile.write(b)

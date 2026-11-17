@@ -4,6 +4,16 @@ Reprend la ou il s'est arrete (saute ce qui existe deja). Rapport : lote_rapport
 Parallele (audit 2026-11-17, mesure x3,45 avec 4 Blender) : dechiffrement + UModel restent UN A LA FOIS (ils ecrivent des fichiers
 partages : .tfc, paquets communs) ; seules la construction Blender et l'apercu tournent a plusieurs. --workers=N ou RL_WORKERS (defaut 1)."""
 import csv, os, sys, json, subprocess, time, re, threading, concurrent.futures as cf
+def _lier_tfc(src, dst):
+    """textures pleine resolution (Textures*.tfc du jeu) : lien physique (meme disque), sinon lien symbolique, sinon copie (disques differents : ~21 Go, une seule fois).
+    Sans elles UModel n'exporte que les petites versions des textures (balles, roues et voitures floues, normales plates)."""
+    import shutil
+    for f in (os.link, os.symlink):
+        try: f(src, dst); return
+        except Exception: pass
+    print("textures pleine resolution : copie de %s (%d Mo), une seule fois..." % (os.path.basename(src), os.path.getsize(src) >> 20), flush=True)
+    try: shutil.copyfile(src, dst + ".part"); os.replace(dst + ".part", dst)
+    except Exception as e: print("textures pleine resolution indisponibles (%s : %s)" % (os.path.basename(src), e), flush=True)
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RL = os.environ.get("RL_COOKED", r"C:\Program Files\Epic Games\rocketleague\TAGame\CookedPCConsole")
 PY = os.environ.get("RL_PYTHON", sys.executable)
@@ -28,9 +38,11 @@ rows = list(csv.DictReader(open(MINIA + r"\Index des voitures.csv", encoding="ut
 if codes: rows = [r for r in rows if r["Code"] in codes]
 for tfc in [f for f in os.listdir(RL) if f.lower().startswith("textures") and f.lower().endswith(".tfc")]:
     t = os.path.join(DEC, tfc)
+    if os.path.exists(t) and not os.path.samefile(t, os.path.join(RL, tfc)):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
+        try: os.remove(t)
+        except OSError: pass
     if not os.path.exists(t):
-        try: os.link(os.path.join(RL, tfc), t)
-        except Exception: pass
+        _lier_tfc(os.path.join(RL, tfc), t)
 
 # roue par défaut (OEM+) : construire_voiture.py pose ses 4 roues à partir de cet export ; sans lui, voiture SANS roues et donc sans rig
 # (bêta 2026-11-17 : absent chez un nouvel utilisateur). Extrait une fois, avant tout le reste.

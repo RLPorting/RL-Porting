@@ -179,7 +179,9 @@ body.modetenue #tenue,body.modetenue .titretenue{margin-right:0}
 .card{content-visibility:auto;contain-intrinsic-size:auto 170px}
 .card .t{position:relative}
 .card::before{content:"";position:absolute;left:8px;right:8px;top:8px;aspect-ratio:1;border-radius:7px;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.05) 50%,transparent 70%) 0 0/200% 100%;animation:charge 1.2s linear infinite;pointer-events:none}
-.card:has(img.ok)::before{display:none}
+.card:has(img.ok)::before{display:none}.card img.ko{visibility:hidden}
+/* sélecteur de la Tenue : pas de content-visibility (les cartes s'écrasaient à 2 px) ; l'image est visible dès le début, sans effet de chargement */
+#pGrid{grid-auto-rows:max-content;align-content:start}#pGrid .card{content-visibility:visible;contain-intrinsic-size:none}#pGrid .card::before{display:none}#pGrid .card img{opacity:1;aspect-ratio:1;object-fit:contain}
 @keyframes charge{to{background-position:-200% 0}}
 .card .n{color:color-mix(in srgb,var(--q) 75%,#fff)}
 .card:not([data-q]) .n,.card[data-q=""] .n{color:#e9e9ec}
@@ -685,7 +687,7 @@ function choixListe(){
   let L,src;
   if(g){L=g.variantes.filter(v=>!q||v.nom.toLowerCase().includes(q));src=v=>`/varmini?cat=${k}&l=${encodeURIComponent(g.code)}&v=${encodeURIComponent(v.code)}`}
   else{L=PK.items.filter(c=>!q||(c.nom+' '+c.code).toLowerCase().includes(q));src=c=>c.aucun?'':(k==='decal'?`/decalmini?code=${encodeURIComponent(TENUE.voiture)}&n=${c.code}`:imgDe(k,c))}
-  $('#pGrid').innerHTML=(g?'<div class="card" data-retour="1"><div class="t"><div class="n">← Retour</div></div></div>':'')+L.map((c,i)=>`<div class="card" data-i="${i}">${c.aucun?'<div class="slot"><div class="im">✕</div></div>':`<img loading="lazy" src="${src(c)}" alt="">`}<div class="t"><div class="n" title="${c.nom}">${c.nom}</div>${c.variantes&&!g?`<div class="c">${c.variantes.length} variantes</div>`:''}</div></div>`).join('');
+  $('#pGrid').innerHTML=(g?'<div class="card" data-retour="1"><div class="t"><div class="n">← Retour</div></div></div>':'')+L.map((c,i)=>`<div class="card" data-i="${i}">${c.aucun?'<div class="slot"><div class="im">✕</div></div>':`<img loading="lazy" decoding="async" src="${vsrc(src(c),k==='voiture'?256:160)}" onload="this.classList.add('ok')" alt="">`}<div class="t"><div class="n" title="${c.nom}">${c.nom}</div>${c.variantes&&!g?`<div class="c">${c.variantes.length} variantes</div>`:''}</div></div>`).join('');
   PK.vue=L}
 $('#pQ').oninput=choixListe;
 $('#pX').onclick=()=>$('#pick').classList.remove('on');
@@ -721,6 +723,9 @@ $('#bSauve').onclick=async()=>{
   const nom=$('#tNom').value.trim();if(!TENUE.voiture){toast('Choisis au moins une voiture.',3000);return}
   if(!nom){toast('Donne un nom à la tenue.',3000);$('#tNom').focus();return}
   const r=await j('/api/tenue_save',{nom,tenue:TENUE,noms:TNOM,variantes:TVAR});toast(r.ok?'Tenue sauvée':(r.erreur||'Échec'),2500);tenuesListe()};
+/* image qui ne charge pas (miniature en cours d'écriture, serveur occupé) : un nouvel essai, puis la tuile reste propre avec son nom au lieu d'un vide qui clignote */
+document.addEventListener('error',e=>{const i=e.target;if(!i||i.tagName!=='IMG'||!i.closest('.card'))return;
+  if(!i.dataset.r){i.dataset.r='1';setTimeout(()=>{i.src=i.src+(i.src.includes('?')?'&':'?')+'r=1'},1500)}else i.classList.add('ok','ko')},true);
 tenuesListe();
 load();poll();tenueDessin();precharger();
 </script>

@@ -4,6 +4,16 @@ les convertit (decals_voiture.py -> <voiture>\\decals\\decal_0001.png... + decal
     python -I lote_decals.py <dossier_voitures> [--force] [code1 code2 ...]
 Rattachement : packages « skin_<code sans tier>_*_SF.upk » + decals de items.json dont le nom commence par « <Nom de la voiture>: »."""
 import csv, os, sys, json, re, subprocess, time
+def _lier_tfc(src, dst):
+    """textures pleine resolution (Textures*.tfc du jeu) : lien physique (meme disque), sinon lien symbolique, sinon copie (disques differents : ~21 Go, une seule fois).
+    Sans elles UModel n'exporte que les petites versions des textures (balles, roues et voitures floues, normales plates)."""
+    import shutil
+    for f in (os.link, os.symlink):
+        try: f(src, dst); return
+        except Exception: pass
+    print("textures pleine resolution : copie de %s (%d Mo), une seule fois..." % (os.path.basename(src), os.path.getsize(src) >> 20), flush=True)
+    try: shutil.copyfile(src, dst + ".part"); os.replace(dst + ".part", dst)
+    except Exception as e: print("textures pleine resolution indisponibles (%s : %s)" % (os.path.basename(src), e), flush=True)
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RL = os.environ.get("RL_COOKED", r"C:\Program Files\Epic Games\rocketleague\TAGame\CookedPCConsole")
 PY = os.environ.get("RL_PYTHON", sys.executable)
@@ -31,9 +41,11 @@ EXP_ICO = BASE + r"\export_decals_icones"; os.makedirs(EXP_ICO, exist_ok=True)
 
 for tfc in [f for f in os.listdir(RL) if f.lower().startswith("textures") and f.lower().endswith(".tfc")]:
     t = os.path.join(DEC, tfc)
+    if os.path.exists(t) and not os.path.samefile(t, os.path.join(RL, tfc)):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
+        try: os.remove(t)
+        except OSError: pass
     if not os.path.exists(t):
-        try: os.link(os.path.join(RL, tfc), t)
-        except Exception: pass
+        _lier_tfc(os.path.join(RL, tfc), t)
 
 def base_et_tier(code):
     m = re.search(r"(?i)_?(?:t|tier)(\d+)$", code)

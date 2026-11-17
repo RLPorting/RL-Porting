@@ -48,14 +48,30 @@ def corps_de(arm):
 # ----------------------------------------------------------------------------------------------------------------------
 # Construction
 # ----------------------------------------------------------------------------------------------------------------------
+COLL_FORMES = "RL Formes rig"   # UNE collection partagée par toutes les voitures de la scène, désactivée dans la vue (les os affichent quand même leurs formes)
+
+
+def _collection_formes():
+    col = bpy.data.collections.get(COLL_FORMES) or bpy.data.collections.new(COLL_FORMES)
+    sc = bpy.context.scene.collection
+    if col.name not in sc.children:
+        sc.children.link(col)
+    col.hide_viewport = True; col.hide_render = True
+    return col
+
+
 def forme(nom, polylignes, couleur=(1, 1, 1, 1)):
-    """Objet-courbe (fils seulement) rangé dans « Formes rig », utilisé comme forme d'os."""
-    nom = nom + SUF[0]
-    col = bpy.data.collections.get("Formes rig" + SUF[0]) or bpy.data.collections.new("Formes rig" + SUF[0])
-    parent = CIBLE[0] or bpy.context.scene.collection
-    if col.name not in parent.children:
-        parent.children.link(col)
+    """Objet-courbe (fils seulement) utilisé comme forme d'os. Partagé : s'il existe déjà avec le même dessin, on le réutilise
+    (avant, chaque voiture importée recréait ses 8 formes, et 3 d'entre elles restaient visibles au centre du monde)."""
+    import zlib
+    sig = zlib.crc32(repr(polylignes).encode()) & 0x7fffffff   # propriété Blender = entier 32 bits signé
+    col = _collection_formes()
     old = bpy.data.objects.get(nom)
+    if old is not None and old.type == "CURVE" and old.get("rl_forme_sig") == sig:
+        if col.name not in [c.name for c in old.users_collection]:
+            col.objects.link(old)
+        old.hide_viewport = True; old.hide_render = True
+        return old
     if old:
         bpy.data.objects.remove(old, do_unlink=True)
     cu = bpy.data.curves.new(nom, "CURVE"); cu.dimensions = "3D"
@@ -65,7 +81,8 @@ def forme(nom, polylignes, couleur=(1, 1, 1, 1)):
             pt.co = (x, y, z, 1)
         sp.use_cyclic_u = cyc
     ob = bpy.data.objects.new(nom, cu); col.objects.link(ob)
-    ob.hide_render = True
+    ob["rl_forme_sig"] = sig
+    ob.hide_viewport = True; ob.hide_render = True
     return ob
 
 
@@ -121,20 +138,31 @@ def formes(L, W, H):
     fl = lambda x0, y0, x1, y1: [(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)]
     F = {}
     # flèche au sol (comme sur la référence) : grande flèche vers l'avant + cadre
-    F["racine"] = forme("FORME_racine", _forme_rigacar("root", "XY"))
-    F["roue"] = forme("FORME_roue", _forme_rigacar("roue", "XY"))
-    F["direction"] = forme("FORME_direction", _forme_rigacar("steering", "XY"))        # double flèche droite, devant : on la glisse de gauche à droite
-    F["drift"] = forme("FORME_drift", _forme_rigacar("direction", "XY"))              # arc, derrière : on le tourne pour mettre la voiture en dérapage
-    bas = [(-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1)]
-    haut = [(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)]
-    F["caisse"] = forme("FORME_caisse", _forme_rigacar("suspension", "XY"))
-    F["frein"] = forme("FORME_frein", _forme_rigacar("frein", "XY"))
-    F["ressort"] = forme("FORME_ressort", _forme_rigacar("ressort", "XY"))
-    F["capteur"] = forme("FORME_capteur", _forme_rigacar("capteur", "XY"))
-    for k, polys in FORMES_PERSO.items():          # tes formes retouchées remplacent celles de Rigacar
-        if k in F:
-            F[k] = forme("FORME_" + k, polys)
+    src = {"racine": ("root", None), "roue": ("roue", None), "direction": ("steering", None),   # direction : double flèche devant (gauche/droite)
+           "drift": ("direction", None), "caisse": ("suspension", None), "frein": ("frein", None),      # drift : arc derrière (dérapage)
+           "ressort": ("ressort", None), "capteur": ("capteur", None)}
+    for k, (cle, _) in src.items():                 # tes formes retouchées (FORMES_PERSO) remplacent celles de Rigacar
+        F[k] = forme("FORME_" + k, FORMES_PERSO.get(k) or _forme_rigacar(cle, "XY"))
     return F
+
+
+def _invisible_au_rendu(ob):
+    """La hitbox ne doit jamais apparaître en vue Rendu (Cycles / EEVEE dans la fenêtre ignorent « hide_render ») :
+    aucun rayon ne la voit + matière 100 % transparente par sécurité. Elle reste visible en fil de fer en vue Solide."""
+    for a in ("visible_camera", "visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter", "visible_shadow"):
+        if hasattr(ob, a):
+            setattr(ob, a, False)
+    mat = bpy.data.materials.get("RL Hitbox invisible")
+    if mat is None:
+        mat = bpy.data.materials.new("RL Hitbox invisible")
+        mat.use_nodes = True
+        nt = mat.node_tree; nt.nodes.clear()
+        tr = nt.nodes.new("ShaderNodeBsdfTransparent"); out = nt.nodes.new("ShaderNodeOutputMaterial")
+        nt.links.new(tr.outputs[0], out.inputs[0])
+        if hasattr(mat, "surface_render_method"):
+            mat.surface_render_method = "BLENDED"
+        mat.diffuse_color = (1, 1, 1, 0)
+    ob.data.materials.clear(); ob.data.materials.append(mat)
 
 
 def creer_collision(arm):
@@ -172,6 +200,7 @@ def creer_collision(arm):
     ob = bpy.data.objects.new("COL_Voiture" + SUF[0], me)
     (CIBLE[0] or bpy.context.scene.collection).objects.link(ob)
     ob.display_type = "WIRE"; ob.hide_render = True; ob.show_in_front = False
+    _invisible_au_rendu(ob)
     ob.parent = arm; ob.parent_type = "BONE"; ob.parent_bone = "body"
     bone = arm.data.bones["body"]
     ob.matrix_parent_inverse = (bone.matrix_local @ Matrix.Translation((0, bone.length, 0))).inverted()   # coordonnées du mesh = repos du squelette
@@ -340,8 +369,6 @@ def construire(arm=None):
                 v2 = dd.variables.new(); v2.name = "s"; v2.type = "SINGLE_PROP"; v2.targets[0].id = arm; v2.targets[0].data_path = pr("Sol susp " + nom[-3:])
     bpy.ops.object.mode_set(mode="OBJECT")
     creer_collision(arm)
-    for n in ("racine", "roue", "direction", "caisse", "capteur"):
-        F[n].hide_set(True)
     bpy.context.view_layer.update()
     return arm
 

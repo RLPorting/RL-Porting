@@ -111,7 +111,10 @@ def etape3(res):
         try:
             im = Image.open(os.path.join(td, th)).convert("RGBA")
             fond = Image.new("RGBA", im.size, (14, 16, 20, 255)); fond.alpha_composite(im)
-            fond.convert("RGB").resize((160, 160)).save(jpg, quality=85); ok += 1
+            rgb = fond.convert("RGB").resize((160, 160))
+            if "thumbnail" not in th.lower() and max(b - a for a, b in rgb.getextrema()) < 24:    # pas de vignette dans le paquet et texture quelconque (unie) : mieux vaut pas d'image qu'une image fausse
+                continue
+            tmp = jpg + ".tmp"; rgb.save(tmp, "JPEG", quality=85); os.replace(tmp, jpg); ok += 1    # écriture atomique : la page ne lit jamais un fichier à moitié écrit
         except Exception:
             pass
     print("   miniatures ecrites : %d/%d" % (ok, len(a_faire)), flush=True)

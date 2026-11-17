@@ -10,7 +10,9 @@ args = sys.argv[sys.argv.index("--") + 1:]
 EXPD, SORTIE = args[0], args[1]; PAQUETS = [a for a in args[2:] if not a.startswith("--") and not a.startswith("@")]
 for _a in args[2:]:
     if _a.startswith("@"): PAQUETS += [l.strip() for l in open(_a[1:], encoding="utf-8") if l.strip()]
-TIRE_V_BAS = True        # partie entiere de V = 0 -> pneu ; >= 1 -> jante (a verifier visuellement)
+# jante / pneu : dans les maillages du jeu le pneu est decale de 1 (ou plus) en U dans la grille d'UV (mesure sur membrane, aftershock : les faces a u != 0 sont les plus eloignees
+# de l'axe). Les roues sans aucun decalage (AlphaRim, Stello...) sont separees d'apres le rayon : le pneu est la partie la plus eloignee de l'axe (la roue tourne autour de Y).
+RAYON_PNEU = 0.78
 EXCLU = re.compile(r"flipped|glow|flare|trail|attach|_fx|spinner|ring|_left|left_|_l$|hubcap_l|ghost", re.I)
 
 # ---- noms officiels (items.json) : paquet -> (nom, qualite)
@@ -88,7 +90,9 @@ def groupe_roue(prefix, titre, D, N, M, c1, c2, metal=0.55, rug=0.35, pneu=False
     b = ng.nodes.new("ShaderNodeBsdfPrincipled"); b.location = (500, 0); b.name = "Roue"
     tD = _tex(ng, uv, D, True, -1000, 300, "Diffuse")
     base = tD.outputs["Color"] if D else None
-    if not D: b.inputs["Base Color"].default_value = (0.35, 0.35, 0.37, 1)
+    if not D:
+        b.inputs["Base Color"].default_value = (0.35, 0.35, 0.37, 1)
+        if pneu: ng.links.new(gi.outputs["Couleur principale"], b.inputs["Base Color"])      # pneu sans diffuse : sa couleur (TireColor) reste reglable
     if M:
         tM = _tex(ng, uv, M, False, -1000, -700, "Masque RGB")
         sp = ng.nodes.new("ShaderNodeSeparateColor"); sp.location = (-700, -700); ng.links.new(tM.outputs["Color"], sp.inputs["Color"])
@@ -115,6 +119,8 @@ def maillage_roue(nom, P, W, F, nmat, coupes):
     """coupes = ensemble d'indices de matiere a couper en jante/pneu. Renvoie (mesh, [(indice_matiere, role)])."""
     bm = bmesh.new(); vv = [bm.verts.new((x * ECH, -y * ECH, z * ECH)) for x, y, z in P]
     uvl = bm.loops.layers.uv.new("UVMap"); slots = []
+    rmax = max((math.hypot(x, z) for x, y, z in P), default=1.0) or 1.0
+    decale = any(math.floor(sum(W[k][2] for k in (w0, w1, w2)) / 3) != 0 for w0, w1, w2, mi, aux, sg in F if mi in coupes)
     for w0, w1, w2, mi, aux, sg in F:
         ws = [W[w2], W[w1], W[w0]]
         try: f = bm.faces.new([vv[w[0]] for w in ws])
@@ -123,7 +129,8 @@ def maillage_roue(nom, P, W, F, nmat, coupes):
         if mi in coupes:
             cu = sum(w[2] for w in ws) / 3; cv = sum(w[3] for w in ws) / 3
             du, dv = math.floor(cu), math.floor(cv)
-            role = ("pneu" if dv < 1 else "jante") if TIRE_V_BAS else ("jante" if dv < 1 else "pneu")
+            if decale: role = "pneu" if du != 0 else "jante"
+            else: role = "pneu" if sum(math.hypot(P[w[0]][0], P[w[0]][2]) for w in ws) / 3 >= RAYON_PNEU * rmax else "jante"
         key = (mi, role)
         if key not in slots: slots.append(key)
         f.material_index = slots.index(key)
@@ -152,7 +159,8 @@ def construire(pkg):
     coupes = set()
     for i, mic in enumerate(mics):
         rim, tire = tex_roles(mic, pdir)
-        if mic and rim[0] and tire[0] and rim[0] != tire[0]: coupes.add(i)
+        # le pneu est une matiere a part des qu'il a UNE texture (diffuse, normale ou RGB) : beaucoup de roues n'ont que TireNormal + TireRGB, sans TireDiffuse
+        if mic and any(rim) and any(tire) and rim != tire: coupes.add(i)
     me, slots = maillage_roue(nom, P, W, F, nmat, coupes)
     tdir = dossier + "\\textures"; nb_tex = 0
     for k, (mi, role) in enumerate(slots):
@@ -160,7 +168,7 @@ def construire(pkg):
         v = mic["vec"] if mic else {}
         c1 = (v.get("CustomColor", (0.8, 0.8, 0.8, 1))[:3]) + (1,); c2 = (v.get("AccentColor", (1, 1, 1, 1))[:3]) + (1,)
         rim, tire = tex_roles(mic, pdir)
-        if role == "pneu": d, n, m = tire; c1 = (v.get("TireCustomColor", (0.12, 0.12, 0.12, 1))[:3]) + (1,); c2 = (v.get("TireAccentColor", c2)[:3]) + (1,); titre = "Pneu"
+        if role == "pneu": d, n, m = tire; c1 = (v.get("TireCustomColor", v.get("TireColor", (0.12, 0.12, 0.12, 1)))[:3]) + (1,); c2 = (v.get("TireAccentColor", c2)[:3]) + (1,); titre = "Pneu"
         else: d, n, m = rim; titre = "Jante" if role == "jante" else matnom
         D, N, M = png(d, tdir, True), png(n, tdir, False), png(m, tdir, False)
         nb_tex += bool(D)
@@ -175,7 +183,7 @@ def construire(pkg):
     try: bpy.ops.file.make_paths_relative()
     except Exception: pass
     bpy.ops.wm.save_mainfile()
-    return {"code": stem, "nom": nom, "qualite": qual, "etat": "ok", "label": label, "textures": nb_tex, "coupe": bool(coupes), "mesh": os.path.basename(mesh)}
+    return {"code": stem, "nom": nom, "qualite": qual, "etat": "ok", "label": label, "textures": nb_tex, "coupe": bool(coupes), "roles": [r for _, r in slots], "mesh": os.path.basename(mesh)}
 
 liste = PAQUETS or sorted(d for d in os.listdir(EXPD) if os.path.isdir(os.path.join(EXPD, d)))
 res = []
