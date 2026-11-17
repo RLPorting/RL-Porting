@@ -1,0 +1,219 @@
+"""blender -b --factory-startup --python construire_voiture.py -- <dossier_export> <code> <Nom> <dossier_sortie> [miniature.png]"""
+import bpy, os, sys, json, re
+SC = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + r"\scripts"
+exec(open(os.path.join(SC, "rl_voiture_auto.py"), encoding="utf-8").read())
+
+args = sys.argv[sys.argv.index("--") + 1:]
+EXP, CODE, NOM, SORTIE = args[0], args[1], args[2], args[3]
+MINIA = args[4] if len(args) > 4 else None
+LABEL = re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (NOM, CODE)).replace("[", "(").replace("]", ")")   # meme nettoyage que lote.py : pas de « : » dans les noms de fichier
+os.makedirs(SORTIE, exist_ok=True)
+TEX = os.path.join(SORTIE, "textures")
+rapport = {"voiture": LABEL, "materiaux": [], "manquantes": [], "roues": None}
+
+for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
+build_groups()
+
+# ---------------- carrosserie ----------------
+EXP_PAQUET = os.path.basename(EXP.rstrip("\\/"))            # paquet propre de la voiture (c'est lui qui donne la taille des essieux)
+# Materiaux importes d'un autre paquet (Octane, Psyclops) : lus dans le .upk (materiaux_binaire) puis cherches dans le paquet commun Startup.upk (preparer_commun.py).
+# On GARDE le modele et le squelette du paquet de la voiture : celui de Startup a des roues plus rapprochees (les disques de frein depasseraient des jantes).
+sk_dir = os.path.join(EXP, "SkeletalMesh3")
+cands = [f[:-4] for f in os.listdir(sk_dir) if f.endswith(".psk")]
+def cle(s):
+    mats = materiaux_du_sk(os.path.join(sk_dir, s + ".props.txt"))
+    return (0 if mats else 1, 1 if "premium" in s.lower() else 0, s)
+cands.sort(key=cle); sk = cands[0]
+P, W, F, nmat, bones = lire_psk(os.path.join(sk_dir, sk + ".psk"))
+rapport["sk"] = sk; rapport["nmat"] = nmat
+me = mesh_depuis_psk(NOM, P, W, F, nmat)
+body = bpy.data.objects.new(NOM, me)
+rapport["freins_sommets"] = marquer_freins(body, os.path.join(sk_dir, sk + ".psk"))          # disques + etriers : le rig les lie aux roues
+coll = bpy.data.collections.new(LABEL); bpy.context.scene.collection.children.link(coll); coll.objects.link(body)
+
+mats_sk = materiaux_du_sk(os.path.join(sk_dir, sk + ".props.txt"))
+if len(mats_sk) < nmat:        # materiaux importes d'un autre paquet (Psyclops : chassis et carrosserie de l'Octane) : UModel les oublie, on lit la liste complete dans le .upk
+    try:
+        complet = materiaux_binaire(os.path.join(_TOOLS, "decrypte_voitures", EXP_PAQUET + ".upk"), sk)
+        if len(complet) >= nmat: mats_sk = complet; rapport["materiaux_lus_dans_upk"] = True
+    except Exception as ex:
+        rapport["materiaux_upk"] = "erreur: %s" % ex
+mic_dir = os.path.join(EXP, "MaterialInstanceConstant")
+prefix = "RL " + CODE
+def img(mic, *params, srgb=False):
+    for p in params:
+        if mic and p in mic["tex"]:
+            im = image(EXP, mic["tex"][p], TEX, srgb)
+            if im: return im
+            rapport["manquantes"].append(mic["tex"][p])
+    return None
+n_vus = {}
+for i in range(nmat):
+    cl, ref = mats_sk[i] if i < len(mats_sk) else ("", "")
+    nm = ref.split(".")[-1] if ref else "slot_%d" % i
+    chemin_mic = os.path.join(mic_dir, nm + ".props.txt")
+    if not os.path.exists(chemin_mic):                         # materiau partage (ex. Psyclops : OctaneChassis_MIC) : on le cherche dans le paquet commun
+        chemin_mic = os.path.join(EXP_COMMUN, "MaterialInstanceConstant", nm + ".props.txt")
+    mic = lire_mic(chemin_mic) if os.path.exists(chemin_mic) else None
+    typ = classer(nm, mic) if ref else "autre"
+    sans_mic = False; D_alt = M_alt = None
+    if typ == "autre" and not mic:          # carrosserie sans instance de materiau exportee (Octane, Batmobile 2016...) : peinture unie, textures trouvees par leur nom
+        if "body" in nm.lower() or (CODE.lower() == "octane" and i == 1):
+            typ = "carrosserie"; sans_mic = True
+            T_ = os.path.join(EXP, "Texture2D"); fl_ = os.listdir(T_) if os.path.isdir(T_) else []
+            d_ = next((f[:-4] for f in fl_ if re.search(r"body.*_d\.tga$", f, re.I)), None); m_ = next((f[:-4] for f in fl_ if re.search(r"bodymasks?\.tga$", f, re.I)), None)
+            D_alt = image(EXP, d_, TEX, True) if d_ else None; M_alt = image(EXP, m_, TEX, False) if m_ else None
+        elif CODE.lower() == "octane":
+            typ = "garnitures"
+    n_vus[typ] = n_vus.get(typ, 0) + 1
+    suf = "" if n_vus[typ] == 1 else " %d" % n_vus[typ]
+    if typ == "chassis":
+        masks_nom = (mic["tex"].get("Masks") or "") if mic else ""
+        masque = img(mic, "Masks")
+        if masque is not None and re.search(r"pbr", masks_nom, re.I):
+            # masque « PBR » : R = reflet general (pas une lumiere !), G = phares (petites formes), A = feux arriere. On en tire un masque de lumieres standard (G = phares, R = feux arriere, B = 0)
+            import numpy as np
+            w_, h_ = masque.size; px_ = np.empty(w_ * h_ * 4, dtype=np.float32); masque.pixels.foreach_get(px_); px_ = px_.reshape(-1, 4)
+            sortie_ = np.zeros_like(px_); sortie_[:, 0] = px_[:, 3]; sortie_[:, 1] = px_[:, 1]; sortie_[:, 3] = 1.0
+            nm_ = bpy.data.images.new(masque.name + " (lumieres)", w_, h_, alpha=False, is_data=True); nm_.pixels.foreach_set(sortie_.ravel()); nm_.pack(); masque = nm_
+        g = groupe_chassis(prefix + suf, img(mic, "Diffuse", srgb=True), img(mic, "Normal"), masque, mic)
+        m = un_panneau("RL Châssis" + suf, g, "%s | Châssis" % LABEL)
+    elif typ == "carrosserie":
+        dec_dir = os.path.join(SORTIE, "decals")
+        if os.path.exists(os.path.join(dec_dir, "decals.json")):       # decalcomanies preparees par decals_voiture.py : un emplacement sur CHAQUE matériau de carrosserie (Dodge Charger : 2)
+            g = groupe_carrosserie_decal(prefix + suf, (D_alt if sans_mic else img(mic, "Diffuse", srgb=True)), (M_alt if sans_mic else img(mic, "BodyMasks", "Skin")), mic)
+            rapport["decals"] = len(json.load(open(os.path.join(dec_dir, "decals.json"), encoding="utf-8"))["decals"])
+            m = un_panneau("RL Carrosserie (peinture)" + suf, g, "%s | Carrosserie" % LABEL)
+        else:
+            g = groupe_carrosserie(prefix + suf, (D_alt if sans_mic else img(mic, "Diffuse", srgb=True)), (M_alt if sans_mic else img(mic, "BodyMasks", "Skin")), mic, [])
+            m = un_panneau("RL Carrosserie (peinture)" + suf, g, "%s | Carrosserie" % LABEL)
+    elif typ == "corps_texture":
+        m = bpy.data.materials.get("RL Carrosserie (texture)" + suf) or bpy.data.materials.new("RL Carrosserie (texture)" + suf)
+        m.use_nodes = True; nt = m.node_tree; nt.nodes.clear()
+        out_ = nt.nodes.new("ShaderNodeOutputMaterial"); out_.location = (400, 0)
+        bs_ = nt.nodes.new("ShaderNodeBsdfPrincipled"); bs_.location = (100, 0); bs_.inputs["Metallic"].default_value = 0.2; bs_.inputs["Roughness"].default_value = 0.4
+        nt.links.new(bs_.outputs["BSDF"], out_.inputs["Surface"])
+        im_ = img(mic, "DiffuseMap", "Diffuse", srgb=True)
+        if im_ is not None:
+            tx_ = nt.nodes.new("ShaderNodeTexImage"); tx_.image = im_; tx_.location = (-300, 0); tx_.name = "Diffuse"
+            nt.links.new(tx_.outputs["Color"], bs_.inputs["Base Color"])
+    elif typ == "garnitures":
+        c = (mic["vec"].get("TrimColor") or mic["vec"].get("PlasticColor") or (0.012, 0.012, 0.013, 1)) if mic else (0.012, 0.012, 0.013, 1)
+        m = materiau_simple("RL Garnitures" + suf, "RL | Uni (pneu, plastique)", {"Couleur": (c[0], c[1], c[2], 1), "Rugosité": 0.45})
+    elif typ in ("verre", "pare-brise"):
+        m = materiau_simple("RL Pare-brise" + suf if typ == "pare-brise" else "RL Vitres" + suf, "RL | Verre",
+                            {"Opacité (1 = on ne voit pas dedans)": 1.0 if typ == "pare-brise" else 0.0})
+    else:
+        m = materiau_simple("RL %s (slot %d)" % ("autre", i), "RL | Uni (pneu, plastique)", {"Couleur": (0.18, 0.18, 0.2, 1), "Rugosité": 0.5})
+    me.materials.append(m)
+    rapport["materiaux"].append({"slot": i, "ref": ref, "type": typ, "mic": bool(mic), "images": sorted(mic["tex"]) if mic else []})
+
+# ---------------- roues OEM+ ----------------
+pos = positions_roues(bones); rapport["roues"] = sorted(pos)
+if len(pos) == 4 and os.path.isdir(WHEEL_EXPORT):
+    wp = os.path.join(WHEEL_EXPORT, "StaticMesh3", "SM_wheel_rl204.pskx")
+    Pw, Ww, Fw, _, _ = lire_psk(wp)
+    Rmax = max(((x * x + z * z) ** 0.5) for x, y, z in Pw)
+    Wmesh = (max(p[1] for p in Pw) - min(p[1] for p in Pw)) or 13.7
+    # --- taille reelle des roues : ProductAsset_Body_TA.FrontAxle / BackAxle (WheelMeshRadius, WheelWidth, WheelMeshOffsetSide) ---
+    axes = {"avant": {}, "arriere": {}}
+    try:
+        sys.path.insert(0, SC)
+        from inspecter_upk import Pkg
+        pk = Pkg(os.path.join(os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "decrypte_voitures", EXP_PAQUET + ".upk"))
+        for e in pk.exports:
+            if e["classe"] == "ProductAsset_Body_TA":
+                pr = {n: v for n, t, v in pk.props(e)}
+                for cle, nom_ax in (("FrontAxle", "avant"), ("BackAxle", "arriere")):
+                    if isinstance(pr.get(cle), list): axes[nom_ax] = {n: v for n, t, v in pr[cle]}
+                break
+        rapport["essieux"] = axes
+    except Exception as ex:
+        rapport["essieux"] = "erreur: %s" % ex
+    rim = bpy.data.materials.new("RL Jante"); rim.use_nodes = True; nt = rim.node_tree; nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial"); out.location = (300, 0)
+    uvn = _uv(nt, -800, 0); imr = image(WHEEL_EXPORT, "wheel_rl204_D", TEX, True)
+    tx = _tex(nt, uvn, imr, True, -520, 0, "Diffuse jante")
+    gj = _group(nt, "RL | Jante", -150, 0); nt.links.new(tx.outputs["Color"], gj.inputs["Diffuse"]); nt.links.new(gj.outputs["BSDF"], out.inputs["Surface"])
+    tire = materiau_simple("RL Pneu", "RL | Uni (pneu, plastique)", {"Couleur": (0.012, 0.012, 0.013, 1), "Rugosité": 0.75})
+    for k, (x, y, z) in pos.items():
+        mir = y > 0
+        wm = bpy.data.meshes.new("Roue_" + k); bm = bmesh.new()
+        vv = [bm.verts.new((px * ECH, (py if mir else -py) * ECH, pz * ECH)) for px, py, pz in Pw]
+        uvl = bm.loops.layers.uv.new("UVMap")
+        for w0, w1, w2, mi, aux, sg in Fw:
+            ws = [Ww[w0], Ww[w1], Ww[w2]] if mir else [Ww[w2], Ww[w1], Ww[w0]]
+            try: f = bm.faces.new([vv[w[0]] for w in ws])
+            except ValueError: continue
+            cx = sum(Pw[w[0]][0] for w in ws) / 3; cz = sum(Pw[w[0]][2] for w in ws) / 3
+            f.material_index = 1 if (cx * cx + cz * cz) ** 0.5 > 0.72 * Rmax else 0
+            for loop, w in zip(f.loops, ws): loop[uvl].uv = (w[2], 1.0 - w[3])
+        bm.to_mesh(wm); bm.free()
+        for p in wm.polygons: p.use_smooth = True
+        wm.materials.append(rim); wm.materials.append(tire)
+        wo = bpy.data.objects.new("Roue_" + k, wm); coll.objects.link(wo)
+        A = axes["avant"] if k.startswith("F") else axes["arriere"]
+        R_vis = A.get("WheelMeshRadius") or A.get("WheelRadius") or (12.5 if k.startswith("F") else 15.0)     # valeurs absentes = heritees du jeu (non lues) : defauts usuels
+        L_vis = A.get("WheelWidth") or 13.0
+        dec = A.get("WheelMeshOffsetSide") or 0.0
+        sx = R_vis / Rmax
+        sy = sx                                                  # taille uniforme, comme le jeu (pas d'etirement en largeur)
+        wo.scale = (sx, sy, sx)                                  # echelle objet : facile a corriger a la main
+        y_dec = y + (dec if y > 0 else -dec)                      # decalage lateral vers l'exterieur
+        wo.location = (x * ECH, -y_dec * ECH, z * ECH)
+        # comme le jeu : la face INTERIEURE de la roue est sur l'os (+ decalage), la roue part vers l'exterieur
+        # (disques et etriers du modele sont dans sa moitie exterieure ; roue centree = etriers dans les rayons)
+        sg = 1.0 if wo.location.y > 0 else -1.0
+        interieur = min(abs(wo.location.y + sy * v.co.y) for v in wm.vertices)
+        wo.location.y += sg * (abs(y_dec) * ECH - interieur)
+        rapport.setdefault("roues_taille", {})[k] = {"R": R_vis, "L": L_vis, "dec": dec, "echelle": [round(sx, 3), round(sy, 3)]}
+    rapport["roue_rayon_m"] = round(Rmax * ECH, 3)
+
+# ---------------- asset + vignette ----------------
+coll["roues_placees"] = True          # roues deja placees comme le jeu (roues_placement.py n'y retouchera pas)
+coll.asset_mark()
+try:
+    coll.asset_data.description = "Voiture Rocket League : %s" % LABEL
+    coll.asset_data.tags.new("Rocket League")
+except Exception: pass
+if MINIA and os.path.exists(MINIA):
+    try:
+        im = bpy.data.images.load(MINIA); im.scale(256, 256)
+        pv = coll.preview_ensure(); pv.image_size = (256, 256); pv.image_pixels_float = list(im.pixels)
+        bpy.data.images.remove(im); rapport["vignette"] = True
+    except Exception as e:
+        rapport["vignette"] = "erreur: %s" % e
+
+# ---------------- sockets d'accroche (antenne, topper) : lus dans les proprietes du mesh squelettique ----------------
+try:
+    soc_, cur_ = {}, None
+    for l_ in props(os.path.join(sk_dir, sk + ".props.txt")):
+        l_ = l_.strip()
+        m_ = re.match(r"SocketName = (\w+)", l_)
+        if m_: cur_ = soc_.setdefault(m_.group(1), {}); continue
+        if cur_ is None: continue
+        m_ = re.match(r"RelativeLocation = \{ X=([-\d.eE]+), Y=([-\d.eE]+), Z=([-\d.eE]+) \}", l_)
+        if m_: cur_["loc"] = tuple(float(v) for v in m_.groups())
+        m_ = re.match(r"RelativeRotation = \{ Yaw=([-\d]+), Pitch=([-\d]+), Roll=([-\d]+) \}", l_)
+        if m_: cur_["rot"] = tuple(int(v) for v in m_.groups())
+    import math as _m
+    for cle_, nom_ in (("socket_antenne", "AntennaSocket"), ("socket_chapeau", "HatSocket")):
+        if nom_ in soc_ and "loc" in soc_[nom_]:
+            x_, y_, z_ = soc_[nom_]["loc"]; yaw_, pit_, rol_ = soc_[nom_].get("rot", (0, 0, 0)); u_ = _m.tau / 65536.0
+            coll[cle_] = [x_ * ECH, -y_ * ECH, z_ * ECH, -rol_ * u_, -pit_ * u_, -yaw_ * u_]     # metres / radians (Euler ZYX), repere de la voiture
+except Exception as e_:
+    rapport["sockets"] = "erreur: %s" % e_
+
+# ---------------- enregistrement (chemins relatifs) ----------------
+cible = os.path.join(SORTIE, LABEL.replace("/", "-") + ".blend")
+bpy.ops.wm.save_as_mainfile(filepath=cible)
+try: bpy.ops.file.make_paths_relative()
+except Exception: pass
+bpy.ops.wm.save_mainfile()
+rapport["fichier"] = cible
+try:                                                           # fiche commune asset.json (HUB multi-jeux, audit 2026-11-17)
+    sys.path.insert(0, SC); import asset_json
+    asset_json.ecrire(SORTIE, asset_json.fiche(SORTIE, "voitures", "rocketleague", CODE, NOM, coll.name))
+except Exception as e_:
+    rapport["asset_json"] = "erreur: %s" % e_
+print("RAPPORT_JSON " + json.dumps(rapport, ensure_ascii=False))

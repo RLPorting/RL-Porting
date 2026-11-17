@@ -1,0 +1,32 @@
+# --- contenu du jeu et donnees generees : ne jamais publier ---
+/Voitures/
+/Roues/
+/Toppers/
+/Antennes/
+/Bannieres/
+/Bordures/
+/Balles/
+/Miniatures/
+/Catalogue/
+*.blend
+*.blend1
+*.upk
+*.tga
+*.psk
+*.pskx
+# --- outils telecharges / caches ---
+/outils/umodel/
+/outils/pylibs/
+/outils/telechargements/
+/outils/decrypte*/
+/outils/export_*/
+/outils/journaux/
+/outils/lote_*_rapport.jsonl
+# --- reglages personnels ---
+config.json
+tenues.json
+_roues_propres.json
+# --- divers ---
+__pycache__/
+*.pyc
+*.log

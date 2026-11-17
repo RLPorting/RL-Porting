@@ -1,0 +1,773 @@
+"""RL Porting : exporte les voitures de Rocket League vers Blender (serveur local + interface web).
+Lancer : python app.py   (ouvre le navigateur sur http://127.0.0.1:8765).  Aucune dependance hors bibliotheque standard ;
+les scripts d'outils (decryptage, export, Blender) se trouvent dans le dossier « outils » (ou celui indique dans les reglages)."""
+import os, sys, re, json, csv, glob, string, threading, subprocess, webbrowser, urllib.parse, time, socket, shutil, hashlib, email.utils, secrets, hmac
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+
+APP = os.path.dirname(os.path.abspath(__file__))
+CFG_PATH = os.path.join(APP, "config.json")
+BELOW = 0x00004000
+
+# ------------------------------------------------------------------ profil du jeu (HUB multi-jeux, audit 2026-11-17)
+# jeux/<id>/profil.json décrit le jeu (détection, catégories, dossiers de bibliothèque). Absent ou illisible : valeurs Rocket League ci-dessous.
+PROFIL_DEFAUT = {"id": "rocketleague", "nom": "Rocket League", "moteur": "UE3",
+    "detection": {"epic_appname": "rocketleague", "sous_dossier": r"TAGame\CookedPCConsole",
+                  "chemins": [r"C:\Program Files\Epic Games\rocketleague", r"C:\Program Files (x86)\Steam\steamapps\common\rocketleague"],
+                  "chemins_par_lecteur": [r"{L}:\Epic Games\rocketleague", r"{L}:\SteamLibrary\steamapps\common\rocketleague", r"{L}:\Program Files\Epic Games\rocketleague"]},
+    "categories": None, "bibliotheques": ["output", "balles", "roues", "toppers", "antennes", "bannieres", "bordures", "boosts", "trainees", "explosions", "finitions"]}
+def charger_profil(jeu="rocketleague"):
+    p = dict(PROFIL_DEFAUT)
+    try: p.update(json.load(open(os.path.join(APP, "jeux", jeu, "profil.json"), encoding="utf-8")))
+    except Exception: pass
+    return p
+PROFIL = charger_profil()
+
+# ------------------------------------------------------------------ detection
+def detect_game():
+    det = PROFIL["detection"]; cands = []
+    for f in glob.glob(r"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests\*.item"):
+        try:
+            j = json.load(open(f, encoding="utf-8"))
+            if det["epic_appname"] in (j.get("AppName", "") + j.get("InstallLocation", "")).lower().replace(" ", ""): cands.append(j["InstallLocation"])
+        except Exception: pass
+    cands += list(det["chemins"])
+    for d in string.ascii_uppercase[3:]:
+        cands += [c.replace("{L}", d) for c in det["chemins_par_lecteur"]]
+    for c in cands:
+        p = os.path.join(c, det["sous_dossier"])
+        if os.path.isdir(p): return p
+    return ""
+
+def detect_blender():
+    found = glob.glob(r"C:\Program Files\Blender Foundation\Blender *\blender.exe") + glob.glob(r"D:\Program Files\Blender Foundation\Blender *\blender.exe")
+    def ver(p):
+        m = re.search(r"Blender (\d+)\.(\d+)", p); return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    found.sort(key=ver); return found[-1] if found else ""
+
+def load_cfg():
+    cfg = json.load(open(CFG_PATH, encoding="utf-8-sig")) if os.path.exists(CFG_PATH) else {}
+    tools_default = os.path.join(APP, "outils")
+    cfg.setdefault("tools", tools_default)
+    cfg.setdefault("cooked", detect_game())
+    cfg.setdefault("blender", detect_blender())
+    # UN seul dossier de destination : chaque catégorie y a son sous-dossier (créé au besoin par l'extraction).
+    # Ancienne config sans « destination » : on la déduit du dossier des voitures (…\Voitures -> son parent), donc mêmes dossiers qu'avant.
+    if not cfg.get("destination"):
+        out = cfg.get("output") or ""
+        cfg["destination"] = os.path.dirname(os.path.abspath(out)) if out and os.path.basename(os.path.normpath(out)).lower() == "voitures" else APP
+    appliquer_destination(cfg)
+    cfg.setdefault("python", sys.executable)
+    cfg.setdefault("bridge_port", 47820)
+    cfg.setdefault("workers", 3)          # nombre de Blender en parallèle pour les lots (1 = l'un après l'autre, conseillé quand tu joues)
+    cfg.setdefault("mode_jeu", False)     # vrai : une seule extraction à la fois (PC libre pour jouer)
+    return cfg
+
+SOUS_DOSSIERS = {"output": "Voitures", "miniatures": "Miniatures", "balles": "Balles", "roues": "Roues", "toppers": "Toppers", "antennes": "Antennes",
+                 "boosts": "Boosts", "trainees": "Traînées", "explosions": "Explosions", "finitions": "Finitions", "bannieres": "Bannières",
+                 "bordures": "Bordures", "sons": "Sons"}
+def appliquer_destination(cfg):
+    for k, n in SOUS_DOSSIERS.items(): cfg[k] = os.path.join(cfg["destination"], n)
+
+def nb_workers():
+    return 1 if CFG.get("mode_jeu") else max(1, int(CFG.get("workers", 3) or 1))
+
+CFG = load_cfg()
+def save_cfg(): json.dump(CFG, open(CFG_PATH, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+save_cfg()
+
+def env_outils():
+    return dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"])
+
+# ------------------------------------------------------------------ vignettes (réduites + détourées, en cache disque)
+# Les miniatures du jeu sont des PNG sur fond noir (256 px) et certaines vues font 2048 px : la page recevait tout en
+# taille réelle et détourait chaque image elle-même à chaque ouverture. Le serveur fabrique une fois pour toutes une
+# version à la taille affichée, avec le noir des bords rendu transparent (la couleur de rareté passe derrière l'objet).
+VIGN = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting", "vignettes")
+_PIL = []
+def pil():
+    if not _PIL:
+        try:
+            pl = os.path.join(CFG["tools"], "pylibs")
+            if os.path.isdir(pl) and pl not in sys.path: sys.path.append(pl)
+            from PIL import Image
+            _PIL.append(Image)
+        except Exception:
+            _PIL.append(None)
+    return _PIL[0]
+
+_FONDU = bytes(0 if v <= 22 else (int(255 * (v - 22) / 26) if v <= 48 else 0) for v in range(256))
+def detourer(im):
+    """noir relié aux bords -> transparent (fondu de 22 à 48 sur le canal le plus clair), comme le faisait la page.
+    Même algorithme qu'avant, mais sur des tableaux d'octets : 2,2x plus rapide, résultat identique au pixel près (audit 2026-11-17)."""
+    from PIL import ImageChops
+    im = im.convert("RGBA"); w, h = im.size
+    r, g, b, a = im.split(); m = ImageChops.lighter(ImageChops.lighter(r, g), b).tobytes()
+    al = bytearray(a.tobytes()); vu = bytearray(w * h)
+    pile = list(range(w)) + list(range((h - 1) * w, h * w)) + list(range(0, h * w, w)) + list(range(w - 1, h * w, w))
+    pop, push, fin = pile.pop, pile.append, (h - 1) * w
+    while pile:
+        i = pop()
+        if vu[i]: continue
+        v = m[i]
+        if v > 48: continue
+        vu[i] = 1; al[i] = _FONDU[v]
+        if v > 22: continue
+        x = i % w
+        if x > 0: push(i - 1)
+        if x < w - 1: push(i + 1)
+        if i >= w: push(i - w)
+        if i < fin: push(i + w)
+    im.putalpha(pil().frombytes("L", (w, h), bytes(al)))
+    return im
+
+def vignette(path, largeur=0, detour=False):
+    """chemin d'une version réduite (largeur max) et/ou détourée de `path`, fabriquée une seule fois ; `path` sinon"""
+    Image = pil()
+    if not Image or not os.path.isfile(path) or (not largeur and not detour): return path
+    st = os.stat(path)
+    cle = "%s_%x_%s_%d_%d" % (hashlib.md5(os.path.normcase(path).encode("utf-8")).hexdigest()[:12], int(st.st_mtime), st.st_size, largeur, 1 if detour else 0)   # md5 : stable d'un lancement à l'autre
+    out = os.path.join(VIGN, cle + ".png")
+    if os.path.isfile(out): return out
+    try:
+        im = Image.open(path)
+        if largeur and im.width > largeur: im = im.resize((largeur, max(1, round(im.height * largeur / im.width))), Image.LANCZOS)
+        if detour: im = detourer(im)
+        os.makedirs(VIGN, exist_ok=True)
+        tmp = out + ".%d.tmp" % threading.get_ident()
+        im.save(tmp, "PNG", optimize=False); os.replace(tmp, out)
+        return out
+    except Exception:
+        return path
+
+# ------------------------------------------------------------------ catalogue
+def label(nom, code):
+    nom = nom or "(sans nom) " + code
+    return re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (nom, code)).replace("[", "(").replace("]", ")")
+
+def etats_rapport():
+    p = os.path.join(CFG["tools"], "lote_rapport.jsonl"); out = {}
+    if os.path.exists(p):
+        for l in open(p, encoding="utf-8", errors="replace"):
+            try: j = json.loads(l); out[j["code"]] = j["etat"]
+            except Exception: pass
+    return out
+
+QUAL = None
+def qualite(paquet="", nom=""):
+    """rareté officielle (items.json : Common, Rare, VeryRare, Import, Exotic, BlackMarket, Limited...) d'un objet, par son paquet ou à défaut son nom"""
+    global QUAL
+    if QUAL is None:
+        QUAL = ({}, {})
+        try:
+            for it in json.load(open(os.path.join(CFG["tools"], "telechargements", "items.json"), encoding="utf-8-sig"))["Items"]:
+                q = it.get("Quality", "")
+                if not q: continue
+                QUAL[0].setdefault(os.path.splitext(it.get("AssetPackage", ""))[0].lower(), q)
+                QUAL[1].setdefault(it.get("Product", "").lower(), q)
+        except Exception: pass
+    return QUAL[0].get((paquet or "").lower()) or QUAL[1].get((nom or "").lower(), "")
+
+# ------------------------------------------------------------------ sons (moteurs, hymnes) : catégorie à part
+# Banques Wwise du jeu (.bnk, + <id>.wem rangés à part pour les sons longs), converties en .wav par vgmstream (outils\vgmstream).
+SONS_CACHE = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting", "sons")
+_SONS = {}
+def _mod_sons():
+    d = os.path.join(CFG["tools"], "scripts")
+    if d not in sys.path: sys.path.insert(0, d)
+    import sons_bnk, sons_catalogue
+    return sons_bnk, sons_catalogue
+
+_VERROU_SONS = threading.Lock()
+def catalogue_sons():
+    """{"moteurs": [...], "hymnes": [...], "boosts": [...]} gardé sur disque (refait si le jeu, items.json ou le lecteur de sons change)"""
+    if "c" in _SONS: return _SONS["c"]
+    with _VERROU_SONS:
+        return _catalogue_sons()
+
+def _catalogue_sons():
+    if "c" in _SONS: return _SONS["c"]
+    items = os.path.join(CFG["tools"], "telechargements", "items.json")
+    scr = os.path.join(CFG["tools"], "scripts", "sons_catalogue.py")
+    marque = "%s|%s|%s" % (os.path.getmtime(CFG["cooked"]) if os.path.isdir(CFG["cooked"]) else 0, os.path.getmtime(items) if os.path.isfile(items) else 0,
+                           os.path.getmtime(scr) if os.path.isfile(scr) else 0)
+    f = os.path.join(SONS_CACHE, "catalogue.json")
+    try:
+        c = json.load(open(f, encoding="utf-8"))
+        if c.get("marque") == marque: _SONS["c"] = c; return c
+    except Exception: pass
+    try:
+        _, cat = _mod_sons(); c = cat.construire(CFG["cooked"], items); c["marque"] = marque
+        os.makedirs(SONS_CACHE, exist_ok=True); json.dump(c, open(f, "w", encoding="utf-8"), ensure_ascii=False)
+    except Exception as e:
+        c = {"moteurs": [], "hymnes": [], "erreur": str(e)}
+    _SONS["c"] = c; return c
+
+def sons_de(banque):
+    """liste des ids de .wem présents d'une banque, dans l'ordre"""
+    bnk, _ = _mod_sons(); p = os.path.join(CFG["cooked"], os.path.basename(banque) + ".bnk")
+    if not os.path.isfile(p): return None, None, None
+    info = bnk.lire_bnk(p)
+    return p, [w for w in info["sons"] if bnk.disponible(info, w, CFG["cooked"])], info
+
+def wav_de(banque, i):
+    """chemin du .wav du i-ème son de la banque (converti une fois par vgmstream, puis gardé en cache)"""
+    banque = os.path.basename(banque)
+    out = os.path.join(SONS_CACHE, "%s_%02d.wav" % (banque, i))
+    if os.path.isfile(out): return out
+    p, ids, info = sons_de(banque)
+    if not p or i < 0 or i >= len(ids): return None
+    bnk, _ = _mod_sons(); data = bnk.octets_wem(p, info, ids[i], CFG["cooked"])
+    if not data: return None
+    os.makedirs(SONS_CACHE, exist_ok=True)
+    wem = out[:-4] + ".%d.wem" % threading.get_ident(); open(wem, "wb").write(data)
+    cli = os.path.join(CFG["tools"], "vgmstream", "vgmstream-cli.exe")
+    try:
+        subprocess.run([cli, "-o", out + ".tmp.wav", wem], capture_output=True, timeout=120, creationflags=BELOW)
+        if os.path.isfile(out + ".tmp.wav"): os.replace(out + ".tmp.wav", out)
+    finally:
+        try: os.remove(wem)
+        except OSError: pass
+    return out if os.path.isfile(out) else None
+
+def enregistrer_sons(banque, cat, nom):
+    """tous les sons de la banque en .wav dans <Sons>/<Moteurs|Hymnes>/<nom>/ ; renvoie le dossier"""
+    p, ids, info = sons_de(banque)
+    if not p: return None, 0
+    propre = re.sub(r'[<>:"/\\|?*]', "", nom).strip() or banque
+    d = os.path.join(CFG["sons"], {"moteurs": "Moteurs", "hymnes": "Hymnes", "boosts": "Boosts", "explosions": "Explosions de but", "musiques": "Musiques", "ambiances": "Ambiances et voix", "effets": "Effets de jeu"}.get(cat, "Autres"), propre); os.makedirs(d, exist_ok=True)
+    n = 0
+    for i in range(len(ids)):
+        w = wav_de(banque, i)
+        if w:
+            shutil.copyfile(w, os.path.join(d, propre + (" - %d" % (i + 1) if len(ids) > 1 else "") + ".wav")); n += 1
+    return d, n
+
+_NBDEC = {}
+def nb_decals(j):
+    """nombre de décalcomanies préparées d'une voiture (decals.json), mémorisé tant que le fichier ne change pas"""
+    try: m = os.path.getmtime(j)
+    except OSError: return 0
+    if _NBDEC.get(j, (None,))[0] != m:
+        try: _NBDEC[j] = (m, len(json.load(open(j, encoding="utf-8")).get("decals", [])))
+        except Exception: _NBDEC[j] = (m, 0)
+    return _NBDEC[j][1]
+
+_CARS = {"t": 0.0, "v": []}
+def cars():
+    if time.time() - _CARS["t"] < 3.0: return _CARS["v"]
+    _CARS["v"] = _cars(); _CARS["t"] = time.time(); return _CARS["v"]
+
+def _cars():
+    idx = os.path.join(CFG["miniatures"], "Index des voitures.csv")
+    if not os.path.exists(idx): return []
+    rap = etats_rapport(); res = []
+    for r in csv.DictReader(open(idx, encoding="utf-8-sig")):
+        lb = label(r["Nom"], r["Code"]); d = os.path.join(CFG["output"], lb)
+        fait = os.path.exists(os.path.join(d, lb + ".blend"))
+        etat = "fait" if fait else ("cle" if "cle" in rap.get(r["Code"], "") else ("erreur" if rap.get(r["Code"], "ok") not in ("ok", "deja fait", "?") else "afaire"))
+        res.append({"code": r["Code"], "nom": r["Nom"] or "", "fichier": r["Fichier"], "etat": etat, "apercu": os.path.exists(os.path.join(d, "apercu.png")),
+                    "qualite": qualite(r.get("Paquet", ""), r["Nom"]), "nb_decals": nb_decals(os.path.join(d, "decals", "decals.json"))})
+    return res
+
+CATS = {"balles": ["lote_balles.py"], "roues": ["lote_roues.py"],
+        "toppers": ["lote_objets.py", "export_toppers", "Topper", "Topper"], "antennes": ["lote_objets.py", "export_antennes", "Antenna", "Antenne"],
+        "bannieres": ["lote_objets.py", "export_bannieres", "Player Banner", "Bannière", "--script=construire_images.py"],
+        "bordures": ["lote_objets.py", "export_bordures", "Avatar Border", "Bordure", "--script=construire_images.py"]}
+if isinstance(PROFIL.get("categories"), dict) and PROFIL["categories"]: CATS = PROFIL["categories"]
+def cat_de(v): return v if v in CATS else "balles"
+
+def catalogue(cat):
+    """catalogue fourni avec l'application (Catalogue\<categorie>\index.json + vignettes) : elements pas encore extraits du jeu"""
+    f = os.path.join(APP, "Catalogue", cat, "index.json")
+    try: return json.load(open(f, encoding="utf-8"))
+    except Exception: return []
+
+def balles(cat="balles"):
+    """un objet = un dossier « Nom (code) » contenant « Nom (code).blend » (+ apercu.png)."""
+    out = []; root = CFG[cat_de(cat)]
+    if os.path.isdir(root):
+        for d in sorted(os.listdir(root), key=str.lower):
+            p = os.path.join(root, d)
+            if os.path.isfile(os.path.join(p, d + ".blend")) or os.path.isfile(os.path.join(p, "variantes.json")):
+                m = re.match(r"(.*) \((.*)\)$", d)
+                it = {"code": d, "nom": m.group(1) if m else d, "fichier": "", "etat": "fait", "apercu": os.path.exists(os.path.join(p, "apercu.png")) or os.path.exists(os.path.join(p, "miniature.png")),
+                      "qualite": qualite(m.group(2) if m else "", m.group(1) if m else d)}
+                vj = os.path.join(p, "variantes.json")      # groupe de variantes : un seul modele, une matiere par variante
+                if os.path.isfile(vj):
+                    try:
+                        vv = json.load(open(vj, encoding="utf-8")); it["variantes"] = [{"code": v["code"], "nom": v["nom"]} for v in vv]; it["blends"] = any(v.get("blend") for v in vv)
+                    except Exception: pass
+                out.append(it)
+    deja = {x["code"] for x in out}
+    for e in catalogue(cat_de(cat)):
+        if e["dossier"] in deja: continue
+        mq = re.match(r"(.*) \((.*)\)$", e["dossier"])
+        it = {"code": e["dossier"], "nom": e["nom"], "fichier": "", "etat": "afaire", "apercu": True, "catalogue": True,
+              "qualite": e.get("qualite") or qualite(mq.group(2) if mq else "", e["nom"])}
+        if e.get("variantes"): it["variantes"] = [{"code": v["code"], "nom": v["nom"]} for v in e["variantes"]]; it["blends"] = True
+        out.append(it)
+    out.sort(key=lambda x: x["code"].lower())
+    return out
+
+def image_objet(cat, l):
+    """(chemin, type) de l'image d'un objet : miniature OFFICIELLE du jeu si elle existe, sinon mon aperçu, sinon celle du catalogue"""
+    l = os.path.basename(l); cat_ = cat_de(cat); dd = os.path.join(CFG[cat_], l)
+    for n in ("miniature.png", "apercu.png"):
+        if os.path.exists(os.path.join(dd, n)): return os.path.join(dd, n), "image/png"
+    stem = re.sub(r'[<>:"/\|?*]', "", code_de(l))
+    return os.path.join(APP, "Catalogue", cat_, stem + ".jpg"), "image/jpeg"
+
+def blend_variante(cat, dossier, code):
+    """variante qui est un .blend a part (ex. les ambiances d'une map) : (chemin du .blend, nom de collection) ou None"""
+    try:
+        for v in json.load(open(os.path.join(CFG[cat_de(cat)], dossier, "variantes.json"), encoding="utf-8")):
+            if v["code"] == code and v.get("blend"):
+                b = os.path.join(CFG[cat_de(cat)], dossier, v["blend"]); return b, os.path.splitext(os.path.basename(b))[0]
+    except Exception: pass
+    return None
+
+def materiau_variante(cat, dossier, code):
+    """nom de la matiere Blender de la variante `code` du groupe `dossier` (lu dans variantes.json)"""
+    try:
+        for v in json.load(open(os.path.join(CFG[cat_de(cat)], dossier, "variantes.json"), encoding="utf-8")):
+            if v["code"] == code: return v["materiau"]
+    except Exception: pass
+    return None
+
+# ------------------------------------------------------------------ taches (une a la fois)
+JOB = {"running": False, "nom": "", "done": 0, "total": 0, "log": [], "pid": None, "fin": None, "apres": None}
+LOCK = threading.Lock()
+
+# ------------------------------------------------------------------ pont vers Blender (addon rl_porting_bridge)
+PONT_ETAT = {}
+JETON_PONT = secrets.token_hex(16)
+def _veille_pont():
+    """interroge le pont Blender toutes les 3 s en arrière-plan : la page lit le dernier résultat sans attendre"""
+    while True:
+        try: PONT_ETAT["r"] = pont({"action": "ping"}, 1.5)
+        except Exception: PONT_ETAT["r"] = None
+        time.sleep(3)
+
+def ecrire_autorisation_pont():
+    """jeton du pont + dossiers que Blender a le droit d'ouvrir, relus par l'addon à chaque message (voir rl_porting_bridge.py)"""
+    racines = sorted({os.path.abspath(CFG[k]) for k in PROFIL["bibliotheques"] if isinstance(CFG.get(k), str) and CFG.get(k)})
+    d = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting"); os.makedirs(d, exist_ok=True)
+    f = os.path.join(d, "pont.json"); tmp = f + ".tmp"
+    json.dump({"jeton": JETON_PONT, "racines": racines}, open(tmp, "w", encoding="utf-8"), ensure_ascii=False); os.replace(tmp, f)
+
+def pont(msg, timeout=30.0):
+    """Envoie un message JSON a l'addon dans Blender ; renvoie sa reponse, ou None si Blender n'ecoute pas."""
+    msg = dict(msg, jeton=JETON_PONT)
+    try:
+        s = socket.create_connection(("127.0.0.1", int(CFG["bridge_port"])), timeout=1.5)
+        s.settimeout(timeout); s.sendall((json.dumps(msg) + "\n").encode("utf-8")); buf = b""
+        while b"\n" not in buf:
+            p = s.recv(4096)
+            if not p: break
+            buf += p
+        s.close(); return json.loads(buf.decode("utf-8"))
+    except Exception:
+        return None
+
+def lire_asset(dossier):
+    """fiche asset.json d'un élément de bibliothèque (None si absente : anciens dossiers, comportement inchangé)"""
+    try: return json.load(open(os.path.join(dossier, "asset.json"), encoding="utf-8"))
+    except Exception: return None
+
+def blend_de(code):
+    c = next((x for x in cars() if x["code"] == code), None)
+    if not c: return None, None, None
+    lb = label(c["nom"], c["code"]); d = os.path.join(CFG["output"], lb)
+    a = lire_asset(d)
+    if a and a.get("blend") and os.path.isfile(os.path.join(d, a["blend"])):      # fiche : nom exact du .blend
+        return c, lb, os.path.join(d, a["blend"])
+    return c, lb, os.path.join(d, lb + ".blend")
+
+def decals_de(code):
+    c, lb, blend = blend_de(code)
+    if not c: return None, None
+    d = os.path.join(CFG["output"], lb, "decals"); j = os.path.join(d, "decals.json")
+    if not os.path.exists(j): return None, d
+    try: return json.load(open(j, encoding="utf-8")), d
+    except Exception: return None, d
+
+def poser_decal(code, n, collection=None):
+    """n = 0 : retire la decalcomanie ; sinon pose decal_000n.png sur la voiture dans Blender."""
+    c, lb, blend = blend_de(code)
+    if not c: return {"ok": False, "erreur": "voiture inconnue"}
+    png = os.path.join(CFG["output"], lb, "decals", "decal_%04d.png" % int(n)) if int(n) > 0 else ""
+    r = pont({"action": "decal", "collection": collection or lb, "png": png})
+    return r if r is not None else {"ok": False, "erreur": "Blender ne répond pas"}
+
+def envoyer(code, decal=0):
+    c, lb, blend = blend_de(code)
+    if not c or not os.path.exists(blend): return {"ok": False, "erreur": "pas encore exportée"}
+    r = pont({"action": "importer", "blend": blend, "collection": lb})
+    if r is None: return {"ok": False, "erreur": "Blender ne répond pas"}
+    if r.get("ok") and int(decal or 0) > 0:
+        r["decal"] = poser_decal(code, decal, r.get("collection"))
+    return r
+
+FICHIER_TENUES = os.path.join(APP, "tenues.json")
+
+def lire_tenues():
+    try: return json.load(open(FICHIER_TENUES, encoding="utf-8"))
+    except Exception: return []
+
+def ecrire_tenues(l):
+    json.dump(l, open(FICHIER_TENUES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+
+def _tenue_en_lot(b, blend, lb, c):
+    """Même tenue que ci-dessous, mais en UN seul message au pont (action « lot », mesuré 1,60 s -> 0,84 s par tenue).
+    Renvoie None si l'addon installé est trop ancien pour connaître « lot »."""
+    if "lot" not in ((PONT_ETAT.get("r") or {}).get("capacites") or []):
+        if "lot" not in ((pont({"action": "ping"}, 2.0) or {}).get("capacites") or []): return None
+    actions, etiq, manque = [{"action": "importer", "blend": blend, "collection": lb}], ["voiture"], []
+    dec = int(b.get("decal") or 0)
+    if dec > 0:
+        actions.append({"action": "decal", "collection": "$collection", "png": os.path.join(CFG["output"], lb, "decals", "decal_%04d.png" % dec)}); etiq.append("décal")
+    pe = b.get("peinture")
+    if isinstance(pe, dict) and (pe.get("c") or pe.get("metal") is not None or pe.get("vernis") is not None):
+        actions.append({"action": "peinture", "collection": "$collection", "peinture": pe}); etiq.append("peinture")
+    for cat, cle, nom in (("roues", "roues", "roues"), ("antennes", "antennes", "antenne"), ("toppers", "toppers", "topper")):
+        l = os.path.basename(b.get(cle) or "")
+        if not l: continue
+        ch = (b.get("variantes") or {}).get(cle); bl = os.path.join(CFG[cat], l, l + ".blend"); coll = l
+        bv = blend_variante(cat, l, ch) if ch else None
+        if bv: bl, coll = bv[0], bv[1]
+        if not os.path.isfile(bl): manque.append(nom); continue
+        if cat == "roues": a = {"action": "roues", "collection": "$collection", "blend": bl}
+        else:
+            a = {"action": "importer", "blend": bl, "collection": coll, "attacher": "antenne" if cat == "antennes" else "chapeau", "voiture": "$collection"}
+            if ch and not bv: a["variante"] = materiau_variante(cat, l, ch)
+        actions.append(a); etiq.append(nom)
+    r = pont({"action": "lot", "actions": actions}, 120.0)
+    if not r: return {"ok": False, "erreur": "Voiture : Blender ne répond pas"}
+    reps = r.get("reponses") or []
+    if not reps or not reps[0].get("ok"): return {"ok": False, "erreur": "Voiture : %s" % ((reps[0] if reps else r).get("erreur") or "échec")}
+    vu, err = [], []
+    for e, x in zip(etiq, reps):
+        (vu if x.get("ok") else err).append(e if x.get("ok") else "%s : %s" % (e, x.get("erreur")))
+    return {"ok": True, "envoye": vu, "manquants": manque, "erreurs": err}
+
+def envoyer_tenue(b):
+    """Une tenue = voiture (+ décal) + roues + antenne + topper, envoyés d'un coup dans Blender. Ce qui n'est pas encore extrait du jeu est signalé."""
+    if b.get("voiture"):
+        c0, lb0, blend0 = blend_de(b.get("voiture"))
+        if c0 and os.path.exists(blend0):
+            r0 = _tenue_en_lot(b, blend0, lb0, c0)
+            if r0 is not None: return r0
+    vu, manque, err = [], [], []
+    code = b.get("voiture")
+    if not code: return {"ok": False, "erreur": "Choisis au moins une voiture."}
+    c, lb, blend = blend_de(code)
+    if not c or not os.path.exists(blend): return {"ok": False, "erreur": "Cette voiture n'est pas encore extraite du jeu : envoie-la une fois depuis l'onglet Voitures."}
+    r = pont({"action": "importer", "blend": blend, "collection": lb})
+    if not r or not r.get("ok"): return {"ok": False, "erreur": "Voiture : %s" % ((r or {}).get("erreur") or "Blender ne répond pas")}
+    col = r.get("collection"); vu.append("voiture")
+    dec = int(b.get("decal") or 0)
+    if dec > 0:
+        rd = poser_decal(code, dec, col); (vu if rd.get("ok") else err).append("décal" if rd.get("ok") else "décal : %s" % rd.get("erreur"))
+    pe = b.get("peinture")
+    if isinstance(pe, dict) and (pe.get("c") or pe.get("metal") is not None or pe.get("vernis") is not None):
+        rp = pont({"action": "peinture", "collection": col, "peinture": pe})
+        (vu if rp and rp.get("ok") else err).append("peinture" if rp and rp.get("ok") else "peinture : %s" % (rp or {}).get("erreur"))
+    for cat, cle, etiq in (("roues", "roues", "roues"), ("antennes", "antennes", "antenne"), ("toppers", "toppers", "topper")):
+        l = os.path.basename(b.get(cle) or "")
+        if not l: continue
+        ch = (b.get("variantes") or {}).get(cle); bl = os.path.join(CFG[cat], l, l + ".blend"); coll = l
+        bv = blend_variante(cat, l, ch) if ch else None
+        if bv: bl, coll = bv[0], bv[1]
+        if not os.path.isfile(bl): manque.append(etiq); continue
+        if cat == "roues": rr = pont({"action": "roues", "collection": col, "blend": bl})
+        else:
+            msg = {"action": "importer", "blend": bl, "collection": coll, "attacher": "antenne" if cat == "antennes" else "chapeau", "voiture": col}
+            if ch and not bv: msg["variante"] = materiau_variante(cat, l, ch)
+            rr = pont(msg)
+        (vu if rr and rr.get("ok") else err).append(etiq if rr and rr.get("ok") else "%s : %s" % (etiq, (rr or {}).get("erreur")))
+    return {"ok": True, "envoye": vu, "manquants": manque, "erreurs": err}
+
+def lancer(nom, cmd, total, apres=None, apres_decals=None, apres_fn=None):
+    with LOCK:
+        if JOB["running"]: return False
+        JOB.update(running=True, nom=nom, done=0, total=total, log=[], pid=None, fin=None, apres=apres, apres_decals=apres_decals, apres_fn=apres_fn)
+    def go():
+        try:
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env_outils(), creationflags=BELOW)
+            JOB["pid"] = p.pid
+            for line in p.stdout:
+                line = line.rstrip()
+                if not line: continue
+                JOB["log"].append(line); JOB["log"] = JOB["log"][-400:]
+                if " -> " in line and "(" in line: JOB["done"] += 1
+                m = re.match(r"\[(\d)/4\]", line)
+                if m: JOB["done"] = int(m.group(1)) - 1
+            p.wait(); JOB["fin"] = "ok" if p.returncode == 0 else "code %s" % p.returncode
+            if JOB.get("apres_fn"):
+                try:
+                    okk, errr = JOB["apres_fn"](); JOB["log"].append("[envoi] %d envoye(s)%s" % (len(okk), (" ; erreurs : " + " | ".join(errr)) if errr else ""))
+                except Exception as e: JOB["log"].append("[envoi] ERREUR : %s" % e)
+            if JOB.get("apres") and p.returncode == 0:                  # « Envoyer » une voiture pas encore exportee : on l'envoie des qu'elle est prete
+                for code in JOB["apres"]:
+                    r = envoyer(code, (JOB.get("apres_decals") or {}).get(code, 0)); JOB["log"].append("[envoi] %s : %s" % (code, "ok" if r.get("ok") else r.get("erreur")))
+        except Exception as e:
+            JOB["log"].append("ERREUR : %s" % e); JOB["fin"] = "erreur"
+        JOB["running"] = False; _CARS["t"] = 0.0          # fin de tâche : la liste des voitures « faites » change
+    threading.Thread(target=go, daemon=True).start(); return True
+
+def sc(nom): return os.path.join(CFG["tools"], "scripts", nom)
+
+def envoi_objets(cat, codes, variantes=None):
+    """envoie vers Blender (pont) les elements deja construits ; renvoie (envoyes, erreurs)"""
+    ok, err = [], []
+    for l in codes:
+        l = os.path.basename(l); b = os.path.join(CFG[cat_de(cat)], l, l + ".blend")
+        choix = (variantes or {}).get(l); msg = {"action": "importer", "blend": b, "collection": l}
+        bv = blend_variante(cat, l, choix) if choix and choix != "*" else None
+        if bv: b = bv[0]; msg = {"action": "importer", "blend": b, "collection": bv[1]}
+        elif choix == "*": msg["toutes"] = True
+        elif choix: msg["variante"] = materiau_variante(cat, l, choix)
+        if cat in ("antennes", "toppers"): msg["attacher"] = "antenne" if cat == "antennes" else "chapeau"     # se pose sur la voiture sélectionnée / la dernière importée
+        r = pont(msg) if os.path.isfile(b) else {"ok": False, "erreur": "introuvable"}
+        (ok if r and r.get("ok") else err).append(l if r and r.get("ok") else "%s : %s" % (l, (r or {}).get("erreur")))
+    return ok, err
+
+def code_de(dossier):
+    m = re.match(r".*\((.*)\)$", dossier); return m.group(1) if m else dossier
+
+def extraire_et_envoyer(cat, dossiers, variantes=None):
+    """extrait du jeu (en arriere-plan) les elements demandes qui ne sont pas encore construits, puis les envoie"""
+    cmd = [CFG["python"], "-I", sc("extraire_objet.py"), cat, CFG[cat]] + [code_de(d) for d in dossiers]
+    return lancer("Extraction : %s" % cat, cmd, len(dossiers), apres_fn=lambda: envoi_objets(cat, dossiers, variantes))
+
+# ------------------------------------------------------------------ HTTP
+# Sécurité (audit 2026-11-17) : sans ces contrôles, n'importe quelle page web ouverte sur le PC pouvait envoyer des POST
+# « simples » au serveur (sans pré-vérification du navigateur), changer les chemins python/blender des réglages puis les faire exécuter.
+# -> jeton aléatoire par lancement (injecté dans la page), origine et hôte vérifiés, corps JSON obligatoire.
+JETON = secrets.token_hex(16)
+PORT = [8765]
+def _hotes_ok(): return {"127.0.0.1:%d" % PORT[0], "localhost:%d" % PORT[0]}
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _hote_ok(self):
+        """refuse les requêtes dont l'en-tête Host n'est pas le serveur local (protection contre le « DNS rebinding »)"""
+        return (self.headers.get("Host") or "") in _hotes_ok()
+    def _post_ok(self):
+        o = self.headers.get("Origin")
+        if o is not None and o.replace("http://", "", 1) not in _hotes_ok(): return False
+        if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"): return False
+        return hmac.compare_digest(self.headers.get("X-RL-Jeton") or "", JETON)
+    def _json(self, obj, code=200):
+        b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code); self.send_header("Content-Type", "application/json; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def _file(self, path, ctype):
+        if not os.path.isfile(path): return self._json({"erreur": "introuvable"}, 404)
+        if not ctype.startswith("text/html"):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            w = int(q.get("w", ["0"])[0] or 0) if q.get("w", ["0"])[0].isdigit() else 0
+            path = vignette(path, min(w, 1024), q.get("d", ["0"])[0] == "1")
+            if path.endswith(".png"): ctype = "image/png"
+            st = os.stat(path); etag = '"%x-%x"' % (int(st.st_mtime), st.st_size)
+            if self.headers.get("If-None-Match") == etag:            # déjà dans le cache du navigateur
+                self.send_response(304); self.send_header("ETag", etag); self.end_headers(); return
+            b = open(path, "rb").read()
+            rg = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", "") or "")
+            if rg and ctype.startswith("audio/"):                  # avancer dans la lecture d'un son
+                a = int(rg.group(1)); z = min(int(rg.group(2)) if rg.group(2) else len(b) - 1, len(b) - 1)
+                self.send_response(206); self.send_header("Content-Type", ctype); self.send_header("Content-Range", "bytes %d-%d/%d" % (a, z, len(b)))
+                self.send_header("Content-Length", str(z - a + 1)); self.send_header("Accept-Ranges", "bytes"); self.end_headers(); self.wfile.write(b[a:z + 1]); return
+            self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b)))
+            if ctype.startswith("audio/"): self.send_header("Accept-Ranges", "bytes")
+            self.send_header("ETag", etag); self.send_header("Cache-Control", "max-age=604800, must-revalidate"); self.end_headers(); self.wfile.write(b); return
+        b = open(path, "rb").read()
+        if ctype.startswith("text/html"): b = b.replace(b"__RL_JETON__", JETON.encode("ascii"))
+        self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store" if ctype.startswith("text/html") else "max-age=60"); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        if not self._hote_ok(): return self._json({"erreur": "refusé"}, 403)
+        u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
+        if u.path in ("/", "/index.html"): return self._file(os.path.join(APP, "web", "index.html"), "text/html; charset=utf-8")
+        if u.path == "/api/tenues": return self._json(lire_tenues())
+        if u.path == "/api/state":
+            pg = PONT_ETAT.get("r")
+            return self._json({"cfg": CFG, "jeu_ok": os.path.isdir(CFG["cooked"]), "blender_ok": os.path.isfile(CFG["blender"]), "outils_ok": os.path.isfile(sc("lote.py")), "umodel_ok": installer_umodel(),
+                               "miniatures_ok": os.path.isfile(os.path.join(CFG["miniatures"], "Index des voitures.csv")),
+                               "pont_ok": bool(pg and pg.get("ok")), "pont_info": (pg or {}).get("fichier", "")})
+        if u.path == "/api/cars": return self._json(cars())
+        if u.path == "/api/job": return self._json({k: JOB[k] for k in ("running", "nom", "done", "total", "fin")} | {"log": JOB["log"][-60:]})
+        if u.path == "/api/balles": return self._json(balles(q.get("cat", ["balles"])[0]))
+        if u.path == "/balleimg":
+            f, ct = image_objet(q.get("cat", ["balles"])[0], q.get("l", [""])[0])
+            return self._file(f, ct)
+        if u.path == "/varmini":
+            l = os.path.basename(q.get("l", [""])[0]); v = os.path.basename(q.get("v", [""])[0])
+            f = os.path.join(CFG[cat_de(q.get("cat", ["toppers"])[0])], l, "miniatures_variantes", v + ".png")
+            if os.path.isfile(f): return self._file(f, "image/png")
+            return self._file(os.path.join(APP, "Catalogue", cat_de(q.get("cat", ["toppers"])[0]), re.sub(r'[<>:"/\|?*]', "", l) + "__" + v + ".jpg"), "image/jpeg")
+        if u.path == "/api/sons": return self._json(catalogue_sons().get(q.get("cat", ["moteurs"])[0], []))
+        if u.path == "/api/son_liste":
+            p, ids, info = sons_de(q.get("b", [""])[0])
+            return self._json({"ok": bool(p), "n": len(ids or [])})
+        if u.path == "/son":
+            w = wav_de(q.get("b", [""])[0], int(q.get("i", ["0"])[0] or 0))
+            return self._file(w, "audio/wav") if w else self._json({"erreur": "son introuvable"}, 404)
+        if u.path == "/api/decals":
+            dj, d = decals_de(q.get("code", [""])[0])
+            return self._json({"ok": bool(dj), "decals": [{"n": x["n"], "nom": x["nom"].split(": ", 1)[-1], "type": x.get("type", ""), "qualite": x.get("qualite", "")} for x in (dj or {}).get("decals", [])]})
+        if u.path == "/decalmini":
+            dj, d = decals_de(q.get("code", [""])[0])
+            if d: return self._file(os.path.join(d, "mini", "decal_%04d.png" % int(q.get("n", ["0"])[0])), "image/png")
+        if u.path == "/thumb": return self._file(os.path.join(CFG["miniatures"], os.path.basename(q.get("f", [""])[0])), "image/png")
+        if u.path == "/apercu":
+            c = next((x for x in cars() if x["code"] == q.get("code", [""])[0]), None)
+            if c:
+                lb = label(c["nom"], c["code"]); return self._file(os.path.join(CFG["output"], lb, "apercu.png"), "image/png")
+        return self._json({"erreur": "inconnu"}, 404)
+    def do_POST(self):
+        arret_lanceur = self.path == "/api/stop" and self.headers.get("Origin") is None      # RL Porting.exe arrête la tâche en cours à la fermeture (pas un navigateur, sans danger)
+        if not (self._hote_ok() and (arret_lanceur or self._post_ok())): return self._json({"erreur": "refusé"}, 403)
+        n = int(self.headers.get("Content-Length", 0) or 0); body = json.loads(self.rfile.read(n) or b"{}")
+        if self.path == "/api/config":
+            for k in ("tools", "cooked", "blender", "python"):
+                if k in body and isinstance(body[k], str) and body[k].strip(): CFG[k] = body[k].strip().strip('"')
+            if isinstance(body.get("destination"), str) and body["destination"].strip():
+                CFG["destination"] = os.path.abspath(body["destination"].strip().strip('"')); appliquer_destination(CFG)
+                os.makedirs(CFG["destination"], exist_ok=True)
+            if isinstance(body.get("mode_jeu"), bool): CFG["mode_jeu"] = body["mode_jeu"]
+            if str(body.get("bridge_port", "")).isdigit(): CFG["bridge_port"] = int(body["bridge_port"])
+            if str(body.get("workers", "")).isdigit(): CFG["workers"] = max(1, min(8, int(body["workers"])))
+            save_cfg(); ecrire_autorisation_pont(); return self._json({"ok": True})
+        if self.path == "/api/update":
+            return self._json({"ok": lancer("Mise à jour du catalogue", [CFG["python"], "-I", sc("maj_tout.py")], 4)})
+        if self.path == "/api/send":
+            codes = body.get("codes", [])
+            if not (pont({"action": "ping"}, 2.0) or {}).get("ok"):
+                return self._json({"ok": False, "erreur": "Blender ne répond pas. Ouvre Blender (addon « RL Porting Bridge » activé) puis réessaie. Réglages > « Installer l'addon » si besoin."})
+            faits = [c for c in codes if (blend_de(c)[0] or {}).get("etat") == "fait"]; manquants = [c for c in codes if c not in faits]
+            envoyees, erreurs = [], []
+            dec = {k: int(v) for k, v in (body.get("decals") or {}).items() if str(v).isdigit()}
+            for c in faits:
+                r = envoyer(c, dec.get(c, 0)); (envoyees if r.get("ok") else erreurs).append(c if r.get("ok") else "%s : %s" % (c, r.get("erreur")))
+            lance = False
+            if manquants:
+                cmd = [CFG["python"], "-I", sc("lote.py"), CFG["output"], "--apercu", "--workers=%d" % nb_workers()] + manquants
+                lance = lancer("Export puis envoi de %d voiture(s)" % len(manquants), cmd, len(manquants), apres=manquants, apres_decals=dec)
+            return self._json({"ok": True, "envoyees": envoyees, "erreurs": erreurs, "a_exporter": manquants, "export_lance": lance})
+        if self.path == "/api/tenue_save":
+            nom = (body.get("nom") or "").strip()[:60]
+            if not nom or not isinstance(body.get("tenue"), dict): return self._json({"ok": False, "erreur": "Donne un nom à la tenue."})
+            l = [t for t in lire_tenues() if t.get("nom") != nom]; l.append({"nom": nom, "tenue": body["tenue"], "noms": body.get("noms") or {}, "variantes": body.get("variantes") or {}})
+            ecrire_tenues(l); return self._json({"ok": True})
+        if self.path == "/api/tenue_del":
+            ecrire_tenues([t for t in lire_tenues() if t.get("nom") != body.get("nom")]); return self._json({"ok": True})
+        if self.path == "/api/send_tenue":
+            if not (pont({"action": "ping"}, 2.0) or {}).get("ok"):
+                return self._json({"ok": False, "erreur": "Blender ne répond pas. Ouvre Blender (addon « RL Porting Bridge » activé) puis réessaie."})
+            return self._json(envoyer_tenue(body))
+        if self.path == "/api/send_balles":
+            if not (pont({"action": "ping"}, 2.0) or {}).get("ok"):
+                return self._json({"ok": False, "erreur": "Blender ne répond pas. Ouvre Blender (addon « RL Porting Bridge » activé) puis réessaie."})
+            cat = body.get("cat"); codes = [os.path.basename(x) for x in body.get("codes", [])]
+            faits = [l for l in codes if os.path.isfile(os.path.join(CFG[cat_de(cat)], l, l + ".blend")) or os.path.isfile(os.path.join(CFG[cat_de(cat)], l, "variantes.json"))]
+            manquants = [l for l in codes if l not in faits]
+            ok, err = envoi_objets(cat, faits, body.get("variantes"))
+            lance = False
+            if manquants: lance = extraire_et_envoyer(cat_de(cat), manquants, body.get("variantes"))
+            return self._json({"ok": True, "envoyees": ok, "erreurs": err, "a_exporter": manquants, "export_lance": lance})
+        if self.path == "/api/open_balle":
+            l = os.path.basename(body.get("code", "")); b = os.path.join(CFG[cat_de(body.get("cat"))], l, l + ".blend")
+            bv = blend_variante(body.get("cat"), l, body.get("variante")) if body.get("variante") else None
+            if bv: b = bv[0]
+            if not os.path.isfile(b): return self._json({"ok": False, "erreur": "introuvable"})
+            subprocess.Popen([CFG["blender"], b], creationflags=0x00000008 | 0x00000200); return self._json({"ok": True})
+        if self.path == "/api/decal":
+            return self._json(poser_decal(body.get("code", ""), body.get("n", 0)))
+        if self.path == "/api/addon":
+            res = subprocess.run([CFG["blender"], "-b", "--python", sc("installer_addon.py"), "--", os.path.join(APP, "blender_addon", "rl_porting_bridge.py")],
+                                 capture_output=True, text=True, env=env_outils(), encoding="utf-8", errors="replace")
+            return self._json({"ok": "ADDON_OK" in res.stdout, "detail": (res.stdout + res.stderr)[-300:]})
+        if self.path == "/api/son_enregistrer":
+            d, n = enregistrer_sons(body.get("b", ""), body.get("cat", "moteurs"), body.get("nom", ""))
+            return self._json({"ok": bool(d and n), "dossier": d, "n": n})
+        if self.path == "/api/ouvrir_dossier":
+            d = os.path.abspath(body.get("dossier") or CFG["destination"])
+            if d.startswith(os.path.abspath(CFG["destination"])) and os.path.isdir(d): subprocess.Popen(["explorer", d]); return self._json({"ok": True})
+            return self._json({"ok": False})
+        if self.path == "/api/stop":
+            if JOB.get("pid"): subprocess.run(["taskkill", "/F", "/T", "/PID", str(JOB["pid"])], capture_output=True)
+            return self._json({"ok": True})
+        if self.path == "/api/open":
+            c = next((x for x in cars() if x["code"] == body.get("code")), None)
+            if not c or c["etat"] != "fait": return self._json({"ok": False, "erreur": "voiture pas encore exportée"})
+            lb = label(c["nom"], c["code"]); blend = os.path.join(CFG["output"], lb, lb + ".blend")
+            subprocess.Popen([CFG["blender"], blend], creationflags=0x00000008 | 0x00000200); return self._json({"ok": True})
+        if self.path == "/api/library":
+            res = subprocess.run([CFG["blender"], "-b", "--python", sc("bib_prefs.py"), "--", CFG["output"]], capture_output=True, text=True, env=env_outils(), encoding="utf-8", errors="replace")
+            return self._json({"ok": "BIB_OK" in res.stdout, "detail": res.stdout[-200:]})
+        return self._json({"erreur": "inconnu"}, 404)
+
+class Srv(ThreadingHTTPServer):
+    allow_reuse_address = False      # Windows : sinon deux instances peuvent se lier au meme port sans erreur
+    daemon_threads = True
+
+def ouvrir_fenetre(url):
+    """Ouvre l'application dans sa propre fenêtre (Edge en mode « application » : ni onglets ni barre d'adresse).
+    Profil Edge séparé : la fenêtre ne touche pas à ta navigation. Sans Edge : navigateur par défaut."""
+    for base in (os.environ.get("ProgramFiles(x86)", ""), os.environ.get("ProgramFiles", ""), os.environ.get("LOCALAPPDATA", "")):
+        edge = os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe")
+        if base and os.path.isfile(edge):
+            profil = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting", "fenetre")
+            subprocess.Popen([edge, "--app=" + url, "--window-size=1440,900", "--user-data-dir=" + profil, "--no-first-run", "--no-default-browser-check"])
+            return
+    webbrowser.open(url)
+
+def umodel_ok():
+    return os.path.isfile(os.path.join(CFG["tools"], "umodel", "umodel_64.exe"))
+
+def installer_umodel():
+    """UModel n'est pas fourni (on ne redistribue pas l'outil de son auteur) : si son zip est dans Téléchargements (ou le dossier outils),
+    on le dézippe tout seul dans outils\\umodel. Renvoie True s'il est disponible."""
+    if umodel_ok(): return True
+    import zipfile
+    for z in glob.glob(os.path.join(CFG["tools"], "umodel*.zip")) + glob.glob(os.path.join(os.path.expanduser("~"), "Downloads", "umodel*.zip")):
+        try:
+            d = os.path.join(CFG["tools"], "umodel"); os.makedirs(d, exist_ok=True)
+            zipfile.ZipFile(z).extractall(d)
+            if umodel_ok(): return True
+        except Exception: pass
+    return False
+
+def prechauffer():
+    """Au lancement, en arrière-plan (audit 2026-11-17) : ce qui rendait le 1er clic lent est préparé avant qu'on le demande.
+    items.json (1,5 s au 1er affichage des voitures), vignettes des voitures, catalogue des sons (8,8 s), puis vignettes des autres onglets.
+    Mêmes tailles que la page (web/index.html, vsrc) pour retomber sur les mêmes fichiers du cache."""
+    try:
+        installer_umodel()
+        qualite("")
+        liste = cars()
+        for c in liste:
+            if c.get("fichier"): vignette(os.path.join(CFG["miniatures"], os.path.basename(c["fichier"])), 256, True); time.sleep(0.002)
+        catalogue_sons()
+        for cat in ("roues", "toppers", "antennes", "balles", "bannieres", "bordures"):
+            for it in balles(cat):
+                f, _ = image_objet(cat, it["code"])
+                if os.path.isfile(f): vignette(f, 256, cat not in ("bannieres", "bordures")); time.sleep(0.002)
+    except Exception as e:
+        print("préchauffage interrompu : %s" % e, flush=True)
+
+def main():
+    ecrire_autorisation_pont()
+    threading.Thread(target=prechauffer, daemon=True).start()
+    threading.Thread(target=_veille_pont, daemon=True).start()
+    port = 8765
+    for _ in range(20):
+        try: srv = Srv(("127.0.0.1", port), H); break
+        except OSError: port += 1
+    PORT[0] = port
+    url = "http://127.0.0.1:%d" % port
+    print("RL Porting : %s  (ferme cette fenetre pour arreter)" % url, flush=True)
+    if "--no-browser" not in sys.argv: ouvrir_fenetre(url)
+    try: srv.serve_forever()
+    except KeyboardInterrupt: pass
+
+if __name__ == "__main__": main()

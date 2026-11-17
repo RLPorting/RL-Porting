@@ -1,0 +1,67 @@
+{
+ "_info": "Profil de jeu (HUB multi-jeux, audit 2026-11-17). Définit le jeu ; les chemins propres à ton PC restent dans config.json. Si ce fichier manque, l'application utilise les mêmes valeurs écrites dans app.py.",
+ "version": 1,
+ "id": "rocketleague",
+ "nom": "Rocket League",
+ "moteur": "UE3",
+ "detection": {
+  "epic_appname": "rocketleague",
+  "sous_dossier": "TAGame\\CookedPCConsole",
+  "chemins": [
+   "C:\\Program Files\\Epic Games\rocketleague",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\rocketleague"
+  ],
+  "chemins_par_lecteur": [
+   "{L}:\\Epic Games\rocketleague",
+   "{L}:\\SteamLibrary\\steamapps\\common\rocketleague",
+   "{L}:\\Program Files\\Epic Games\rocketleague"
+  ]
+ },
+ "categories": {
+  "balles": [
+   "lote_balles.py"
+  ],
+  "roues": [
+   "lote_roues.py"
+  ],
+  "toppers": [
+   "lote_objets.py",
+   "export_toppers",
+   "Topper",
+   "Topper"
+  ],
+  "antennes": [
+   "lote_objets.py",
+   "export_antennes",
+   "Antenna",
+   "Antenne"
+  ],
+  "bannieres": [
+   "lote_objets.py",
+   "export_bannieres",
+   "Player Banner",
+   "Bannière",
+   "--script=construire_images.py"
+  ],
+  "bordures": [
+   "lote_objets.py",
+   "export_bordures",
+   "Avatar Border",
+   "Bordure",
+   "--script=construire_images.py"
+  ]
+ },
+ "bibliotheques": [
+  "output",
+  "balles",
+  "roues",
+  "toppers",
+  "antennes",
+  "bannieres",
+  "bordures",
+  "boosts",
+  "trainees",
+  "explosions",
+  "finitions"
+ ]
+}

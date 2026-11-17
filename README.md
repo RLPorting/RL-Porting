@@ -1,0 +1,66 @@
+# RL Porting (bêta)
+
+Envoie des voitures, roues, antennes et toppers de **Rocket League** dans **Blender**, déjà prêts à rendre :
+chaque voiture arrive avec son rig (braquage, roues, suspension, freins), ses matériaux réglables (peinture, phares, décalcomanies) et, si tu veux,
+sa roue dédiée, une antenne et un topper posés au bon endroit. Un onglet **Tenue** assemble tout et l'envoie en un clic. Un onglet **Sons** fait écouter
+et enregistrer moteurs, hymnes, boosts et autres sons du jeu.
+
+> **Important.** Ce dépôt ne contient aucun fichier du jeu : ni modèles, ni textures, ni miniatures, ni sons, ni clés.
+> Tout est extrait de **ta propre copie** de Rocket League, sur ta machine. Rocket League, ses voitures et leurs marques appartiennent à leurs propriétaires ;
+> les contenus extraits servent à un usage personnel et ne doivent pas être redistribués.
+
+## Installation (2 minutes)
+
+1. Télécharge **`RL-Porting-beta-win64.zip`** dans l'onglet **Releases** de cette page, et dézippe-le où tu veux.
+2. Double-clique sur **RL Porting.exe**. Rien d'autre à installer : l'application contient tout ce qu'il lui faut.
+3. Ouvre **Réglages** et suis les voyants :
+   - **Rocket League** et **Blender** (4.2 ou plus) sont trouvés tout seuls ;
+   - **UModel** (outil d'export gratuit de Gildor) : clique sur *Télécharger*, laisse le zip dans tes Téléchargements, l'application l'installe toute seule ;
+   - **Lien avec Blender** : Blender fermé, clique sur *Installer l'addon*, puis rouvre Blender.
+4. Toujours dans Réglages : **Mettre à jour le catalogue**. C'est long la première fois (de quelques minutes à un peu plus d'une heure), puis c'est fait.
+
+Il faut une connexion internet au premier lancement (liste des clés de la communauté et noms des objets).
+
+## Utilisation
+
+- Clique sur un objet, choisis sa décalcomanie dans le panneau de droite, puis **Envoyer dans Blender**.
+- Onglet **Tenue** : voiture, roues, antenne, topper, décal et peinture, puis *Envoyer la tenue dans Blender*.
+- Ce qui n'est pas encore extrait du jeu l'est automatiquement avant l'envoi (suivi en bas de la page).
+- **Mode jeu** (Réglages) : une seule extraction à la fois, pour garder le PC libre quand tu joues.
+- Tout est rangé dans **un seul dossier de destination** (Réglages), avec un sous-dossier par catégorie.
+
+## Les clés de déchiffrement
+
+Les fichiers du jeu sont chiffrés. Ce dépôt ne fournit pas de clé : au premier besoin, l'application télécharge la liste tenue à jour par la communauté dans le dépôt public
+[CrunchyRL/RLUPKTools](https://github.com/CrunchyRL/RLUPKTools). Rien n'est à faire de ton côté.
+
+## Dans Blender
+
+Après l'envoi, sélectionne la voiture et ouvre le panneau **Voiture** (touche `N`) : braquage, drift, rotation des roues, roulis, tangage, capteurs de sol.
+Les matériaux se règlent dans le shader : *Couleur peinture*, *Métal*, *Vernis*, *Opacité du décal*, *Force des phares*.
+
+## Bêta : signaler un problème
+
+Ouvre une *Issue* sur cette page avec : la voiture ou l'objet concerné, ce que tu as fait, ce que tu attendais, et le contenu de **Réglages → Journal** si une tâche a échoué.
+
+## Pour les développeurs
+
+```bash
+python setup.py     # modules Python, UModel s'il est dans Téléchargements, vgmstream, vérification du jeu et de Blender
+python app.py
+```
+
+- [Les étapes de la chaîne de fabrication et les scripts](docs/PIPELINE.md)
+- `python outils/scripts/tests_voitures.py` : contrôle automatique des matériaux de toutes les voitures construites
+- `python outils/pipeline.py verifier` : contrôle des matériaux et du rig
+
+## Limites connues
+
+- Quelques voitures n'ont pas de peinture réglable ou de décalcomanie, faute de données exploitables dans les fichiers du jeu (Homer's Car, The Mystery Machine…).
+- Les cartes (maps) ne sont pas incluses dans cette version.
+- Testé avec Blender 5.2 ; Windows seulement.
+
+## Licence
+
+Le code est publié sous licence MIT (voir `LICENSE`). Elle ne couvre pas le contenu de Rocket League.
+Composants fournis dans le zip de l'application, chacun sous sa propre licence : Python (PSF), Pillow, cryptography, vgmstream (voir `outils/vgmstream/COPYING`).

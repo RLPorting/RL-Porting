@@ -1,0 +1,159 @@
+{
+ "_info": "Règles de classement des matériaux des voitures Rocket League (audit 2026-11-17). Lues dans l'ordre : la 1re qui correspond donne le type. Conditions : nom_contient / parent_contient (minuscules), texture (paramètre de texture présent dans la MIC), textures (toutes présentes), vecteur (paramètre de couleur présent), et / ou / non. Sans règle qui correspond : « defaut ». Fichier absent ou invalide : règles écrites dans rl_voiture_auto.py.",
+ "version": 1,
+ "defaut": "autre",
+ "regles": [
+  {
+   "type": "carrosserie",
+   "si": {
+    "et": [
+     {
+      "ou": [
+       {
+        "texture": "BodyMasks"
+       },
+       {
+        "et": [
+         {
+          "texture": "Diffuse"
+         },
+         {
+          "ou": [
+           {
+            "texture": "Skin"
+           },
+           {
+            "texture": "CurvaturePack"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "non": {
+       "texture": "Masks"
+      }
+     }
+    ]
+   },
+   "note": "corps peint, même si le parent s'appelle « ...Windshield » (famille Body_Rye)"
+  },
+  {
+   "type": "pare-brise",
+   "si": {
+    "ou": [
+     {
+      "nom_contient": "windshield"
+     },
+     {
+      "parent_contient": "windshield"
+     }
+    ]
+   }
+  },
+  {
+   "type": "verre",
+   "si": {
+    "ou": [
+     {
+      "nom_contient": "glass"
+     },
+     {
+      "parent_contient": "glass"
+     },
+     {
+      "nom_contient": "lens"
+     }
+    ]
+   }
+  },
+  {
+   "type": "chassis",
+   "si": {
+    "textures": [
+     "Masks",
+     "Normal",
+     "Diffuse"
+    ]
+   }
+  },
+  {
+   "type": "chassis",
+   "si": {
+    "et": [
+     {
+      "nom_contient": "chassis"
+     },
+     {
+      "texture": "Diffuse"
+     }
+    ]
+   }
+  },
+  {
+   "type": "carrosserie",
+   "si": {
+    "ou": [
+     {
+      "texture": "BodyMasks"
+     },
+     {
+      "et": [
+       {
+        "texture": "Diffuse"
+       },
+       {
+        "ou": [
+         {
+          "texture": "Skin"
+         },
+         {
+          "texture": "CurvaturePack"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "corps_texture",
+   "si": {
+    "et": [
+     {
+      "texture": "DiffuseMap"
+     },
+     {
+      "nom_contient": "body"
+     }
+    ]
+   },
+   "note": "carrosserie à simple texture (Homer, Mystery Machine) : pas de masques de peinture"
+  },
+  {
+   "type": "garnitures",
+   "si": {
+    "ou": [
+     {
+      "texture": "BodyTextures_Map"
+     },
+     {
+      "nom_contient": "trim"
+     },
+     {
+      "nom_contient": "plastic"
+     },
+     {
+      "vecteur": "TrimColor"
+     },
+     {
+      "vecteur": "PlasticColor"
+     }
+    ]
+   }
+  }
+ ]
+}

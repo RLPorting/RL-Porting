@@ -1,0 +1,89 @@
+"""Pilote du lot « voitures Rocket League » : decrypte -> exporte (UModel) -> construit (Blender) -> apercu.
+    python -I lote.py <dossier_sortie> [--apercu] [--force] [--workers=N] [code1 code2 ...]      (sans codes : toutes les voitures de l'index)
+Reprend la ou il s'est arrete (saute ce qui existe deja). Rapport : lote_rapport.jsonl dans le dossier d'outils.
+Parallele (audit 2026-11-17, mesure x3,45 avec 4 Blender) : dechiffrement + UModel restent UN A LA FOIS (ils ecrivent des fichiers
+partages : .tfc, paquets communs) ; seules la construction Blender et l'apercu tournent a plusieurs. --workers=N ou RL_WORKERS (defaut 1)."""
+import csv, os, sys, json, subprocess, time, re, threading, concurrent.futures as cf
+BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+RL = os.environ.get("RL_COOKED", r"C:\Program Files\Epic Games\rocketleague\TAGame\CookedPCConsole")
+PY = os.environ.get("RL_PYTHON", sys.executable)
+BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")
+MINIA = os.environ.get("RL_MINIATURES", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "Miniatures"))
+DEC, EXP = BASE + r"\decrypte_voitures", BASE + r"\export_voitures"
+BELOW = 0x00004000
+COMMUN = {"octane", "tritip", "genericmystery"}      # voitures qui utilisent des materiaux du paquet Startup.upk
+MARQUEUR_COMMUN = BASE + r"\export_commun\Startup\MaterialInstanceConstant\MIC_Body_Octane.props.txt"
+
+args = [a for a in sys.argv[1:]]
+sortie = args.pop(0); apercu = "--apercu" in args; force = "--force" in args
+codes = [a for a in args if not a.startswith("--")]
+WORKERS = max(1, int(next((a.split("=", 1)[1] for a in args if a.startswith("--workers=")), os.environ.get("RL_WORKERS", "1")) or 1))
+os.makedirs(DEC, exist_ok=True); os.makedirs(EXP, exist_ok=True); os.makedirs(sortie, exist_ok=True)
+
+def run(cmd, env=None, timeout=900):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, creationflags=BELOW, encoding="utf-8", errors="replace")
+
+dispo = {f.lower(): f for f in os.listdir(RL)}
+rows = list(csv.DictReader(open(MINIA + r"\Index des voitures.csv", encoding="utf-8-sig")))
+if codes: rows = [r for r in rows if r["Code"] in codes]
+for tfc in [f for f in os.listdir(RL) if f.lower().startswith("textures") and f.lower().endswith(".tfc")]:
+    t = os.path.join(DEC, tfc)
+    if not os.path.exists(t):
+        try: os.link(os.path.join(RL, tfc), t)
+        except Exception: pass
+
+rap = open(BASE + r"\lote_rapport.jsonl", "a", encoding="utf-8")
+VERROU_EXPORT = threading.Lock(); VERROU_SORTIE = threading.Lock()
+
+def traiter(r):
+    code, nom = r["Code"], (r["Nom"] or "(sans nom) " + r["Code"])
+    label = re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (nom, code)).replace("[", "(").replace("]", ")")
+    dossier = os.path.join(sortie, label); blend = os.path.join(dossier, label + ".blend")
+    st = {"code": code, "nom": nom, "etat": "?", "t": time.strftime("%H:%M:%S")}
+    t0 = time.time()
+    if "--si-ancien" in sys.argv and not os.path.exists(blend):          # ne touche QUE les voitures deja construites (le lot principal fait les autres)
+        return
+    try:
+        ancien = False
+        if "--si-ancien" in sys.argv and os.path.exists(blend):          # refaire si le .blend est plus vieux que les scripts de construction
+            ref = max(os.path.getmtime(os.path.join(BASE, "scripts", s)) for s in ("construire_voiture.py", "rl_voiture_auto.py"))
+            ancien = os.path.getmtime(blend) < ref
+        if os.path.exists(blend) and not force and not ancien: st["etat"] = "deja fait"
+        else:
+            pk = dispo.get("body_%s_sf.upk" % code.lower())
+            if not pk: st["etat"] = "pas de package"
+            else:
+                ed = os.path.join(EXP, os.path.splitext(pk)[0])
+                with VERROU_EXPORT:                                       # une seule extraction a la fois
+                    if not os.path.exists(os.path.join(DEC, pk)):
+                        env = dict(os.environ, RL_OUT=DEC)
+                        res = run([PY, "-I", BASE + r"\scripts\unpack_rl.py", pk], env=env)
+                        if "aucune cle" in res.stdout: st["etat"] = "cle AES manquante"
+                        elif not os.path.exists(os.path.join(DEC, pk)): st["etat"] = "decryptage echoue: " + res.stdout[-200:]
+                    if not st["etat"].startswith(("cle", "decryptage")):
+                        if not os.path.isdir(os.path.join(ed, "SkeletalMesh3")):
+                            run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", pk])
+                        if not os.path.isdir(os.path.join(ed, "SkeletalMesh3")): st["etat"] = "export sans mesh"
+                        elif code.lower() in COMMUN and not os.path.exists(MARQUEUR_COMMUN):      # materiaux partages du paquet Startup.upk, prepares une fois
+                            run([PY, "-I", BASE + r"\scripts\preparer_commun.py"], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=1800)
+                if st["etat"] == "?":                                     # construction Blender : en parallele
+                    mini = os.path.join(MINIA, "%s (%s).png" % (nom, code))
+                    res = run([BLENDER, "-b", "--factory-startup", "--python", BASE + r"\scripts\construire_voiture.py", "--", ed, code, nom, dossier] + ([mini] if os.path.exists(mini) else []))
+                    m = re.search(r"RAPPORT_JSON (.*)", res.stdout)
+                    if m and os.path.exists(blend):
+                        rp = json.loads(m.group(1)); st["etat"] = "ok"; st["materiaux"] = [x["type"] for x in rp["materiaux"]]
+                        st["roues"] = len(rp.get("roues") or []); st["manquantes"] = len(rp["manquantes"])
+                    else: st["etat"] = "blender echoue"; st["err"] = (res.stdout + res.stderr)[-300:]
+        if apercu and st["etat"] in ("ok", "deja fait") and os.path.exists(blend) and (force or not os.path.exists(os.path.join(dossier, "apercu.png"))):
+            run([BLENDER, "-b", "--factory-startup", blend, "--python", BASE + r"\scripts\apercu_voiture.py", "--", os.path.join(dossier, "apercu.png")])
+    except Exception as e:
+        st["etat"] = "exception: %s" % e
+    st["sec"] = round(time.time() - t0, 1)
+    with VERROU_SORTIE:
+        rap.write(json.dumps(st, ensure_ascii=False) + "\n"); rap.flush()
+        print(label, "->", st["etat"], "(%ss)" % st["sec"], flush=True)
+
+if WORKERS == 1:
+    for r in rows: traiter(r)
+else:
+    with cf.ThreadPoolExecutor(WORKERS) as ex: list(ex.map(traiter, rows))
