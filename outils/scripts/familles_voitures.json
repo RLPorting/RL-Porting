@@ -1,0 +1,1832 @@
+{
+ "version": 1,
+ "voitures": {
+  "enspier_tier2": {
+   "voiture": "Artemis G1 (Enspier_Tier2)",
+   "code": "Enspier_Tier2",
+   "nom": "Artemis G1",
+   "paquet": "body_enspier_tier2_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Enspier_Chassis_Tier_02",
+     "modele": "enspier_tier1",
+     "slot_modele": 0,
+     "famille": 3,
+     "type": "chassis",
+     "modele_groupe": "RL Enspier_Tier1 | Châssis",
+     "groupe": "RL Enspier_Tier2 | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Enspier_Chassis_D_Tier_02",
+       "racine": "export_voitures/body_enspier_tier1_SF",
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Enspier_Lights_PBR_Tier_02",
+       "racine": "export_voitures/body_enspier_tier1_SF",
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Enspier_Chassis_N",
+       "racine": "export_voitures/body_enspier_tier1_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.6,
+       0.85,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.1,
+       0.08,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.282333,
+       1.0,
+       1.0
+      ],
+      "Force phares": 2.2,
+      "Force feux arrière": 0.3,
+      "Force accents": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "enspier_tier3": {
+   "voiture": "Artemis GXT (enspier_tier3)",
+   "code": "enspier_tier3",
+   "nom": "Artemis GXT",
+   "paquet": "body_enspier_Tier3_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Enspier_Chassis_Tier_03",
+     "modele": "enspier_tier1",
+     "slot_modele": 0,
+     "famille": 3,
+     "type": "chassis",
+     "modele_groupe": "RL Enspier_Tier1 | Châssis",
+     "groupe": "RL enspier_tier3 | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Enspier_Chassis_D_Tier_03",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Enspier_Lights_PBR_Tier_02",
+       "racine": "export_voitures/body_enspier_tier1_SF",
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Enspier_Chassis_N",
+       "racine": "export_voitures/body_enspier_tier1_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.6,
+       0.85,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.1,
+       0.08,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.282333,
+       1.0,
+       1.0
+      ],
+      "Force phares": 2.2,
+      "Force feux arrière": 0.3,
+      "Force accents": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "grain": {
+   "voiture": "Fennec (Grain)",
+   "code": "Grain",
+   "nom": "Fennec",
+   "paquet": "body_grain_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_Grain",
+     "modele": "enspier_tier1",
+     "slot_modele": 0,
+     "famille": 3,
+     "type": "chassis",
+     "modele_groupe": "RL Enspier_Tier1 | Châssis",
+     "groupe": "RL Grain | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Grain_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Grain_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Grain_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.583492,
+       0.823148,
+       0.977865,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.149203,
+       0.149203,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.282333,
+       1.0,
+       1.0
+      ],
+      "Force phares": 0.25,
+      "Force feux arrière": 0.399,
+      "Force accents": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "lemonade": {
+   "voiture": "Harbinger GXT (Lemonade)",
+   "code": "Lemonade",
+   "nom": "Harbinger GXT",
+   "paquet": "body_lemonade_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_Lemonade",
+     "modele": "enspier_tier1",
+     "slot_modele": 0,
+     "famille": 3,
+     "type": "chassis",
+     "modele_groupe": "RL Enspier_Tier1 | Châssis",
+     "groupe": "RL Lemonade | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Lemonade_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Lemonade_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Lemonade_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.513261,
+       0.795595,
+       0.977865,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       0.9743,
+       0.505432,
+       0.487765,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.282333,
+       1.0,
+       1.0
+      ],
+      "Force phares": 0.3,
+      "Force feux arrière": 0.1,
+      "Force accents": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "retro": {
+   "voiture": "Nimbus (Retro)",
+   "code": "Retro",
+   "nom": "Nimbus",
+   "paquet": "body_retro_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_Retro",
+     "modele": "enspier_tier1",
+     "slot_modele": 0,
+     "famille": 3,
+     "type": "chassis",
+     "modele_groupe": "RL Enspier_Tier1 | Châssis",
+     "groupe": "RL Retro | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Retro_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Retro_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Retro_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.508305,
+       0.807105,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.90861,
+       0.0,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.282333,
+       1.0,
+       1.0
+      ],
+      "Force phares": 1.1,
+      "Force feux arrière": 1.1,
+      "Force accents": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "kusanagi_t1": {
+   "voiture": "Ronin (Kusanagi_T1)",
+   "code": "Kusanagi_T1",
+   "nom": "Ronin",
+   "paquet": "body_kusanagi_t1_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_T1",
+     "modele": "enspier_tier1",
+     "slot_modele": 0,
+     "famille": 3,
+     "type": "chassis",
+     "modele_groupe": "RL Enspier_Tier1 | Châssis",
+     "groupe": "RL Kusanagi_T1 | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Kusanagi_T1_Chassis_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Kusanagi_T1_Chassis_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Kusanagi_T1_Chassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.508305,
+       0.807105,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.90861,
+       0.0,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.282333,
+       1.0,
+       1.0
+      ],
+      "Force phares": 2.0,
+      "Force feux arrière": 1.1,
+      "Force accents": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "kusanagi_t2": {
+   "voiture": "Ronin G1 (kusanagi_t2)",
+   "code": "kusanagi_t2",
+   "nom": "Ronin G1",
+   "paquet": "body_kusanagi_t2_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_T3",
+     "modele": "enspier_tier1",
+     "slot_modele": 0,
+     "famille": 3,
+     "type": "chassis",
+     "modele_groupe": "RL Enspier_Tier1 | Châssis",
+     "groupe": "RL kusanagi_t2 | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Kusanagi_T3_Chassis_D",
+       "racine": "export_voitures/body_kusanagi_t1_SF",
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Kusanagi_T3_Chassis_PBR",
+       "racine": "export_voitures/body_kusanagi_t1_SF",
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Kusanagi_T3_Chassis_N",
+       "racine": "export_voitures/body_kusanagi_t1_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.508305,
+       0.807105,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.90861,
+       0.0,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.282333,
+       1.0,
+       1.0
+      ],
+      "Force phares": 2.0,
+      "Force feux arrière": 1.1,
+      "Force accents": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "kusanagi_t3": {
+   "voiture": "Ronin GXT (Kusanagi_T3)",
+   "code": "Kusanagi_T3",
+   "nom": "Ronin GXT",
+   "paquet": "body_kusanagi_t3_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_T3",
+     "modele": "enspier_tier1",
+     "slot_modele": 0,
+     "famille": 3,
+     "type": "chassis",
+     "modele_groupe": "RL Enspier_Tier1 | Châssis",
+     "groupe": "RL Kusanagi_T3 | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Kusanagi_T3_Chassis_D",
+       "racine": "export_voitures/body_kusanagi_t1_SF",
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Kusanagi_T3_Chassis_PBR",
+       "racine": "export_voitures/body_kusanagi_t1_SF",
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Kusanagi_T3_Chassis_N",
+       "racine": "export_voitures/body_kusanagi_t1_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.508305,
+       0.807105,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.90861,
+       0.0,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.282333,
+       1.0,
+       1.0
+      ],
+      "Force phares": 2.0,
+      "Force feux arrière": 1.1,
+      "Force accents": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "rye_tier2": {
+   "voiture": "Maverick G1 (Rye_Tier2)",
+   "code": "Rye_Tier2",
+   "nom": "Maverick G1",
+   "paquet": "Body_Rye_Tier2_SF",
+   "slots": {
+    "0": {
+     "mic": "MAT_Chassis_Base",
+     "modele": "rye_tier1",
+     "slot_modele": 0,
+     "famille": 5,
+     "type": "chassis",
+     "modele_groupe": "RL Rye_Tier1 | Châssis",
+     "groupe": "RL Rye_Tier2 | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Rye_D",
+       "racine": "export_voitures/Body_Rye_Tier1_SF",
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Rye_PBR",
+       "racine": "export_voitures/Body_Rye_Tier1_SF",
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Rye_N",
+       "racine": "export_voitures/Body_Rye_Tier1_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       0.596667,
+       0.841667,
+       1.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044189,
+       0.0,
+       1.0
+      ],
+      "Couleur zone peinte": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Force feux arrière": 0.6,
+      "Force boost": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "rye_tier3": {
+   "voiture": "Maverick GXT (rye_tier3)",
+   "code": "rye_tier3",
+   "nom": "Maverick GXT",
+   "paquet": "Body_Rye_Tier3_SF",
+   "slots": {
+    "0": {
+     "mic": "MAT_Chassis_Base_Tier03",
+     "modele": "rye_tier1",
+     "slot_modele": 0,
+     "famille": 5,
+     "type": "chassis",
+     "modele_groupe": "RL Rye_Tier1 | Châssis",
+     "groupe": "RL rye_tier3 | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Rye_D",
+       "racine": "export_voitures/Body_Rye_Tier1_SF",
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Rye_PBR",
+       "racine": "export_voitures/Body_Rye_Tier1_SF",
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Rye_N",
+       "racine": "export_voitures/Body_Rye_Tier1_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       0.596667,
+       0.841667,
+       1.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044189,
+       0.0,
+       1.0
+      ],
+      "Couleur zone peinte": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Force feux arrière": 0.6,
+      "Force boost": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "ron": {
+   "voiture": "McLaren 570S (Ron)",
+   "code": "Ron",
+   "nom": "McLaren 570S",
+   "paquet": "body_ron_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Body_Ron_Chassis",
+     "modele": "rye_tier1",
+     "slot_modele": 0,
+     "famille": 5,
+     "type": "chassis",
+     "modele_groupe": "RL Rye_Tier1 | Châssis",
+     "groupe": "RL Ron | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Ron_Chassis_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Body_Ron_Chassis_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Body_Ron_Chassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       0.596667,
+       0.841667,
+       1.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044189,
+       0.0,
+       1.0
+      ],
+      "Couleur zone peinte": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Force feux arrière": 0.6,
+      "Force boost": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "droftwo": {
+   "voiture": "NASCAR Ford Mustang (Droftwo)",
+   "code": "Droftwo",
+   "nom": "NASCAR Ford Mustang",
+   "paquet": "body_droftwo_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_Droftwo_INST",
+     "modele": "rye_tier1",
+     "slot_modele": 0,
+     "famille": 5,
+     "type": "chassis",
+     "modele_groupe": "RL Rye_Tier1 | Châssis",
+     "groupe": "RL Droftwo | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Droftwo_Diffuse",
+       "racine": "export_voitures/body_atoyot_SF",
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Droftwo_PBR",
+       "racine": "export_voitures/body_atoyot_SF",
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Droftwo_Normal",
+       "racine": "export_voitures/body_atoyot_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       1.0,
+       0.077382,
+       0.077382,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044189,
+       0.0,
+       1.0
+      ],
+      "Couleur zone peinte": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Force feux arrière": 0.735,
+      "Force boost": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "MIC_Body_Droftwo_Default",
+     "modele": "fracture",
+     "slot_modele": 1,
+     "famille": 9,
+     "type": "carrosserie",
+     "modele_groupe": "RL Fracture | Carrosserie",
+     "groupe": "RL Droftwo | Carrosserie",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Droftwo_Gen_Diffuse",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Body_Droftwo_BlankSkin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "body_droftwo_Gen_curv",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Détail hors peinture": {
+       "tex": "CarbonFiber_Flipped_HalfSize_N",
+       "racine": "export_voitures/body_atoyot_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.08,
+       0.08,
+       0.08,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "atoyot": {
+   "voiture": "NASCAR Toyota Camry (Atoyot)",
+   "code": "Atoyot",
+   "nom": "NASCAR Toyota Camry",
+   "paquet": "body_atoyot_SF",
+   "slots": {
+    "0": {
+     "mic": "Chassis_Atoyot_MIC",
+     "modele": "rye_tier1",
+     "slot_modele": 0,
+     "famille": 5,
+     "type": "chassis",
+     "modele_groupe": "RL Rye_Tier1 | Châssis",
+     "groupe": "RL Atoyot | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Droftwo_Diffuse",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Droftwo_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Droftwo_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       1.0,
+       0.149203,
+       0.149203,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044189,
+       0.0,
+       1.0
+      ],
+      "Couleur zone peinte": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Force feux arrière": 1.05,
+      "Force boost": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "Body_Atoyot_MIC",
+     "modele": "fracture",
+     "slot_modele": 1,
+     "famille": 9,
+     "type": "carrosserie",
+     "modele_groupe": "RL Fracture | Carrosserie",
+     "groupe": "RL Atoyot | Carrosserie",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Atoyot_Diffuse",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Body_Atoyot_BlankSkin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "body_Atoyot_curv",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Détail hors peinture": {
+       "tex": "CarbonFiber_Flipped_HalfSize_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.08,
+       0.08,
+       0.08,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "2": {
+     "mic": "Chass2_atoyot_MIC",
+     "modele": "oramac",
+     "slot_modele": 2,
+     "famille": 14,
+     "type": "chassis",
+     "modele_groupe": "RL Oramac | Châssis",
+     "groupe": "RL Atoyot 2 | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chass2_Atoyot_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chass2_Atoyot_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chass2_Atoyot_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "RGB": {
+       "tex": "Chass2_Atoyot_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.583,
+       0.823,
+       0.978,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.044234,
+       0.044234,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044189,
+       0.0,
+       1.0
+      ],
+      "Force phares": 0.5,
+      "Force feux arrière": 0.837325,
+      "Force boost": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "chip": {
+   "voiture": "Sentinel (Chip)",
+   "code": "Chip",
+   "nom": "Sentinel",
+   "paquet": "body_chip_SF",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_chip",
+     "modele": "rye_tier1",
+     "slot_modele": 0,
+     "famille": 5,
+     "type": "chassis",
+     "modele_groupe": "RL Rye_Tier1 | Châssis",
+     "groupe": "RL Chip | Châssis",
+     "materiau": "RL Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Chip_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Chip_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Chip_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       1.0,
+       0.149203,
+       0.149203,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044333,
+       0.0,
+       1.0
+      ],
+      "Couleur zone peinte": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Force feux arrière": 1.05,
+      "Force boost": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "ivorycascade": {
+   "voiture": "(sans nom) IvoryCascade (IvoryCascade)",
+   "code": "IvoryCascade",
+   "nom": "(sans nom) IvoryCascade",
+   "paquet": "body_ivorycascade_SF",
+   "slots": {
+    "3": {
+     "mic": "MIC_IvoryCascade_CarbonFiber",
+     "modele": "pixie",
+     "slot_modele": 1,
+     "famille": 6,
+     "type": "carrosserie",
+     "modele_groupe": "RL Pixie | Carrosserie",
+     "groupe": "RL IvoryCascade | Carrosserie",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie",
+     "images": {
+      "Diffuse": {
+       "tex": "Trim_IvoryCascade_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Trim_IvoryCascade_Blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Trim_IvoryCascade_Blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "Body_IvoryCascade_Fxmasks",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur zone 3": [
+       0.03,
+       0.03,
+       0.03,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "neocar_xbb": {
+   "voiture": "Masamune (NeoCar_XBB)",
+   "code": "NeoCar_XBB",
+   "nom": "Masamune",
+   "paquet": "body_neocar_xbb_SF",
+   "slots": {
+    "1": {
+     "mic": "MIC_Body_NeoTokyo_XBB",
+     "modele": "pixie",
+     "slot_modele": 1,
+     "famille": 6,
+     "type": "carrosserie",
+     "modele_groupe": "RL Pixie | Carrosserie",
+     "groupe": "RL NeoCar_XBB | Carrosserie",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie",
+     "images": {
+      "Diffuse": {
+       "tex": "NeoTokyo_Body_D_XBB",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "NeoTokyo_Body_Mask",
+       "racine": "export_voitures/Body_NeoCar_SF",
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "NeoTokyo_Body_CurvatureNew_painted",
+       "racine": "export_voitures/Body_NeoCar_SF",
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur zone 3": [
+       0.03,
+       0.03,
+       0.03,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "scar_c": {
+   "voiture": "NASCAR Next Gen Toyota Camry (scar_c)",
+   "code": "scar_c",
+   "nom": "NASCAR Next Gen Toyota Camry",
+   "paquet": "body_scar_c_SF",
+   "slots": {
+    "1": {
+     "mic": "MIC_body_scar_c",
+     "modele": "pixie",
+     "slot_modele": 1,
+     "famille": 6,
+     "type": "carrosserie",
+     "modele_groupe": "RL Pixie | Carrosserie",
+     "groupe": "RL scar_c | Carrosserie",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie",
+     "images": {
+      "Diffuse": {
+       "tex": "body_scar_c_d",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "body_scar_c_blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "body_scar_c_curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur zone 3": [
+       0.03,
+       0.03,
+       0.03,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "safari": {
+   "voiture": "(sans nom) Safari (Safari)",
+   "code": "Safari",
+   "nom": "(sans nom) Safari",
+   "paquet": "body_safari_SF",
+   "slots": {
+    "1": {
+     "mic": "MIC_Body_Safari",
+     "modele": "jekyll",
+     "slot_modele": 2,
+     "famille": 7,
+     "type": "carrosserie",
+     "modele_groupe": "RL jekyll | Carrosserie",
+     "groupe": "RL Safari | Carrosserie",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Safari_Body_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Safari_Body_BlankSkin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Safari_Body_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "Safari_Body_FXMasks",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.62,
+       0.62,
+       0.62,
+       1.0
+      ],
+      "Couleur zone 2": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "hydet1": {
+   "voiture": "Magnifique (hydeT1)",
+   "code": "hydeT1",
+   "nom": "Magnifique",
+   "paquet": "body_hydet1_SF",
+   "slots": {
+    "2": {
+     "mic": "MIC_Body_HydeT1",
+     "modele": "jekyll",
+     "slot_modele": 2,
+     "famille": 7,
+     "type": "carrosserie",
+     "modele_groupe": "RL jekyll | Carrosserie",
+     "groupe": "RL hydeT1 | Carrosserie",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Hyde_T1_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "skin_Hyde_T1_Blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_Hyde_T1_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "body_hydeT1_Fxmasks",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.62,
+       0.62,
+       0.62,
+       1.0
+      ],
+      "Couleur zone 2": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "superomega": {
+   "voiture": "Maven (SuperOmega)",
+   "code": "SuperOmega",
+   "nom": "Maven",
+   "paquet": "body_superomega_SF",
+   "slots": {
+    "1": {
+     "mic": "MIC_Body_SuperOmega",
+     "modele": "jekyll",
+     "slot_modele": 2,
+     "famille": 7,
+     "type": "carrosserie",
+     "modele_groupe": "RL jekyll | Carrosserie",
+     "groupe": "RL SuperOmega | Carrosserie",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_SuperOmega_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Skin_SuperOmega_Blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_SuperOmega_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.62,
+       0.62,
+       0.62,
+       1.0
+      ],
+      "Couleur zone 2": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "alokin": {
+   "voiture": "Ford Mustang GTD (Alokin)",
+   "code": "Alokin",
+   "nom": "Ford Mustang GTD",
+   "paquet": "body_alokin_SF",
+   "slots": {
+    "8": {
+     "mic": "Body_Alokin_Grille",
+     "modele": "octane",
+     "slot_modele": null,
+     "famille": 8,
+     "type": "carrosserie",
+     "modele_groupe": "RL Octane | Carrosserie (paillettes)",
+     "groupe": "RL Alokin | Carrosserie (paillettes)",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie (paillettes)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_alokiN_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Courbure": {
+       "tex": "Body_alokiN_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Biseaux": {
+       "tex": "Alokin_Fxmasks",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.3,
+       0.31,
+       0.33,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.35,
+      "Rugosité peinture": 0.22,
+      "Couleur garniture": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.7,
+      "Couleur vitres": [
+       0.02,
+       0.02,
+       0.025,
+       1.0
+      ],
+      "Rugosité vitres": 0.05,
+      "Taille des paillettes": 5000.0
+     }
+    }
+   }
+  },
+  "akuma_t2": {
+   "voiture": "Nissan Fairlady Z RLE (akuma_T2)",
+   "code": "akuma_T2",
+   "nom": "Nissan Fairlady Z RLE",
+   "paquet": "body_akuma_t2_SF",
+   "slots": {
+    "2": {
+     "mic": "Body_stripe",
+     "modele": "octane",
+     "slot_modele": null,
+     "famille": 8,
+     "type": "carrosserie",
+     "modele_groupe": "RL Octane | Carrosserie (paillettes)",
+     "groupe": "RL akuma_T2 | Carrosserie (paillettes)",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie (paillettes)",
+     "images": {
+      "Diffuse": {
+       "tex": "RL_47_Body_Akuma_T2_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Courbure": {
+       "tex": "RL_47_Body_Akuma_T2_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Biseaux": {
+       "tex": "Akuma_T2_FXMasks",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.3,
+       0.31,
+       0.33,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.35,
+      "Rugosité peinture": 0.22,
+      "Couleur garniture": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.7,
+      "Couleur vitres": [
+       0.02,
+       0.02,
+       0.025,
+       1.0
+      ],
+      "Rugosité vitres": 0.05,
+      "Taille des paillettes": 5000.0
+     }
+    }
+   }
+  },
+  "ruckus": {
+   "voiture": "Xentari (ruckus)",
+   "code": "ruckus",
+   "nom": "Xentari",
+   "paquet": "body_ruckus_SF",
+   "slots": {
+    "5": {
+     "mic": "Body_ruckus_Grille",
+     "modele": "octane",
+     "slot_modele": null,
+     "famille": 8,
+     "type": "carrosserie",
+     "modele_groupe": "RL Octane | Carrosserie (paillettes)",
+     "groupe": "RL ruckus | Carrosserie (paillettes)",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie (paillettes)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Ruckus_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Courbure": {
+       "tex": "Body_Ruckus_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Biseaux": {
+       "tex": "ruckus_FXmask",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.3,
+       0.31,
+       0.33,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.35,
+      "Rugosité peinture": 0.22,
+      "Couleur garniture": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.7,
+      "Couleur vitres": [
+       0.02,
+       0.02,
+       0.025,
+       1.0
+      ],
+      "Rugosité vitres": 0.05,
+      "Taille des paillettes": 5000.0
+     }
+    }
+   }
+  },
+  "banjo": {
+   "voiture": "The Mystery Machine (Banjo)",
+   "code": "Banjo",
+   "nom": "The Mystery Machine",
+   "paquet": "body_banjo_SF",
+   "slots": {
+    "2": {
+     "mic": "MIC_Body_Banjo",
+     "modele": "sprinkle",
+     "slot_modele": 1,
+     "famille": 12,
+     "type": "corps_texture",
+     "modele_groupe": "RL Sprinkle | Carrosserie",
+     "groupe": "RL Banjo | Carrosserie",
+     "materiau": "RL Carrosserie (texture)",
+     "label": "Carrosserie",
+     "images": {
+      "Diffuse": {
+       "tex": "T_Body_Banjo_WithDFL_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Courbure": {
+       "tex": "T_Body_Banjo_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Rugosité": 0.34,
+      "Vernis": 0.55,
+      "Force courbure": 0.15
+     }
+    },
+    "3": {
+     "mic": "MIC_Body_Banjo",
+     "modele": "sprinkle",
+     "slot_modele": 1,
+     "famille": 12,
+     "type": "corps_texture",
+     "modele_groupe": "RL Sprinkle | Carrosserie",
+     "groupe": "RL Banjo | Carrosserie",
+     "materiau": "RL Carrosserie (texture)",
+     "label": "Carrosserie",
+     "images": {
+      "Diffuse": {
+       "tex": "T_Body_Banjo_WithDFL_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Courbure": {
+       "tex": "T_Body_Banjo_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Rugosité": 0.34,
+      "Vernis": 0.55,
+      "Force courbure": 0.15
+     }
+    }
+   }
+  },
+  "frog": {
+   "voiture": "Turtle Van (Frog)",
+   "code": "Frog",
+   "nom": "Turtle Van",
+   "paquet": "body_frog_SF",
+   "slots": {
+    "3": {
+     "mic": "MIC_Body_Frog",
+     "modele": "lawrence",
+     "slot_modele": 0,
+     "famille": 13,
+     "type": "carrosserie",
+     "modele_groupe": "RL Frog | Carrosserie",
+     "groupe": "RL Frog | Carrosserie",
+     "materiau": "RL Carrosserie (peinture)",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Frog_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Skin_Frog_NoSkin_Prime_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_Frog_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Couleurs": {
+       "tex": "Skin_Frog_Colorized_RGB",
+       "racine": "export_decals/skin_frog_colorized_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.0578,
+       0.1981,
+       0.0529,
+       1.0
+      ],
+      "Couleur zone 2": [
+       0.5457,
+       0.2623,
+       0.0009,
+       1.0
+      ],
+      "Couleur zone 4": [
+       0.03,
+       0.03,
+       0.03,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.1,
+       0.1,
+       0.1,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  }
+ }
+}

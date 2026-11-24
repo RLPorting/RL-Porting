@@ -75,6 +75,41 @@ def decals_a_refaire(dossier):
     except Exception: return True
     return any(not os.path.exists(os.path.join(dossier, "decals", "decal_%04d.png" % x["n"])) for x in dd)
 
+def racines_recette(code):
+    """textures que la recette de cette voiture prend dans le paquet d'une AUTRE voiture ou d'un skin (« export_voitures/body_brick_SF »…)"""
+    out = set()
+    for f in ("recettes_voitures.json", "familles_voitures.json"):
+        try: v = json.load(open(os.path.join(BASE, "scripts", f), encoding="utf-8"))["voitures"].get(code.lower()) or {}
+        except Exception: continue
+        for s_ in v.get("slots", {}).values():
+            for t in s_.get("images", {}).values():
+                if t and t.get("racine") and "/" in t["racine"]: out.add(t["racine"])
+    return out
+
+def exporter_racines(code):
+    """mode léger : ces paquets ont été supprimés après usage -> ré-exportés pour la construction (puis supprimés par menage_racines)"""
+    faits = []
+    for r in racines_recette(code):
+        sorte, pq = r.split("/", 1)
+        if not sorte.startswith("export_"): continue
+        ex = os.path.join(BASE, sorte); de = os.path.join(BASE, "decrypte_" + sorte[len("export_"):])
+        if os.path.isdir(os.path.join(ex, pq)): continue
+        f = dispo.get(pq.lower() + ".upk")
+        if not f: continue
+        os.makedirs(ex, exist_ok=True); os.makedirs(de, exist_ok=True)
+        if not os.path.exists(os.path.join(de, f)):
+            run([PY, "-I", BASE + r"\scripts\unpack_rl.py", f], env=dict(os.environ, RL_OUT=de, RL_TOOLS=BASE, RL_COOKED=RL))
+        if os.path.exists(os.path.join(de, f)):
+            run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + de, "-out=" + ex, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap", f])
+            faits.append((os.path.join(ex, os.path.splitext(f)[0]), os.path.join(de, f)))
+    return faits
+
+def menage_racines(faits):
+    for ex, up in faits:
+        _shutil.rmtree(ex, ignore_errors=True)
+        try: os.remove(up)
+        except OSError: pass
+
 def menage_export(ed, pk):
     """mode léger (2026-11-24) : l'export brut du jeu et le paquet déchiffré ne servent qu'à la construction"""
     if os.path.basename(ed).lower() == "wheel_oemplus_sf": return
@@ -123,6 +158,7 @@ def traiter(r):
                             run([PY, "-I", BASE + r"\scripts\lote_decals.py", sortie, "--avant-construction", code],
                                 env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL, RL_MINIATURES=MINIA), timeout=1800)
                 if st["etat"] == "?":                                     # construction Blender : en parallele
+                    with VERROU_EXPORT: autres_ = exporter_racines(code)   # textures prises dans un autre paquet (mode léger)
                     print("[etape] Construction : %s" % nom, flush=True)
                     mini = os.path.join(MINIA, "%s (%s).png" % (nom, code))
                     res = run([BLENDER, "-b", "--factory-startup", "--python", BASE + r"\scripts\construire_voiture.py", "--", ed, code, nom, dossier] + ([mini] if os.path.exists(mini) else []))
@@ -132,6 +168,7 @@ def traiter(r):
                         menage_export(ed, pk)
                         st["roues"] = len(rp.get("roues") or []); st["manquantes"] = len(rp["manquantes"])
                     else: st["etat"] = "blender echoue"; st["err"] = (res.stdout + res.stderr)[-300:]
+                    menage_racines(autres_)
         if apercu and st["etat"] in ("ok", "deja fait") and os.path.exists(blend) and (force or not os.path.exists(os.path.join(dossier, "apercu.png"))):
             run([BLENDER, "-b", "--factory-startup", blend, "--python", BASE + r"\scripts\apercu_voiture.py", "--", os.path.join(dossier, "apercu.png")])
     except Exception as e:

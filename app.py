@@ -79,7 +79,7 @@ save_cfg()
 # l'utilisateur (extensions\.local, ex. Higgsfield : 119 paquets) : on leur donne un dossier d'extensions à part.
 EXT_VIDE = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting", "blender_ext_vide")
 def env_outils(usine=True):
-    e = dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"], RL_BALLES=CFG["balles"])
+    e = dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"], RL_BALLES=CFG["balles"], RL_VOITURES=CFG["output"])
     if usine:
         os.makedirs(EXT_VIDE, exist_ok=True); e["BLENDER_USER_EXTENSIONS"] = EXT_VIDE
     return e

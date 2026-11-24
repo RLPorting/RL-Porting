@@ -74,4 +74,13 @@ if telecharger("items.json", os.path.join(BASE, "telechargements", "items.json")
 print("[4/4] vignettes et index", flush=True)
 res = run([PY, "-I", os.path.join(BASE, "scripts", "make_icones.py")], env=env)
 print("   " + (res.stdout.strip().splitlines() or ["?"])[-1], flush=True)
+
+# ---- vignettes des décalcomanies de toutes les voitures (mode léger, 2026-11-24) : seulement la liste et les icônes officielles,
+# aucune texture de skin (le décal choisi est fabriqué à l'envoi). Les anciennes listes (version 1) sont refaites.
+VOIT = os.environ.get("RL_VOITURES", "")
+if VOIT:
+    print("[etape] Vignettes des décalcomanies", flush=True)
+    res = run([PY, "-I", os.path.join(BASE, "scripts", "lote_decals.py"), VOIT], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=COOKED), timeout=6 * 3600)
+    lignes = [l for l in res.stdout.splitlines() if " -> " in l]
+    print("   décalcomanies : %d voitures, %d mises à jour" % (len(lignes), sum(1 for l in lignes if "-> ok" in l)), flush=True)
 print("TERMINE", flush=True)

@@ -54,6 +54,11 @@ def base_et_tier(code):
     base = re.sub(r"(?i)_?(?:t|tier)\d+$", "", code)
     return base.lower(), tier
 
+def version_liste(ddec):
+    """1 = ancienne liste (seulement les décals déjà fabriqués) ; 2 = liste de tous les skins + vignettes (mode léger)"""
+    try: return int(json.load(open(os.path.join(ddec, "decals.json"), encoding="utf-8")).get("version", 1))
+    except Exception: return 0
+
 rap = open(BASE + r"\lote_decals_rapport.jsonl", "a", encoding="utf-8")
 rows = list(csv.DictReader(open(MINIA + r"\Index des voitures.csv", encoding="utf-8-sig")))
 if codes: rows = [r for r in rows if r["Code"] in codes]
@@ -83,7 +88,7 @@ for r in rows:
                     try: os.remove(os.path.join(DEC, pq))
                     except OSError: pass
                     st.update(etat="ok" if kind else "pas de dessin : %s" % raison, decal=DECAL_N, type=kind)
-        elif os.path.exists(os.path.join(ddec, "decals.json")) and not force: st["etat"] = "deja fait"
+        elif os.path.exists(os.path.join(ddec, "decals.json")) and not force and version_liste(ddec) >= 2: st["etat"] = "deja fait"
         else:                                                                       # liste + vignettes seulement : aucun skin exporté
             base, tier = base_et_tier(code)
             pk = {f for f in skins_all if f.lower().startswith("skin_%s_" % base)}
