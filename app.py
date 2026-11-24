@@ -681,6 +681,7 @@ def envoi_objets(cat, codes, variantes=None):
         elif choix == "*": msg["toutes"] = True
         elif choix: msg["variante"] = materiau_variante(cat, l, choix)
         if cat in ("antennes", "toppers"): msg["attacher"] = "antenne" if cat == "antennes" else "chapeau"     # se pose sur la voiture sélectionnée / la dernière importée
+        if cat == "roues" and not choix: msg["action"] = "roue"                 # voiture sélectionnée dans Blender : ses 4 roues sont remplacées ; sinon la roue arrive seule
         r = pont(msg) if os.path.isfile(b) else {"ok": False, "erreur": "introuvable"}
         (ok if r and r.get("ok") else err).append(l if r and r.get("ok") else "%s : %s" % (l, (r or {}).get("erreur")))
         if r and r.get("ok"): nettoyer_apres_envoi(os.path.join(CFG[cat_de(cat)], l))

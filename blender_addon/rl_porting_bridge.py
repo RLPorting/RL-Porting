@@ -325,16 +325,14 @@ def poser_roues(nom, blend):
     _fix_paths([bpy.data.images[k] for k in bpy.data.images.keys() if k not in avant_img], blend)
     reutiliser_groupes(set(bpy.data.node_groups.keys()) - avant_grp)
     me0 = modele.data
-    somme = {}
-    for p in me0.polygons:
-        for v in p.vertices:
-            t = somme.setdefault(p.material_index, [0.0, 0]); t[0] += me0.vertices[v].co.y; t[1] += 1
-    moy = {i: t[0] / t[1] for i, t in somme.items()}
-    sortie = 1 if (moy and moy[max(moy, key=lambda i: abs(moy[i]))] >= 0) else -1
+    def centre_jante(me):
+        """y moyen de la jante (matériau 0) : sert à garder l'orientation de la roue remplacée (juste des deux côtés)"""
+        ys = [me.vertices[v].co.y for p in me.polygons if p.material_index == 0 for v in p.vertices]
+        return sum(ys) / len(ys) if ys else 0.0
+    c_neuf = centre_jante(me0)
     for o in roues:
-        cote = 1 if o.matrix_world.translation.y > 0 else -1
         neuf = me0.copy(); neuf.name = "Roue_" + o.name[5:]
-        if cote != sortie:
+        if (centre_jante(o.data) >= 0) != (c_neuf >= 0):
             bm = bmesh.new(); bm.from_mesh(neuf)
             for v in bm.verts:
                 v.co.y = -v.co.y
@@ -347,6 +345,26 @@ def poser_roues(nom, blend):
     bpy.data.objects.remove(modele, do_unlink=True)
     neutraliser_roues([bpy.data.materials[k] for k in bpy.data.materials.keys() if k.startswith("RL wheel_")])
     return {"ok": True, "roues": 4}
+
+
+def _voiture_selectionnee():
+    """voiture dont un objet est sélectionné ou actif (carrosserie, roue, rig de commandes) ; None sinon (pas de repli sur la dernière importée)"""
+    for o in [bpy.context.view_layer.objects.active] + list(bpy.context.selected_objects):
+        if o is None: continue
+        for c in o.users_collection:
+            if c.name in bpy.context.scene.collection.children and sum(1 for x in c.all_objects if x.type == "MESH" and x.name.startswith("Roue_")) == 4:
+                return c
+    return None
+
+
+def roue_ou_import(blend, nom):
+    """nouveau modèle de roue envoyé depuis l'appli (2026-11-24) : remplace les 4 roues de la voiture sélectionnée ; sans voiture sélectionnée, importe la roue seule"""
+    v = _voiture_selectionnee()
+    if v is not None:
+        r = poser_roues(v.name, blend)
+        if r.get("ok"): r["voiture"] = v.name
+        return r
+    return importer(blend, nom)
 
 
 def poser_peinture(nom, p):
@@ -379,16 +397,18 @@ def _executer(data, racines):
         if not _chemin_permis(data.get(cle, ""), racines):
             return {"ok": False, "erreur": "refusé : fichier hors de la bibliothèque RL Porting"}
     if act == "ping":
-        return {"ok": True, "blender": bpy.app.version_string, "fichier": os.path.basename(bpy.data.filepath) or "(non enregistré)", "capacites": ["lot"]}
+        return {"ok": True, "blender": bpy.app.version_string, "fichier": os.path.basename(bpy.data.filepath) or "(non enregistré)", "capacites": ["lot", "roue"]}
     if act == "peinture":
         return poser_peinture(data.get("collection", ""), data.get("peinture") or {})
-    if act not in ("importer", "roues", "decal"):
+    if act not in ("importer", "roues", "decal", "roue"):
         return {"ok": False, "erreur": "action inconnue"}
     avant = set(bpy.data.images.keys())
     if act == "importer":
         r = importer(data.get("blend", ""), data.get("collection", ""), data.get("variante"), bool(data.get("toutes")), data.get("attacher"), data.get("voiture"))
     elif act == "roues":
         r = poser_roues(data.get("collection", ""), data.get("blend", ""))
+    elif act == "roue":
+        r = roue_ou_import(data.get("blend", ""), data.get("collection", ""))
     else:
         r = poser_decal(data.get("collection", ""), data.get("png", ""))
     if r.get("ok"):

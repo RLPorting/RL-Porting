@@ -247,6 +247,8 @@ if len(pos) == 4 and os.path.isdir(WHEEL_EXPORT):
     if lib_roue:
         try: rapport["roue_de_base"] = poser_roue_validee([o for o in coll.objects if o.name.startswith("Roue_")], lib_roue, TEX)
         except Exception as e_: rapport["roue_de_base"] = "erreur: %s" % e_
+    try: rapport["roues_degagees_cm"] = degager_freins(body, [o for o in coll.objects if o.name.startswith("Roue_")])
+    except Exception as e_: rapport["roues_degagees_cm"] = "erreur: %s" % e_
 
 # ---------------- asset + vignette ----------------
 coll["roues_placees"] = True          # roues deja placees comme le jeu (roues_placement.py n'y retouchera pas)
@@ -290,6 +292,7 @@ except Exception as e_: rapport["volet_boost"] = "erreur: %s" % e_
 # ---------------- reflets : Weighted Normal comme sur ton Octane validé (2026-11-22) — en dernier dans la pile
 for p_ in body.data.polygons: p_.use_smooth = True
 wn_ = body.modifiers.get("WeightedNormal") or body.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
+wn_.show_viewport = False; wn_.show_render = False                     # désactivé de base (performances, sa demande du 2026-11-24) : à cocher si besoin
 wn_.mode = "FACE_AREA"; wn_.weight = 50; wn_.thresh = 0.01; wn_.keep_sharp = True; wn_.use_face_influence = False
 
 # ---------------- taille : ECHELLE x la taille du jeu (x3 le 2026-11-21 : Octane ≈ 4,2 m, la taille d'une vraie voiture) ----------------

@@ -356,7 +356,7 @@ def construire(arm=None):
         driver(P[f"wheel_steering_{lado}"], 1, "-d*a*0.0174533 + l/%.4f*0.436332" % DEMI, {"d": pr("Direction"), "a": pr("Angle braquage"), "l": f'pose.bones["C_Direction"].location[1]'})
     for lado, nom in {"fr_r": "C_Roue_AVD", "fr_l": "C_Roue_AVG", "bk_r": "C_Roue_ARD", "bk_l": "C_Roue_ARG"}.items():
         driver(P[f"wheel_disc_{lado}"], 2, "-(r + c)", {"r": pr("Rotation roues AR" if lado.startswith("bk") else "Rotation roues"), "c": rot(nom, 1)})
-    driver(P["body"], 1, "c*0.35", {"c": rot("C_Drift", 2)})          # dérapage : la caisse pivote autour de la verticale
+    driver(P["frame"], 1, "c*0.35", {"c": rot("C_Drift", 2)})         # dérapage : TOUTE la voiture pivote (caisse + essieux + roues), plus la caisse seule (2026-11-24)
     driver(P["body"], 0, "r*0.0174533 + c*0.25", {"r": pr("Roulis"), "c": rot("C_Caisse", 0)})
     driver(P["body"], 2, "-(t*0.0174533 + c*0.25)", {"t": pr("Tangage"), "c": rot("C_Caisse", 1)})
     rac["En l'air"] = 0.0; rac["Suspension saut"] = 0.0; rac["Sauts"] = 0.0
@@ -1272,7 +1272,7 @@ def monter_sur_jeu(coll, jeu):
             os_(f"wheel_disc_{k}", (p.x, p.y, p.z), petit, piv)
     bpy.ops.object.mode_set(mode="OBJECT")
     # 3) le squelette du jeu suit l'os « root » de l'appli (racine, sol, déplacements)
-    _liaison_os(jeu, arm, "root")
+    _liaison_os(jeu, arm, "frame")                            # « frame » et pas « root » : le squelette du jeu (roues comprises) suit le dérapage
     construire(arm)
     # 4) les os du jeu copient ceux de l'appli
     jp = jeu.pose.bones
@@ -1349,7 +1349,8 @@ def monter_sur_jeu(coll, jeu):
                 fc.driver.is_valid = True
     for k in ("Braquage", "Rotation roues", "Suspension FL", "Suspension FR", "Suspension BL", "Suspension BR", "Roues au sol", "Lumières animées", "Frein", "Boost"):
         if k in jeu: del jeu[k]
-    jeu.hide_set(True); jeu.hide_select = True               # on ne touche plus au squelette du jeu : ce sont les formes qui commandent
+    jeu.hide_set(False); jeu.hide_select = False             # squelette du jeu accessible (sa demande du 2026-11-24) : les os pilotés suivent les formes,
+    jeu.show_in_front = True                                  # les autres (volets de boost, portes…) se posent à la main
     # 6) la voiture retrouve sa place : c'est maintenant le rig de l'appli qui porte la position et l'orientation
     arm.matrix_world = Matrix.Translation(loc0) @ rot0.to_matrix().to_4x4()
     vl.update()

@@ -745,6 +745,33 @@ def poser_roue_validee(roues, blend, dossier_tex):
         if m is not None and m.users == 0: bpy.data.materials.remove(m)
     return os.path.basename(blend)
 
+# ------------------------------------------------------------------ roues dégagées des freins (2026-11-24)
+def degager_freins(body, roues, marge=0.005):
+    """Le décalage latéral du jeu (WheelMeshOffsetSide) manque dans le paquet de certaines voitures (Breakout, Ripper, Takumi, Esper, Defender…) :
+    la roue, centrée sur l'os d'essieu, rentre dans le disque de frein. Si le disque (groupe RL_Freins) dépasse du moyeu de la roue,
+    la roue est poussée vers l'extérieur juste assez (marge 0,5 cm du jeu). Les voitures déjà bonnes ne bougent pas. -> {roue : cm du jeu}"""
+    from mathutils import Vector
+    vg = body.vertex_groups.get("RL_Freins")
+    if vg is None: return {}
+    bpy.context.view_layer.update()                            # positions des roues tout juste posées (sinon matrix_world = origine)
+    mw = body.matrix_world; me = body.data
+    fr = [mw @ v.co for v in me.vertices if any(g.group == vg.index and g.weight > .5 for g in v.groups)]
+    out = {}
+    for o in roues:
+        m2 = o.data; ow = o.matrix_world
+        pts = [ow @ v.co for v in m2.vertices]
+        if not pts: continue
+        c = sum(pts, Vector()) / len(pts); s = 1 if c.y > 0 else -1
+        R = max((Vector((p.x, 0, p.z)) - Vector((c.x, 0, c.z))).length for p in pts)
+        jante = [ow @ m2.vertices[i].co for pl in m2.polygons if pl.material_index == 0 for i in pl.vertices]
+        moyeu = [s * p.y for p in jante if (Vector((p.x, 0, p.z)) - Vector((c.x, 0, c.z))).length < 0.15 * R]
+        disque = [s * p.y for p in fr if s * p.y > 0 and (Vector((p.x, 0, p.z)) - Vector((c.x, 0, c.z))).length < 0.95 * R]
+        if not moyeu or not disque: continue
+        d = max(disque) + marge - max(moyeu)
+        if d > 0:
+            o.location.y += s * d; out[o.name] = round(d * 100, 1)
+    return out
+
 # ------------------------------------------------------------------ volets de boost (2026-11-21)
 # Certaines voitures ont une plaque mobile devant le boost (os « boost_flap », « boostdoor », « booster »…) : fermée dans le modèle, elle cache
 # la lueur du boost (Valhalla, Azura, Firebird, Mystery Machine…). On range ses sommets dans le groupe « RL_Volet_boost » et un modificateur
@@ -795,5 +822,6 @@ def volets_boost(body, psk_path):
     if not plaques: return 0
     vg = body.vertex_groups.get("RL_Volet_boost") or body.vertex_groups.new(name="RL_Volet_boost"); vg.add(plaques, 1.0, "REPLACE")
     md = body.modifiers.get("Cacher le volet de boost") or body.modifiers.new("Cacher le volet de boost", "MASK")
+    md.show_viewport = False; md.show_render = False                  # désactivé de base (performances, et le volet s'anime par son os du squelette du jeu)
     md.vertex_group = vg.name; md.invert_vertex_group = True
     return len(plaques)
