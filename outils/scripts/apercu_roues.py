@@ -22,6 +22,7 @@ def rendre(blend, png):
                 if p.material_index in jante:
                     c = mw @ p.center; aire += p.area; mom += p.area * (c.y - ctr.y)
         if aire > 0 and abs(mom / aire) > 1e-5: cote = 1.0 if mom > 0 else -1.0
+        if any(o.get("rl_cote_inverse") for o in objs): cote = -cote      # face montrée par la miniature (roues_cotes_inverses.txt)
     except Exception: pass
     for e in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT"):
         try: sc.render.engine = e; break

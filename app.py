@@ -323,12 +323,14 @@ def balles(cat="balles"):
     return out
 
 def image_objet(cat, l):
-    """(chemin, type) de l'image d'un objet : miniature OFFICIELLE du jeu si elle existe, sinon mon aperçu, sinon celle du catalogue"""
+    """(chemin, type) de l'image d'un objet : miniature OFFICIELLE du jeu, sinon celle du catalogue ;
+    l'aperçu rendu ne sert plus que pour ce qui n'a aucune miniature dans le jeu (balles…)"""
     l = os.path.basename(l); cat_ = cat_de(cat); dd = os.path.join(CFG[cat_], l)
-    for n in ("miniature.png", "apercu.png"):
-        if os.path.exists(os.path.join(dd, n)): return os.path.join(dd, n), "image/png"
+    if os.path.exists(os.path.join(dd, "miniature.png")): return os.path.join(dd, "miniature.png"), "image/png"
     stem = re.sub(r'[<>:"/\|?*]', "", code_de(l))
-    return os.path.join(APP, "Catalogue", cat_, stem + ".jpg"), "image/jpeg"
+    jpg = os.path.join(APP, "Catalogue", cat_, stem + ".jpg")
+    if not os.path.exists(jpg) and os.path.exists(os.path.join(dd, "apercu.png")): return os.path.join(dd, "apercu.png"), "image/png"
+    return jpg, "image/jpeg"
 
 def blend_variante(cat, dossier, code):
     """variante qui est un .blend a part (ex. les ambiances d'une map) : (chemin du .blend, nom de collection) ou None"""
@@ -386,6 +388,60 @@ def lire_asset(dossier):
     """fiche asset.json d'un élément de bibliothèque (None si absente : anciens dossiers, comportement inchangé)"""
     try: return json.load(open(os.path.join(dossier, "asset.json"), encoding="utf-8"))
     except Exception: return None
+
+# ------------------------------------------------------------------ bibliothèque : compter / vider (2026-11-22)
+# Seulement les catégories qui se refont toutes seules à l'import (voitures : lote.py ; les autres : extraire_objet.py).
+BIB_CATS = [("output", "Voitures", ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "rig_os_du_jeu.py")),
+            ("roues", "Roues", ("construire_roues.py",)), ("toppers", "Toppers", ("construire_objets.py",)), ("antennes", "Antennes", ("construire_objets.py",)),
+            ("boosts", "Boosts", ("construire_objets.py",)), ("trainees", "Traînées", ("construire_objets.py",)), ("explosions", "Explosions", ("construire_objets.py",)),
+            ("finitions", "Finitions", ("construire_images.py",)), ("bannieres", "Bannières", ("construire_images.py",)), ("bordures", "Bordures", ("construire_images.py",))]
+
+def bib_elements(cle, refs):
+    """[(dossier, périmé)] des éléments construits d'une catégorie (un dossier contenant un .blend)"""
+    racine = CFG.get(cle) or ""
+    if not os.path.isdir(racine): return []
+    t_ref = max([os.path.getmtime(sc(r)) for r in refs if os.path.isfile(sc(r))] or [0])
+    out = []
+    for d in os.listdir(racine):
+        p = os.path.join(racine, d)
+        if not os.path.isdir(p): continue
+        bl = [os.path.join(p, f) for f in os.listdir(p) if f.lower().endswith(".blend")]
+        if bl: out.append((p, min(os.path.getmtime(b) for b in bl) < t_ref))
+    return out
+
+def bib_resume():
+    return [{"id": cle, "nom": nom, "total": len(el), "perimes": sum(1 for _, x in el if x)} for cle, nom, refs in BIB_CATS for el in [bib_elements(cle, refs)] if el]
+
+def corbeille(chemins):
+    """envoie des dossiers à la corbeille Windows (récupérables), sans fenêtre"""
+    import ctypes
+    from ctypes import wintypes
+    class OP(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("wFunc", wintypes.UINT), ("pFrom", ctypes.c_void_p), ("pTo", ctypes.c_void_p), ("fFlags", ctypes.c_uint16),
+                    ("fAnyOperationsAborted", wintypes.BOOL), ("hNameMappings", ctypes.c_void_p), ("lpszProgressTitle", ctypes.c_void_p)]
+    if not chemins: return True
+    buf = ctypes.create_unicode_buffer("\0".join(os.path.abspath(c) for c in chemins) + "\0\0")
+    op = OP(None, 3, ctypes.cast(buf, ctypes.c_void_p), None, 0x40 | 0x10 | 0x04 | 0x400, False, None, None)     # FO_DELETE, ALLOWUNDO | NOCONFIRMATION | SILENT | NOERRORUI
+    return ctypes.windll.shell32.SHFileOperationW(ctypes.byref(op)) == 0 and not op.fAnyOperationsAborted
+
+def bib_vider(cats, perimes_seulement):
+    dest = os.path.abspath(CFG["destination"]); a_jeter = []
+    for cle, nom, refs in BIB_CATS:
+        if cle not in cats: continue
+        for p, perime in bib_elements(cle, refs):
+            if perimes_seulement and not perime: continue
+            if os.path.abspath(p).startswith(dest + os.sep): a_jeter.append(p)      # garde-fou : jamais hors du dossier de destination
+    ok = corbeille(a_jeter)
+    _CARS["t"] = 0                                          # catalogue des voitures relu
+    return {"ok": ok, "n": len(a_jeter)}
+
+def voiture_perimee(code):
+    """.blend construit AVANT la dernière version de l'export (scripts ou groupes modèles) -> à reconstruire (mise à jour 2026-11-22)"""
+    b = blend_de(code)[2]
+    if not b or not os.path.isfile(b): return False
+    refs = [sc(s) for s in ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "recettes_voitures.json", "rig_os_du_jeu.py")]
+    refs = [os.path.getmtime(r) for r in refs if os.path.isfile(r)]
+    return bool(refs) and os.path.getmtime(b) < max(refs)
 
 def blend_de(code):
     c = next((x for x in cars() if x["code"] == code), None)
@@ -657,14 +713,14 @@ class H(BaseHTTPRequestHandler):
             codes = body.get("codes", [])
             if not (pont({"action": "ping"}, 2.0) or {}).get("ok"):
                 return self._json({"ok": False, "erreur": "Blender ne répond pas. Ouvre Blender (addon « RL Porting Bridge » activé) puis réessaie. Réglages > « Installer l'addon » si besoin."})
-            faits = [c for c in codes if (blend_de(c)[0] or {}).get("etat") == "fait"]; manquants = [c for c in codes if c not in faits]
+            faits = [c for c in codes if (blend_de(c)[0] or {}).get("etat") == "fait" and not voiture_perimee(c)]; manquants = [c for c in codes if c not in faits]
             envoyees, erreurs = [], []
             dec = {k: int(v) for k, v in (body.get("decals") or {}).items() if str(v).isdigit()}
             for c in faits:
                 r = envoyer(c, dec.get(c, 0)); (envoyees if r.get("ok") else erreurs).append(c if r.get("ok") else "%s : %s" % (c, r.get("erreur")))
             lance = False
             if manquants:
-                cmd = [CFG["python"], "-I", sc("lote.py"), CFG["output"], "--apercu", "--workers=%d" % nb_workers()] + manquants
+                cmd = [CFG["python"], "-I", sc("lote.py"), CFG["output"], "--workers=%d" % nb_workers()]      # plus d'aperçu rendu : la miniature officielle suffit (2026-11-22) + (["--force"] if any(voiture_perimee(c) for c in manquants) else []) + manquants
                 lance = lancer("Export puis envoi de %d voiture(s)" % len(manquants), cmd, len(manquants), apres=manquants, apres_decals=dec)
             return self._json({"ok": True, "envoyees": envoyees, "erreurs": erreurs, "a_exporter": manquants, "export_lance": lance})
         if self.path == "/api/tenue_save":
@@ -707,6 +763,13 @@ class H(BaseHTTPRequestHandler):
             d = os.path.abspath(body.get("dossier") or CFG["destination"])
             if d.startswith(os.path.abspath(CFG["destination"])) and os.path.isdir(d): subprocess.Popen(["explorer", d]); return self._json({"ok": True})
             return self._json({"ok": False})
+        if self.path == "/api/bibliotheque":
+            return self._json({"cats": bib_resume()})
+        if self.path == "/api/vider":
+            if JOB["running"]: return self._json({"ok": False, "erreur": "Une extraction est en cours : attends qu'elle finisse."})
+            cats = [c for c in (body.get("cats") or []) if c in {k for k, _, _ in BIB_CATS}]
+            if not cats: return self._json({"ok": False, "erreur": "Aucune catégorie choisie."})
+            return self._json(bib_vider(cats, bool(body.get("perimes", True))))
         if self.path == "/api/stop":
             if JOB.get("pid"): subprocess.run(["taskkill", "/F", "/T", "/PID", str(JOB["pid"])], capture_output=True)
             return self._json({"ok": True})

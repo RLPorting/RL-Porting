@@ -59,7 +59,7 @@ for blend in blends:
             if not gs: err.append("%s : pas de groupe « | Carrosserie »" % m.name); continue
             g = gs[0]
             if "Décal" not in g.node_tree.nodes: err.append("%s : pas d'emplacement Décal" % m.name); continue
-            if "Opacité du décal" not in g.inputs: err.append("%s : pas d'entrée « Opacité du décal »" % m.name)
+            if "Opacité du décal" not in g.inputs and "Décal (0/1)" not in g.inputs: err.append("%s : pas d'entrée « Opacité du décal »" % m.name)
             if not g.outputs or not g.outputs[0].is_linked: err.append("%s : groupe Carrosserie non relié à la sortie" % m.name)
             t = g.inputs.get("Teinte du décal")
             if t is not None and tuple(t.default_value)[:3] != (1.0, 1.0, 1.0): avert.append("%s : teinte du décal non blanche %s" % (m.name, tuple(round(x, 2) for x in t.default_value)[:3]))

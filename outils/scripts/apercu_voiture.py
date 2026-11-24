@@ -8,7 +8,9 @@ if len(_args) > 1:                                  # optionnel : chemin d'un PN
     for _m in bpy.data.materials:
         for _n in (_m.node_tree.nodes if _m.node_tree else []):
             if _n.type == "GROUP" and _n.node_tree and "Décal" in _n.node_tree.nodes and _n.node_tree.nodes["Décal"].type == "TEX_IMAGE":
-                _n.node_tree.nodes["Décal"].image = _img; _n.inputs["Opacité du décal"].default_value = 1.0
+                _n.node_tree.nodes["Décal"].image = _img
+                for _k in ("Opacité du décal", "Décal (0/1)"):
+                    if _k in _n.inputs: _n.inputs[_k].default_value = 1
 sc = bpy.context.scene
 objs = [o for o in bpy.data.objects if o.type == "MESH"]
 pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]

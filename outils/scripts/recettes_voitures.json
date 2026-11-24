@@ -1,0 +1,3183 @@
+{
+ "version": 1,
+ "voitures": {
+  "enspier_tier1": {
+   "voiture": "Artemis",
+   "slots": {
+    "0": {
+     "mic": "MIC_Enspier_Chassis_Tier_01",
+     "materiau": "RL Châssis",
+     "groupe": "RL Enspier_Tier1 | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Enspier_Chassis_D_Tier_01",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Enspier_Lights_PBR_Tier_02",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Enspier_Chassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.6,
+       0.85,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.1,
+       0.08,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.282333,
+       1.0,
+       1.0
+      ],
+      "Force phares": 2.2,
+      "Force feux arrière": 0.3,
+      "Force accents": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "MIC_Enspier_Body_Tier_01",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Enspier_Tier1 | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Enspier_Body_D_Tier_01",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Enspier_Body_Tier_01_BlankSkin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Enspier_Body_Curv_Tier_01",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "Body_Enspier_FXMasks_Tier_02",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.6,
+       0.6,
+       0.6,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.08,
+       0.08,
+       0.08,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "2": {
+     "mic": "MAT_PlasticLens_VertColor",
+     "materiau": "RL Vitres",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    }
+   }
+  },
+  "rye_tier1": {
+   "voiture": "Maverick",
+   "slots": {
+    "0": {
+     "mic": "MAT_Chassis_Base",
+     "materiau": "RL Châssis",
+     "groupe": "RL Rye_Tier1 | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Rye_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Rye_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Rye_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       0.596667,
+       0.841667,
+       1.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044333,
+       0.0,
+       1.0
+      ],
+      "Couleur zone peinte": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Force feux arrière": 0.6,
+      "Force boost": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "MIC_Body_Rye",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Rye_Tier1 | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Rye_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Body_Rye_BlankSkin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_Rye_Curvature_Tier1",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "Body_Rye_FXMasks",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.6,
+       0.6,
+       0.6,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.08,
+       0.08,
+       0.08,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "2": {
+     "mic": "MIC_Chassis_Lights",
+     "materiau": "RL autre (slot 2)",
+     "groupe": "RL Rye_Tier1 2 | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Rye_Lights_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Rye_Lights_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Rye_Lights_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "RGB": {
+       "tex": "SphereGradientMask_T",
+       "racine": "export_voitures/body_brick_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.596667,
+       0.841667,
+       1.0,
+       1.0
+      ],
+      "Force phares": 0.75,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "pixie": {
+   "voiture": "Lightning McQueen",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_pixie",
+     "materiau": "RL Châssis",
+     "groupe": "RL Pixie | Châssis (brossé)",
+     "label": "Châssis (brossé)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Pixie_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Pixie_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Pixie_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Brossé": {
+       "tex": "BrushedMetal_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.481484,
+       0.825055,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.35,
+       0.05,
+       1.0
+      ],
+      "Force phares": 6.0,
+      "Force feux arrière": 1.0,
+      "Force boost": 1.4,
+      "Métal": 0.2,
+      "Rugosité": 0.5,
+      "Rugosité lumières": 0.6,
+      "Échelle brossé": 50.0,
+      "Force brossé": 0.2
+     }
+    },
+    "1": {
+     "mic": "MIC_Body_pixie",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Pixie | Carrosserie",
+     "label": "Carrosserie",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Pixie_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Skin_Pixie_Blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_Pixie_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": {
+       "tex": "skin_pixie_Rusteze_D",
+       "racine": "export_decals/skin_pixie_rust_SF",
+       "espace": "sRGB"
+      },
+      "Biseaux": {
+       "tex": "Body_Pixie_FXmaks",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 1,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur zone 3": [
+       0.03,
+       0.03,
+       0.03,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "2": {
+     "mic": "MIC_Body_pixie2",
+     "materiau": "RL Carrosserie (peinture) 2",
+     "groupe": "RL Pixie 2 | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Pixie2_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Skin_Pixie2_Blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "body_Pixie2_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "3": {
+     "mic": "Mat_Pixie_Eyes_INST",
+     "materiau": "RL autre (slot 3)",
+     "groupe": "RL Pixie | Yeux",
+     "label": "Yeux",
+     "images": {
+      "Masques": {
+       "tex": "T_pixie_eye_rgb",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "T_pixie_eye_n",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur du blanc": [
+       0.92,
+       0.92,
+       0.92,
+       1.0
+      ],
+      "Couleur iris": [
+       0.0352,
+       0.0599,
+       0.2652,
+       1.0
+      ],
+      "Couleur iris clair": [
+       0.326,
+       0.699,
+       1.0,
+       1.0
+      ],
+      "Couleur paupière": [
+       0.69,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Regard gauche / droite": 0.0,
+      "Regard haut / bas": 0.0,
+      "Clignement": 0.0,
+      "Rugosité": 0.12,
+      "Rugosité paupière": 0.3
+     }
+    },
+    "4": {
+     "mic": "MAT_Vehicle_Glass_Translucent",
+     "materiau": "RL Vitres",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    }
+   }
+  },
+  "jekyll": {
+   "voiture": "Corlay",
+   "slots": {
+    "0": {
+     "mic": "MIC_chassis_jekyll",
+     "materiau": "RL Châssis",
+     "groupe": "RL jekyll | Châssis (brossé)",
+     "label": "Châssis (brossé)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Jeckyll_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Jeckyll_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Jeckyll_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Brossé": {
+       "tex": "BrushedMetal_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.878421,
+       0.372212,
+       0.120944,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.01101,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.35,
+       0.05,
+       1.0
+      ],
+      "Force phares": 6.0,
+      "Force feux arrière": 1.0,
+      "Force boost": 1.4,
+      "Métal": 0.2,
+      "Rugosité": 0.5,
+      "Rugosité lumières": 0.6,
+      "Échelle brossé": 50.0,
+      "Force brossé": 0.2
+     }
+    },
+    "1": {
+     "mic": "MIC_jekyll_Windshield",
+     "materiau": "RL Pare-brise",
+     "groupe": "RL jekyll | Verre",
+     "label": "Verre",
+     "images": {
+      "Ombrage": {
+       "tex": "Body_Jeckyll_COA",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Mode": "Opaque",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "2": {
+     "mic": "MIC_Body_jekyll",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL jekyll | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Jeckyll_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Skin_Jeckyll_Blankskin_blackroof",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_Jeckyll_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "body_jekyll_fxmasks",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.62,
+       0.62,
+       0.62,
+       1.0
+      ],
+      "Couleur zone 2": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "3": {
+     "mic": "MIC_Body_jekyll_black",
+     "materiau": "RL Carrosserie (peinture) 2",
+     "groupe": "RL jekyll 2 | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Jeckyll_D2",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Skin_Jeckyll_Blankskin_blackroof2",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_Jeckyll_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "body_jekyll_fxmasks",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.62,
+       0.62,
+       0.62,
+       1.0
+      ],
+      "Couleur zone 2": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "4": {
+     "mic": "MIC_chassis_jekyll_chrome",
+     "materiau": "RL Châssis 2",
+     "groupe": "RL jekyll 3 | Chrome",
+     "label": "Chrome (à valider)",
+     "images": {
+      "Diffuse (A = AO)": {
+       "tex": "Trim_Jeckyll_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Skin_Jeckyll_Blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Trim_Jeckyll_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur chrome": [
+       0.482,
+       0.475,
+       0.482,
+       1.0
+      ],
+      "Couleur peinture": [
+       0.62,
+       0.62,
+       0.62,
+       1.0
+      ],
+      "Rugosité chrome": 0.18,
+      "Rugosité peinture": 0.3
+     }
+    },
+    "5": {
+     "mic": "MIC_Trim_jekyll",
+     "materiau": "RL Garnitures",
+     "groupe": "RL jekyll | Garniture",
+     "label": "Garniture",
+     "images": {
+      "Image Texture": {
+       "tex": "Trim_Jeckyll_coa",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur garniture (TrimColor)": [
+       0.12,
+       0.12,
+       0.12,
+       1.0
+      ],
+      "Rugosité": 0.45,
+      "Force courbure": 0.5
+     }
+    },
+    "6": {
+     "mic": "MIC_Vehicle_Glass_Translucent_jekyll",
+     "materiau": "RL Vitres",
+     "groupe": "RL jekyll 2 | Verre",
+     "label": "Verre",
+     "images": {
+      "Normale": {
+       "tex": "Lens_Jeckyll_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    }
+   }
+  },
+  "darkcar": {
+   "voiture": "Batmobile (2016)",
+   "slots": {
+    "0": {
+     "mic": "MIC_Darkcar_Chassis",
+     "materiau": "RL Châssis",
+     "groupe": "RL Darkcar | Châssis (brossé)",
+     "label": "Châssis (brossé)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Darkcar_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Darkcar_Chassis_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Body_Darkcar_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Brossé": {
+       "tex": "BrushedMetal_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       3.0,
+       2.90175,
+       2.74727,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.35,
+       0.05,
+       1.0
+      ],
+      "Force phares": 6.0,
+      "Force feux arrière": 1.0,
+      "Force boost": 1.4,
+      "Métal": 0.2,
+      "Rugosité": 0.5,
+      "Rugosité lumières": 0.6,
+      "Échelle brossé": 50.0,
+      "Force brossé": 0.2
+     }
+    },
+    "1": {
+     "mic": "DarkCar_Body_Master_Mat",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Darkcar | Carrosserie",
+     "label": "Carrosserie",
+     "images": {
+      "Diffuse": {
+       "tex": "DarkCar_Body_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "DarkCar_BodyMasks",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Zones": {
+       "tex": "DarkCar_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Corrosion": {
+       "tex": "Corroded_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur carrosserie": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur usure": [
+       0.62,
+       0.62,
+       0.62,
+       1.0
+      ],
+      "Métal": 0.9,
+      "Rugosité": 0.38,
+      "Rugosité usure": 0.22
+     }
+    }
+   }
+  },
+  "fracture": {
+   "voiture": "Formula 1 2021",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_fracture",
+     "materiau": "RL Châssis",
+     "groupe": "RL Fracture | Châssis (brossé)",
+     "label": "Châssis (brossé)",
+     "images": {
+      "Diffuse": {
+       "tex": "Fracture_Chassis_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Fracture_Chassis_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Fracture_Chassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Brossé": {
+       "tex": "BrushedMetal_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       1.0,
+       0.028991,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.35,
+       0.05,
+       1.0
+      ],
+      "Force feux arrière": 1.0,
+      "Force boost": 1.4,
+      "Métal": 0.2,
+      "Rugosité": 0.5,
+      "Rugosité lumières": 0.6,
+      "Échelle brossé": 50.0,
+      "Force brossé": 0.2
+     }
+    },
+    "1": {
+     "mic": "MIC_skin_GENLIVERY",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Fracture | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Fracture_GenLivery_Diffuse",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Fracture_GenLivery_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Fracture_Body_Curv",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Détail hors peinture": {
+       "tex": "CarbonFiber_Flipped_HalfSize_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.08,
+       0.08,
+       0.08,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "2": {
+     "mic": "MIC_CarbonFiberDecal_Blank",
+     "materiau": "RL autre (slot 2)",
+     "groupe": "RL Fracture | Carbone",
+     "label": "Carbone",
+     "images": {
+      "Image Texture": {
+       "tex": "CarbonFiber_Flipped_HalfSize_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur carbone": [
+       0.012,
+       0.012,
+       0.013,
+       1.0
+      ],
+      "Rugosité": 0.3,
+      "Vernis": 1.0,
+      "Force du tressage": 1.0
+     }
+    },
+    "3": {
+     "mic": "MAT_PlasticLens",
+     "materiau": "RL Vitres",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    }
+   }
+  },
+  "sprinkle": {
+   "voiture": "Homer's Car",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_Sprinkle",
+     "materiau": "RL Châssis",
+     "groupe": "RL Sprinkle | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "T_Sprinkle_Chassis_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "T_Sprinkle_Chassis_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "T_Sprinkle_Chassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.899,
+       0.898,
+       0.854,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044333,
+       0.0,
+       1.0
+      ],
+      "Force phares": 0.5,
+      "Force feux arrière": 0.3,
+      "Force boost": 0.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "MIC_Body_Sprinkle",
+     "materiau": "RL Carrosserie (texture)",
+     "groupe": "RL Sprinkle | Carrosserie",
+     "label": "Carrosserie",
+     "images": {
+      "Diffuse": {
+       "tex": "T_Body_Sprinkle_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Courbure": {
+       "tex": "T_Body_Sprinkle_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Rugosité": 0.34,
+      "Vernis": 0.55,
+      "Force courbure": 0.15
+     }
+    },
+    "2": {
+     "mic": "MIC_Windshield_Sprinkle",
+     "materiau": "RL Pare-brise",
+     "groupe": "RL Sprinkle | Verre",
+     "label": "Verre",
+     "images": {
+      "Ombrage": {
+       "tex": "Body_Sprinkle_COA",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Mode": "Opaque",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    }
+   }
+  },
+  "lawrence": {
+   "voiture": "Defender D7X-R",
+   "slots": {
+    "0": {
+     "mic": "MIC_Body_Lawrence",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Lawrence | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Lawrence_Body_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Lawrence_Body_BlankSkin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Lawrence_Body_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.32,
+       0.32,
+       0.32,
+       1.0
+      ],
+      "Couleur zone 4": [
+       0.03,
+       0.03,
+       0.03,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.1,
+       0.1,
+       0.1,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "1": {
+     "mic": "MIC_Lawrence_Windshield",
+     "materiau": "RL Pare-brise",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Opaque",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "2": {
+     "mic": "MIC_Lawrence_Lenses",
+     "materiau": "RL Vitres",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "3": {
+     "mic": "MIC_Lawrence_Decals",
+     "materiau": "RL Châssis",
+     "groupe": "RL Lawrence | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Lawrence_Decals_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Lawrence_Decals_Texures",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Lawrence_Decals_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.6,
+       0.85,
+       1.0,
+       1.0
+      ],
+      "Force phares": 0.5,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "4": {
+     "mic": "MIC_Body_Lawrence_Chassis_Plastic",
+     "materiau": "RL Garnitures",
+     "groupe": "RL Lawrence 2 | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Lawrence_Chassis_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Lawrence_Chassis_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Lawrence_Chassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.453,
+       0.782,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.083333,
+       0.033333,
+       1.0
+      ],
+      "Couleur zone peinte": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Force phares": 10.0,
+      "Force feux arrière": 1.0,
+      "Force boost": 0.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "oramac": {
+   "voiture": "NASCAR Chevrolet Camaro",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_Oramac_MIC",
+     "materiau": "RL autre (slot 0)",
+     "groupe": "RL Oramac 2 | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Droftwo_Diffuse",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Droftwo_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Droftwo_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "RGB": {
+       "tex": "Chassis_Droftwo_PBR_Mask",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "Body_Oramac_MIC",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Oramac | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Oramac_Diffuse",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Body_Oramac_Blankskin_Black",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "body_Oramac_curv",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Détail hors peinture": {
+       "tex": "CarbonFiber_Flipped_HalfSize_N",
+       "racine": "export_voitures/body_fracture_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur zone 3": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.116,
+       0.116,
+       0.116,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "2": {
+     "mic": "Chass2_Oramac_MIC",
+     "materiau": "RL Châssis",
+     "groupe": "RL Oramac | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis2_Oramac_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis2_Oramac_PBR",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis2_Oramac_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "RGB": {
+       "tex": "Chassis2_Oramac_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.583,
+       0.823,
+       0.978,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.038667,
+       0.038667,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044333,
+       0.0,
+       1.0
+      ],
+      "Force phares": 0.5,
+      "Force feux arrière": 0.975,
+      "Force boost": 0.0,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "3": {
+     "mic": "MAT_PlasticLens_VertColor",
+     "materiau": "RL Vitres",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    }
+   }
+  },
+  "lionsmane": {
+   "voiture": "Patty Wagon",
+   "slots": {
+    "0": {
+     "mic": "MIC_Burger",
+     "materiau": "RL autre (slot 0)",
+     "groupe": "RL Lionsmane | Burger",
+     "label": "Burger",
+     "images": {
+      "Diffuse": {
+       "tex": "Lionsmane_Chassis_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Normale": {
+       "tex": "Lionsmane_Chassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Spéculaire": {
+       "tex": "Hamburger_Specular",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Masque burger": {
+       "tex": "Lionsmane_Burger_Mask",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Rugosité brillante": 0.28,
+      "Rugosité mate": 0.7
+     }
+    },
+    "1": {
+     "mic": "MIC_Chassis_Lionsmane",
+     "materiau": "RL Châssis",
+     "groupe": "RL Lionsmane | Châssis (brossé)",
+     "label": "Châssis (brossé)",
+     "images": {
+      "Diffuse": {
+       "tex": "Lionsmane_Chassis_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Lionsmane_Chassis_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Lionsmane_Chassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Brossé": {
+       "tex": "BrushedMetal_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.25,
+       0.7,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       7.5,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.35,
+       0.05,
+       1.0
+      ],
+      "Force phares": 6.0,
+      "Force feux arrière": 1.0,
+      "Force boost": 1.4,
+      "Métal": 0.2,
+      "Rugosité": 0.5,
+      "Rugosité lumières": 0.6,
+      "Échelle brossé": 50.0,
+      "Force brossé": 0.2
+     }
+    },
+    "2": {
+     "mic": "MIC_Body_Lionsmane",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Lionsmane | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Lionsmane_Body_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Lionsmane_Body_BlankSkin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Lionsmane_Body_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.018,
+       0.098,
+       0.635,
+       1.0
+      ],
+      "Couleur zone 2": [
+       0.9,
+       0.9,
+       0.9,
+       1.0
+      ],
+      "Couleur zone 4": [
+       0.9,
+       0.9,
+       0.9,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "3": {
+     "mic": "MIC_Lionsmane_Trim",
+     "materiau": "RL Garnitures",
+     "groupe": "RL Lionsmane | Garniture",
+     "label": "Garniture",
+     "images": {
+      "Image Texture": {
+       "tex": "Lionsmane_Body_CAO",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur garniture (TrimColor)": [
+       0.099,
+       0.099,
+       0.099,
+       1.0
+      ],
+      "Rugosité": 0.45,
+      "Force courbure": 0.5
+     }
+    },
+    "4": {
+     "mic": "MIC_Bottles_Lionsmane",
+     "materiau": "RL Carrosserie (peinture) 2",
+     "groupe": "RL Lionsmane 2 | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Lionsmane_Body_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Lionsmane_Body_Bottles_BlankSkin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Lionsmane_Body_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "5": {
+     "mic": "MIC_Lionsmane_Windshield",
+     "materiau": "RL Pare-brise",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Opaque",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "6": {
+     "mic": "MIC_Lionsmane_Lenses",
+     "materiau": "RL Vitres",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    }
+   }
+  },
+  "brick": {
+   "voiture": "Tygris",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_Brick",
+     "materiau": "RL Châssis",
+     "groupe": "RL Brick | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Brick_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Brick_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Brick_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "RGB": {
+       "tex": "Time_RGB_M_T",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.583,
+       0.823,
+       0.978,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.149333,
+       0.149333,
+       1.0
+      ],
+      "Force phares": 0.5,
+      "Force feux arrière": 0.45,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "MIC_Body_Brick",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Brick | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Brick_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Body_Brick_Blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_Brick_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.6,
+       0.6,
+       0.6,
+       1.0
+      ],
+      "Couleur zone 2": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.08,
+       0.08,
+       0.08,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "2": {
+     "mic": "MIC_Chassis_Brick_TailLight",
+     "materiau": "RL Châssis 2",
+     "groupe": "RL Brick 2 | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Brick_TailLight_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Brick_TailLight_02_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Brick_TailLight_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "RGB": {
+       "tex": "SphereGradientMask_T",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       1.0,
+       0.16,
+       0.16,
+       1.0
+      ],
+      "Force feux arrière": 0.4,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    }
+   }
+  },
+  "cutie": {
+   "voiture": "Chevrolet Corvette Stingray",
+   "slots": {
+    "0": {
+     "mic": "MIC_Cutie_Chassis",
+     "materiau": "RL Châssis",
+     "groupe": "RL cutie | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Cutie_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Cutie_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Cutie_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "RGB": {
+       "tex": "Chassis_Cutie_M",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.899,
+       0.966,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.044333,
+       0.0,
+       1.0
+      ],
+      "Force phares": 3.5,
+      "Force feux arrière": 1.0,
+      "Force boost": 0.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "MIC_Cutie_Lenses",
+     "materiau": "RL Vitres",
+     "groupe": "RL cutie | Verre",
+     "label": "Verre",
+     "images": {
+      "Normale": {
+       "tex": "Lense_Cutie_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "2": {
+     "mic": "MIC_Cutie_Body",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL cutie | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Cutie_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Body_Cutie_Blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_Cutie_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.62,
+       0.62,
+       0.62,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "3": {
+     "mic": "MIC_Cutie_Trim",
+     "materiau": "RL Carrosserie (peinture) 2",
+     "groupe": "RL cutie 2 | Garniture",
+     "label": "Garniture (à valider)",
+     "images": {
+      "Normale": {
+       "tex": "Trim_Cutie_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur": [
+       0.067,
+       0.067,
+       0.067,
+       1.0
+      ],
+      "Rugosité": 0.55
+     }
+    },
+    "4": {
+     "mic": "MIC_Cutie_Windshield",
+     "materiau": "RL Pare-brise",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Opaque",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    }
+   }
+  },
+  "cured": {
+   "voiture": "Formula 1 2022",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_Cured",
+     "materiau": "RL Châssis",
+     "groupe": "RL cured | Châssis (brossé)",
+     "label": "Châssis (brossé)",
+     "images": {
+      "Diffuse": {
+       "tex": "chassis_cured_d",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "chassis_cured_rgb",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "chassis_cured_n",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Brossé": {
+       "tex": "BrushedMetal_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur feux arrière": [
+       1.0,
+       0.028991,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.35,
+       0.05,
+       1.0
+      ],
+      "Force feux arrière": 0.0,
+      "Force boost": 0.0,
+      "Métal": 0.2,
+      "Rugosité": 0.5,
+      "Rugosité lumières": 0.6,
+      "Échelle brossé": 50.0,
+      "Force brossé": 0.2
+     }
+    },
+    "1": {
+     "mic": "MIC_Cured_Body",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL cured | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "body_cured_d",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "skin_cured_blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "body_cured_curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur zone 4": [
+       0.04,
+       0.04,
+       0.04,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.06,
+       0.06,
+       0.06,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "peach": {
+   "voiture": "Insidio",
+   "slots": {
+    "0": {
+     "mic": "Chassis_Peach_02_MIC",
+     "materiau": "RL Châssis",
+     "groupe": "RL Peach | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "PeachChassis_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "PeachChassis_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "PeachChassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "HeadlightsExtra": {
+       "tex": "PeachChassis_02_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.527,
+       0.892,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.127,
+       0.099,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.083333,
+       0.033333,
+       1.0
+      ],
+      "Force phares": 0.5,
+      "Force feux arrière": 0.3,
+      "Force boost": 0.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "LightHousing_MAT",
+     "materiau": "RL autre (slot 1)",
+     "groupe": "RL Peach | Boîtier",
+     "label": "Boîtier",
+     "images": {
+      "Normale": {
+       "tex": "NEO_Signage00_N",
+       "racine": "export_voitures/body_maple_SF",
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur": [
+       0.03,
+       0.03,
+       0.03,
+       1.0
+      ],
+      "Rugosité": 0.4
+     }
+    },
+    "2": {
+     "mic": "MIC_Body_Peach",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Peach | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Peach_Body_Change2_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Peach_Body_BS",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Peach_Body_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.6,
+       0.6,
+       0.6,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.08,
+       0.08,
+       0.08,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "maple": {
+   "voiture": "Jurassic Jeep Wrangler",
+   "slots": {
+    "0": {
+     "mic": "MIC_Chassis_Maple1",
+     "materiau": "RL Châssis",
+     "groupe": "RL Maple | Châssis (brossé)",
+     "label": "Châssis (brossé)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Maple1_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Maple_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Maple_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Brossé": {
+       "tex": "BrushedMetal_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       1.23828,
+       2.75616,
+       3.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       3.0,
+       0.090688,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.35,
+       0.05,
+       1.0
+      ],
+      "Force phares": 6.0,
+      "Force feux arrière": 1.0,
+      "Force boost": 1.4,
+      "Métal": 0.2,
+      "Rugosité": 0.5,
+      "Rugosité lumières": 0.6,
+      "Échelle brossé": 50.0,
+      "Force brossé": 0.2
+     }
+    },
+    "1": {
+     "mic": "MIC_Maple_Body",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Maple | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "T_Body_Maple_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Courbure": {
+       "tex": "body_maple_curv",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Détail hors peinture": {
+       "tex": "detail_canvasfabric2_n",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.28,
+       0.27,
+       0.2,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.415,
+       0.002,
+       0.005,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "2": {
+     "mic": "MIC_Maple_Windshield",
+     "materiau": "RL Pare-brise",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Opaque",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "3": {
+     "mic": "MAT_HeadlightLens_VertColor",
+     "materiau": "RL Vitres",
+     "groupe": "RL Maple | Verre",
+     "label": "Verre",
+     "images": {
+      "Normale": {
+       "tex": "NEO_Signage00_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "4": {
+     "mic": "MIC_Maple_Plastic",
+     "materiau": "RL Garnitures",
+     "groupe": "RL Maple | Garniture",
+     "label": "Garniture",
+     "images": {
+      "Diffuse": {
+       "tex": "T_Body_Maple_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "body_maple_blankskin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Toile": {
+       "tex": "T_Maple_CanvasFabric_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur toile": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Couleur zone 2": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Rugosité": 0.75
+     }
+    }
+   }
+  },
+  "scar_a": {
+   "voiture": "NASCAR Next Gen Ford Mustang",
+   "slots": {
+    "0": {
+     "mic": "MIC_chassis_scar_a",
+     "materiau": "RL Châssis",
+     "groupe": "RL scar_a | Châssis (brossé)",
+     "label": "Châssis (brossé)",
+     "images": {
+      "Diffuse": {
+       "tex": "chassis_scar_a_d",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "chassis_scar_a_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "chassis_scar_a_n",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Brossé": {
+       "tex": "BrushedMetal_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.596774,
+       1.43017,
+       3.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       3.0,
+       0.090688,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.35,
+       0.05,
+       1.0
+      ],
+      "Force phares": 6.0,
+      "Force feux arrière": 1.0,
+      "Force boost": 1.4,
+      "Métal": 0.2,
+      "Rugosité": 0.5,
+      "Rugosité lumières": 0.6,
+      "Échelle brossé": 50.0,
+      "Force brossé": 0.2
+     }
+    },
+    "1": {
+     "mic": "MIC_body_scar_a",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL scar_a | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "body_scar_a_d_NEW",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "body_scar_a_blankskinUni",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "body_scar_a_curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "body_scar_a_fxmask",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.6,
+       0.6,
+       0.6,
+       1.0
+      ],
+      "Couleur zone 4": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.08,
+       0.08,
+       0.08,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "2": {
+     "mic": "MIC_Endit_Windshield",
+     "materiau": "RL Carrosserie (peinture) 2",
+     "groupe": "RL scar_a | Pare-brise",
+     "label": "Pare-brise",
+     "images": {
+      "Diffuse": {
+       "tex": "body_scar_a_d_NEW",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "body_scar_a_blankskinTest",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur vitre": [
+       0.012,
+       0.012,
+       0.012,
+       1.0
+      ],
+      "Couleur peinture": [
+       0.6,
+       0.6,
+       0.6,
+       1.0
+      ],
+      "Rugosité vitre": 0.05,
+      "Rugosité cadre": 0.35
+     }
+    },
+    "3": {
+     "mic": "MIC_body_scar_a",
+     "materiau": "RL Carrosserie (peinture) 3",
+     "groupe": "RL scar_a | Carrosserie",
+     "label": "Carrosserie",
+     "images": {
+      "Diffuse": {
+       "tex": "body_scar_a_d_NEW",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "body_scar_a_blankskinUni",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "body_scar_a_curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "body_scar_a_fxmask",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.6,
+       0.6,
+       0.6,
+       1.0
+      ],
+      "Couleur zone 4": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Couleur garniture": [
+       0.08,
+       0.08,
+       0.08,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "4": {
+     "mic": "MAT_scar_lens_VertColor",
+     "materiau": "RL Vitres",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    }
+   }
+  },
+  "greenclaw": {
+   "voiture": "Pizza Planet Delivery Truck",
+   "slots": {
+    "0": {
+     "mic": "M_GreenClaw_Chassis_INST",
+     "materiau": "RL autre (slot 0)",
+     "groupe": "RL GreenClaw | Châssis",
+     "label": "Châssis (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "GreenClaw_Chassis_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "T_Body_GreenClaw_ChassisTextures",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "GreenClaw_Chassis_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "RGB": {
+       "tex": "T_Body_GreenClaw_Chassis_E",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "HeadlightsExtra": {
+       "tex": "T_Body_GreenClaw_Chassis_M",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.6,
+       0.85,
+       1.0,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.0,
+       0.1,
+       0.08,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.25,
+       0.1,
+       1.0
+      ],
+      "Couleur accents": [
+       0.0,
+       0.3,
+       1.0,
+       1.0
+      ],
+      "Force phares": 0.5,
+      "Force feux arrière": 0.3,
+      "Force boost": 0.0,
+      "Force accents": 2.4,
+      "Force métal": 1.0,
+      "Rugosité min": 0.25,
+      "Rugosité max": 0.7
+     }
+    },
+    "1": {
+     "mic": "MIC_Windshield_GreenClaw",
+     "materiau": "RL Pare-brise",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Opaque",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "2": {
+     "mic": "MAT_Vehicle_Glass_Translucent",
+     "materiau": "RL Vitres",
+     "groupe": "RL GreenClaw | Verre",
+     "label": "Verre",
+     "images": {
+      "Normale": {
+       "tex": "T_Greenclaw_Lenses_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "3": {
+     "mic": "MIC_Trim_GreenClaw",
+     "materiau": "RL Garnitures",
+     "groupe": "RL GreenClaw | Garniture",
+     "label": "Garniture",
+     "images": {
+      "Texture": {
+       "tex": "T_GreenClaw_Trim_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Normale": {
+       "tex": "T_Trim_Greenclaw_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur": [
+       0.5,
+       0.5,
+       0.5,
+       1.0
+      ],
+      "Rugosité": 0.55
+     }
+    },
+    "4": {
+     "mic": "MAT_GreenClaw_Decal",
+     "materiau": "RL autre (slot 4)",
+     "groupe": "RL GreenClaw | Logos",
+     "label": "Logos",
+     "images": {
+      "Diffuse": {
+       "tex": "T_Greenclaw_Decals_BC",
+       "racine": null,
+       "espace": "sRGB"
+      }
+     },
+     "valeurs": {
+      "Rugosité": 0.4
+     }
+    },
+    "5": {
+     "mic": "MIC_Body_GreenClaw",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL GreenClaw | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_GreenClaw_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masque": {
+       "tex": "Body_GreenClaw_BlankSkin",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Courbure": {
+       "tex": "Body_GreenClaw_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "Body_GreenClaw_FXMask",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.38,
+       0.38,
+       0.38,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    }
+   }
+  },
+  "legs": {
+   "voiture": "Recoil AV",
+   "slots": {
+    "0": {
+     "mic": "MIC_chassis_Legs",
+     "materiau": "RL Châssis",
+     "groupe": "RL Legs | Châssis (brossé)",
+     "label": "Châssis (brossé)",
+     "images": {
+      "Diffuse": {
+       "tex": "Chassis_Legs_D_nopaint",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Masques": {
+       "tex": "Chassis_Legs_RGB",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Normale": {
+       "tex": "Chassis_Legs_N",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Brossé": {
+       "tex": "BrushedMetal_Normal",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Force lumières": 1.0,
+      "Couleur phares": [
+       0.8066,
+       0.335155,
+       0.120347,
+       1.0
+      ],
+      "Couleur feux arrière": [
+       1.01101,
+       0.0,
+       0.0,
+       1.0
+      ],
+      "Couleur boost": [
+       1.0,
+       0.35,
+       0.05,
+       1.0
+      ],
+      "Force phares": 6.0,
+      "Force feux arrière": 1.0,
+      "Force boost": 1.4,
+      "Métal": 0.2,
+      "Rugosité": 0.5,
+      "Rugosité lumières": 0.6,
+      "Échelle brossé": 50.0,
+      "Force brossé": 0.2
+     }
+    },
+    "1": {
+     "mic": "MAT_Vehicle_Glass_Translucent",
+     "materiau": "RL Vitres",
+     "groupe": "RL | Verre",
+     "label": "Verre",
+     "images": {},
+     "valeurs": {
+      "Mode": "Cycles",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "2": {
+     "mic": "MIC_Body_Legs",
+     "materiau": "RL Carrosserie (peinture)",
+     "groupe": "RL Legs | Carrosserie",
+     "label": "Carrosserie (à valider)",
+     "images": {
+      "Diffuse": {
+       "tex": "Body_Legs_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Courbure": {
+       "tex": "Body_Legs_Curvature",
+       "racine": null,
+       "espace": "Non-Color"
+      },
+      "Décal": null,
+      "Biseaux": {
+       "tex": "Legs_FXMasks",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Décal (0/1)": 0,
+      "Couleur peinture": [
+       0.3,
+       0.3,
+       0.3,
+       1.0
+      ],
+      "Couleur décal": [
+       1.0,
+       1.0,
+       1.0,
+       1.0
+      ],
+      "Métal peinture": 0.5,
+      "Rugosité peinture": 0.3,
+      "Rugosité hors peinture": 0.55,
+      "Vernis": 0.6,
+      "Force courbure": 0.15,
+      "Taille des paillettes": 500.0
+     }
+    },
+    "3": {
+     "mic": "MIC_Legs_Windshield",
+     "materiau": "RL Pare-brise",
+     "groupe": "RL Legs | Verre",
+     "label": "Verre",
+     "images": {
+      "Ombrage": {
+       "tex": "Body_Legs_D",
+       "racine": null,
+       "espace": "sRGB"
+      }
+     },
+     "valeurs": {
+      "Mode": "Opaque",
+      "Couleur": [
+       0.85,
+       0.88,
+       0.97,
+       1.0
+      ],
+      "Rugosité": 0.02
+     }
+    },
+    "4": {
+     "mic": "MIC_Legs_Plastic2",
+     "materiau": "RL Garnitures",
+     "groupe": "RL Legs | Garniture",
+     "label": "Garniture",
+     "images": {
+      "Texture": {
+       "tex": "Trim_Legs_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Normale": {
+       "tex": "Plastic_Legs_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur": [
+       0.05,
+       0.05,
+       0.05,
+       1.0
+      ],
+      "Rugosité": 0.55
+     }
+    },
+    "5": {
+     "mic": "MIC_Legs_PaintedTrim",
+     "materiau": "RL Garnitures 2",
+     "groupe": "RL Legs 2 | Garniture",
+     "label": "Garniture",
+     "images": {
+      "Texture": {
+       "tex": "Trim_Legs_D",
+       "racine": null,
+       "espace": "sRGB"
+      },
+      "Normale": {
+       "tex": "Plastic_Legs_N",
+       "racine": null,
+       "espace": "Non-Color"
+      }
+     },
+     "valeurs": {
+      "Couleur": [
+       0.3,
+       0.3,
+       0.3,
+       1.0
+      ],
+      "Rugosité": 0.55
+     }
+    }
+   }
+  }
+ }
+}

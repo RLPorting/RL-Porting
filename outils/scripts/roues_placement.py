@@ -1,7 +1,7 @@
 """blender -b --factory-startup --python roues_placement.py -- <voiture.blend> <paquet .upk décrypté> [--essai]
-Place les roues comme le jeu : taille UNIFORME (le rayon du jeu, sans étirement en largeur) et face INTÉRIEURE de la roue
-sur l'os de roue (+ WheelMeshOffsetSide), la roue partant vers l'extérieur. Avec l'ancien centrage, disques et étriers
-(qui sont dans la moitié extérieure de la roue dans le jeu) traversaient les rayons, et les jantes paraissaient trop larges.
+Place les roues comme le jeu : taille UNIFORME (le rayon du jeu, sans étirement en largeur) et CENTRE de la roue sur l'os + WheelMeshOffsetSide
+(corrigé le 2026-11-22 : la règle « face INTÉRIEURE sur l'os » du 2026-11-17 faisait déborder les roues d'une demi-largeur ;
+centrées, les roues sont à fleur des ailes et les disques restent à l'intérieur de la jante).
 Une seule fois par voiture (propriété « roues_placees » de la collection)."""
 import bpy, os, sys
 SC = os.path.dirname(os.path.abspath(__file__))
@@ -39,8 +39,7 @@ for o in roues:
     os_roue = abs(o.location.y) - dec                     # position de l'os de roue (la construction avait centré la roue sur os + décalage)
     ancien = (o.scale.y, abs(o.location.y))
     o.scale.y = o.scale.x                                 # taille uniforme, comme le jeu
-    interieur = min(abs(o.location.y + o.scale.y * v.co.y) for v in o.data.vertices)
-    o.location.y += s * ((os_roue + dec) - interieur)     # face intérieure sur l'os (+ décalage du jeu)
+    o.location.y = s * (os_roue + dec)                    # CENTRE de la roue sur l'os + décalage du jeu (modèle centré ; corrigé le 2026-11-22)
     notes.append("%s echY %.3f->%.3f centreY %.3f->%.3f" % (o.name, ancien[0], o.scale.y, ancien[1], abs(o.location.y)))
 coll["roues_placees"] = True
 print("PLACEMENT " + " | ".join(notes))

@@ -6,6 +6,7 @@ exec(open(os.path.join(SC, "rl_voiture_auto.py"), encoding="utf-8").read())
 args = sys.argv[sys.argv.index("--") + 1:]
 EXP, CODE, NOM, SORTIE = args[0], args[1], args[2], args[3]
 MINIA = args[4] if len(args) > 4 else None
+ECHELLE = float(os.environ.get("RL_ECHELLE", "3.0"))      # taille des voitures par rapport au jeu (1 unité du jeu = 1 cm à l'échelle 1)
 LABEL = re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (NOM, CODE)).replace("[", "(").replace("]", ")")   # meme nettoyage que lote.py : pas de « : » dans les noms de fichier
 os.makedirs(SORTIE, exist_ok=True)
 TEX = os.path.join(SORTIE, "textures")
@@ -13,6 +14,7 @@ rapport = {"voiture": LABEL, "materiaux": [], "manquantes": [], "roues": None}
 
 for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)
 build_groups()
+VERRE_3_MODES = verre_modele()          # « RL | Verre » : Mode Cycles (verre fin) / EEVEE / Opaque (modèle du 2026-11-22)
 
 # ---------------- carrosserie ----------------
 EXP_PAQUET = os.path.basename(EXP.rstrip("\\/"))            # paquet propre de la voiture (c'est lui qui donne la taille des essieux)
@@ -26,7 +28,9 @@ def cle(s):
 cands.sort(key=cle); sk = cands[0]
 P, W, F, nmat, bones = lire_psk(os.path.join(sk_dir, sk + ".psk"))
 rapport["sk"] = sk; rapport["nmat"] = nmat
-me = mesh_depuis_psk(NOM, P, W, F, nmat)
+# le .psk d'UModel est DÉJÀ dans le repère de Blender (comme pour les roues) : le retourner en Y donnait des voitures en miroir
+# (plaque « A 4269 00 » de la DB5 à l'envers, roue avant gauche à droite) — corrigé le 2026-11-22
+me = mesh_depuis_psk(NOM, P, W, F, nmat, miroir=True)
 body = bpy.data.objects.new(NOM, me)
 rapport["freins_sommets"] = marquer_freins(body, os.path.join(sk_dir, sk + ".psk"))          # disques + etriers : le rig les lie aux roues
 coll = bpy.data.collections.new(LABEL); bpy.context.scene.collection.children.link(coll); coll.objects.link(body)
@@ -48,6 +52,19 @@ def img(mic, *params, srgb=False):
             rapport["manquantes"].append(mic["tex"][p])
     return None
 n_vus = {}
+m_plastique_cyber = None          # Cybertruck : garnitures et montants partagent le même matériau (une seule « Couleur plastique »)
+def logos_textures(tx):
+    """(image des logos, normale, masque de découpe ou None) d'un matériau « …decal »"""
+    low = [t.lower() for t in tx]
+    msk = next((t for t, l in zip(tx, low) if l.endswith("_mask")), None)
+    nrm = next((t for t, l in zip(tx, low) if l.endswith("_n") or "normal" in l), None)
+    dif = next((t for t, l in zip(tx, low) if t not in (nrm, msk) and (l.endswith("_d") or l.endswith("_bc") or "decal" in l)), None)
+    return dif, nrm, msk
+def suffixe_libre(base):
+    """« » pour le premier matériau de ce nom, puis « 2 », « 3 »… (le compteur par type mélange carbone et logos, tous deux « autre »)"""
+    k = 1
+    while bpy.data.materials.get(base + ("" if k == 1 else " %d" % k)): k += 1
+    return "" if k == 1 else " %d" % k
 for i in range(nmat):
     cl, ref = mats_sk[i] if i < len(mats_sk) else ("", "")
     nm = ref.split(".")[-1] if ref else "slot_%d" % i
@@ -67,17 +84,61 @@ for i in range(nmat):
             typ = "garnitures"
     n_vus[typ] = n_vus.get(typ, 0) + 1
     suf = "" if n_vus[typ] == 1 else " %d" % n_vus[typ]
-    if typ == "chassis":
+    tx3 = textures_material3(EXP, nm) if cl == "Material3" else []
+    role_cyber = role_cybertruck(CODE, nm, typ) if modeles_disponibles() else None
+    rec_ = recette_slot(CODE, i, nm)
+    if rec_ and "modele_groupe" in rec_:                             # autre voiture d'une famille : nom de matériau libre dans CETTE voiture
+        b_ = re.sub(r" \d+$", "", rec_["materiau"]); rec_ = dict(rec_, materiau=b_ + suffixe_libre(b_))
+    if rec_:                                                         # voiture validée une à une (recettes_voitures.json, 2026-11-23)
+        m = materiau_recette(rec_, EXP, TEX, rapport["manquantes"]); rapport.setdefault("modeles", []).append("recette : " + rec_["groupe"])
+    elif role_cyber == "carrosserie":                                # Tesla Cybertruck : inox brossé (validé le 2026-11-23)
+        g = groupe_cyber_carrosserie(prefix + suf, img(mic, "Diffuse", srgb=True), img(mic, "CurvaturePack"), image(EXP, "body_future_fxmasks", TEX, False), img(mic, "F2DetailNormal", "F1DetailNormal"))
+        rapport.setdefault("modeles", []).append("carrosserie Cybertruck")
+        m = un_panneau("RL Carrosserie (peinture)" + suf, g, "Carrosserie (inox brossé)")
+    elif role_cyber == "couvre-benne":
+        g = groupe_cyber_benne(prefix, image(EXP, "BrushedMetal_N", TEX, False)); rapport.setdefault("modeles", []).append("couvre-benne Cybertruck")
+        m = un_panneau("RL Couvre-benne", g, "Couvre-benne (inox brossé)")
+    elif role_cyber == "plastique":
+        if m_plastique_cyber is None:
+            g = groupe_cyber_plastique(prefix, image(EXP, "Body_future_coa", TEX, False)); rapport.setdefault("modeles", []).append("plastique Cybertruck")
+            m_plastique_cyber = un_panneau("RL Garnitures", g, "Plastique (caoutchouc)")
+        m = m_plastique_cyber
+    elif typ == "chassis":
         masks_nom = (mic["tex"].get("Masks") or "") if mic else ""
-        masque = img(mic, "Masks")
+        masque = masque_avec_ao(img(mic, "Masks"), mic, EXP, TEX)
         if masque is not None and re.search(r"pbr", masks_nom, re.I):
             # masque « PBR » : R = reflet general (pas une lumiere !), G = phares (petites formes), A = feux arriere. On en tire un masque de lumieres standard (G = phares, R = feux arriere, B = 0)
             import numpy as np
             w_, h_ = masque.size; px_ = np.empty(w_ * h_ * 4, dtype=np.float32); masque.pixels.foreach_get(px_); px_ = px_.reshape(-1, 4)
             sortie_ = np.zeros_like(px_); sortie_[:, 0] = px_[:, 3]; sortie_[:, 1] = px_[:, 1]; sortie_[:, 3] = 1.0
             nm_ = bpy.data.images.new(masque.name + " (lumieres)", w_, h_, alpha=False, is_data=True); nm_.pixels.foreach_set(sortie_.ravel()); nm_.pack(); masque = nm_
-        g = groupe_chassis(prefix + suf, img(mic, "Diffuse", srgb=True), img(mic, "Normal"), masque, mic)
-        m = un_panneau("RL Châssis" + suf, g, "%s | Châssis" % LABEL)
+        if modeles_disponibles() and chassis_base_rgb(mic):          # même base que la DB5 : RGB_Masks + RGB_Emissives
+            g = groupe_chassis_rgb(prefix + suf, img(mic, "Diffuse", srgb=True), img(mic, "Normal"), img(mic, "RGB_Masks"), img(mic, "RGB_Emissives"), mic)
+            rapport.setdefault("modeles", []).append("châssis RGB_Masks")
+            m = un_panneau("RL Châssis" + suf, g, "Châssis (RGB_Masks)")
+        elif modeles_disponibles() and chassis_base_lumieres(mic):  # même base que la Valhalla : lumières en plus (AdditionalEmissiveMap)
+            g = groupe_chassis_lumieres(prefix + suf, img(mic, "Diffuse", srgb=True), img(mic, "Normal"), masque, img(mic, "AdditionalEmissiveMap"), mic)
+            rapport.setdefault("modeles", []).append("châssis lumières en plus")
+            m = un_panneau("RL Châssis" + suf, g, "Châssis (lumières en plus)")
+        elif modeles_disponibles() and chassis_base_octane(mic):    # même base que l'Octane : ton groupe « Châssis (brossé) »
+            g = groupe_chassis_modele(prefix + suf, img(mic, "Diffuse", srgb=True), img(mic, "Normal"), masque, mic, TEX); rapport.setdefault("modeles", []).append("châssis")
+            m = un_panneau("RL Châssis" + suf, g, "Châssis (brossé)")
+        else:
+            g = groupe_chassis(prefix + suf, img(mic, "Diffuse", srgb=True), img(mic, "Normal"), masque, mic)
+            m = un_panneau("RL Châssis" + suf, g, "%s | Châssis" % LABEL)
+    elif typ == "carrosserie" and modeles_disponibles() and carrosserie_battle_bus(mic):      # Battle Bus : Skin R = peinture, G = usure, le reste = couleur secondaire
+        g = groupe_carrosserie_bb(prefix + suf, img(mic, "Diffuse", srgb=True), img(mic, "CurvaturePack"), img(mic, "Skin")); rapport.setdefault("modeles", []).append("carrosserie Battle Bus")
+        m = un_panneau("RL Carrosserie (peinture)" + suf, g, "Carrosserie (paillettes + usure)")
+    elif typ == "carrosserie" and modeles_disponibles() and carrosserie_base_octane(mic_c := (mic or mic_commun(CODE)), (D_c := (D_alt if sans_mic else img(mic, "Diffuse", srgb=True)))):
+        # même base que l'Octane (diffuse = masque gris + courbure) : ton groupe « Carrosserie (paillettes) »
+        cp_ = mic_c["tex"].get("CurvaturePack") if mic_c else None
+        courb_ = image(EXP, cp_, TEX, False) if cp_ else None
+        if carrosserie_avec_chrome(mic_c):                           # avec BodyMasks : groupe de la DB5 (zone chrome en plus)
+            g = groupe_carrosserie_chrome(prefix + suf, D_c, courb_, biseaux_du_paquet(EXP, TEX)); rapport.setdefault("modeles", []).append("carrosserie chrome")
+            m = un_panneau("RL Carrosserie (peinture)" + suf, g, "Carrosserie (paillettes + chrome)")
+        else:
+            g = groupe_carrosserie_modele(prefix + suf, D_c, courb_, biseaux_du_paquet(EXP, TEX)); rapport.setdefault("modeles", []).append("carrosserie")
+            m = un_panneau("RL Carrosserie (peinture)" + suf, g, "Carrosserie (paillettes)")
     elif typ == "carrosserie":
         dec_dir = os.path.join(SORTIE, "decals")
         if os.path.exists(os.path.join(dec_dir, "decals.json")):       # decalcomanies preparees par decals_voiture.py : un emplacement sur CHAQUE matériau de carrosserie (Dodge Charger : 2)
@@ -97,16 +158,33 @@ for i in range(nmat):
         if im_ is not None:
             tx_ = nt.nodes.new("ShaderNodeTexImage"); tx_.image = im_; tx_.location = (-300, 0); tx_.name = "Diffuse"
             nt.links.new(tx_.outputs["Color"], bs_.inputs["Base Color"])
+    elif typ in ("autre", "garnitures") and modeles_disponibles() and "carbon" in nm.lower():     # carbone (Valhalla : MIC_Numb_CarbonFiber)
+        sx = suffixe_libre("RL Carbone")
+        g = groupe_carbone_modele(prefix + sx, TEX); rapport.setdefault("modeles", []).append("carbone")
+        m = un_panneau("RL Carbone" + sx, g, "Carbone")
+    elif typ == "autre" and modeles_disponibles() and cl == "Material3" and "decal" in nm.lower() and \
+            logos_textures(tx3)[0]:                            # logos du modèle (Valhalla : MAT_Numb_decal ; BMW M3 : Chrisp_M3_decal + NormalMap)
+        d3, n3, k3 = logos_textures(tx3)
+        sx = suffixe_libre("RL Logos")
+        g = groupe_logos_modele(prefix + sx, image_decoupee(EXP, d3, k3, TEX) if k3 else image(EXP, d3, TEX, True), image(EXP, n3, TEX, False) if n3 else None); rapport.setdefault("modeles", []).append("logos")
+        m = un_panneau("RL Logos" + sx, g, "Logos")
+    elif typ == "garnitures" and modeles_disponibles() and mic and "BodyTextures_Map" in mic["tex"] and (c3 := img(mic, "BodyTextures_Map")) is not None:
+        g = groupe_garnitures_modele(prefix + suf, c3, mic); rapport.setdefault("modeles", []).append("garnitures")
+        m = un_panneau("RL Garnitures" + suf, g, "Garnitures")
     elif typ == "garnitures":
         c = (mic["vec"].get("TrimColor") or mic["vec"].get("PlasticColor") or (0.012, 0.012, 0.013, 1)) if mic else (0.012, 0.012, 0.013, 1)
         m = materiau_simple("RL Garnitures" + suf, "RL | Uni (pneu, plastique)", {"Couleur": (c[0], c[1], c[2], 1), "Rugosité": 0.45})
     elif typ in ("verre", "pare-brise"):
         m = materiau_simple("RL Pare-brise" + suf if typ == "pare-brise" else "RL Vitres" + suf, "RL | Verre",
+                            {"Mode": "Opaque" if typ == "pare-brise" else "Cycles"} if VERRE_3_MODES else
                             {"Opacité (1 = on ne voit pas dedans)": 1.0 if typ == "pare-brise" else 0.0})
     else:
         m = materiau_simple("RL %s (slot %d)" % ("autre", i), "RL | Uni (pneu, plastique)", {"Couleur": (0.18, 0.18, 0.2, 1), "Rugosité": 0.5})
     me.materials.append(m)
     rapport["materiaux"].append({"slot": i, "ref": ref, "type": typ, "mic": bool(mic), "images": sorted(mic["tex"]) if mic else []})
+
+# ---------------- couleur de base : le bleu de l'Octane validé (2026-11-24) à la place des gris neutres de peinture ----------------
+rapport["peinture_bleue"] = bleu_octane_par_defaut(me, CODE)
 
 # ---------------- roues OEM+ ----------------
 pos = positions_roues(bones); rapport["roues"] = sorted(pos)
@@ -137,7 +215,7 @@ if len(pos) == 4 and os.path.isdir(WHEEL_EXPORT):
     gj = _group(nt, "RL | Jante", -150, 0); nt.links.new(tx.outputs["Color"], gj.inputs["Diffuse"]); nt.links.new(gj.outputs["BSDF"], out.inputs["Surface"])
     tire = materiau_simple("RL Pneu", "RL | Uni (pneu, plastique)", {"Couleur": (0.012, 0.012, 0.013, 1), "Rugosité": 0.75})
     for k, (x, y, z) in pos.items():
-        mir = y > 0
+        mir = y < 0          # roue du côté +Y (gauche) : modèle retourné pour que sa face extérieure regarde vers +Y
         wm = bpy.data.meshes.new("Roue_" + k); bm = bmesh.new()
         vv = [bm.verts.new((px * ECH, (py if mir else -py) * ECH, pz * ECH)) for px, py, pz in Pw]
         uvl = bm.loops.layers.uv.new("UVMap")
@@ -160,12 +238,9 @@ if len(pos) == 4 and os.path.isdir(WHEEL_EXPORT):
         sy = sx                                                  # taille uniforme, comme le jeu (pas d'etirement en largeur)
         wo.scale = (sx, sy, sx)                                  # echelle objet : facile a corriger a la main
         y_dec = y + (dec if y > 0 else -dec)                      # decalage lateral vers l'exterieur
-        wo.location = (x * ECH, -y_dec * ECH, z * ECH)
-        # comme le jeu : la face INTERIEURE de la roue est sur l'os (+ decalage), la roue part vers l'exterieur
-        # (disques et etriers du modele sont dans sa moitie exterieure ; roue centree = etriers dans les rayons)
-        sg = 1.0 if wo.location.y > 0 else -1.0
-        interieur = min(abs(wo.location.y + sy * v.co.y) for v in wm.vertices)
-        wo.location.y += sg * (abs(y_dec) * ECH - interieur)
+        wo.location = (x * ECH, y_dec * ECH, z * ECH)          # os du .psk déjà dans le repère de Blender (FL à gauche = +Y)
+        # comme le jeu : le CENTRE de la roue est sur l'os + WheelMeshOffsetSide (le modèle de roue du jeu est centré sur son origine).
+        # Corrigé le 2026-11-22 : l'ancienne règle « face intérieure sur l'os » faisait déborder les roues d'une demi-largeur (Dominus : 12 à 20 cm).
         rapport.setdefault("roues_taille", {})[k] = {"R": R_vis, "L": L_vis, "dec": dec, "echelle": [round(sx, 3), round(sy, 3)]}
     rapport["roue_rayon_m"] = round(Rmax * ECH, 3)
 
@@ -200,9 +275,48 @@ try:
     for cle_, nom_ in (("socket_antenne", "AntennaSocket"), ("socket_chapeau", "HatSocket")):
         if nom_ in soc_ and "loc" in soc_[nom_]:
             x_, y_, z_ = soc_[nom_]["loc"]; yaw_, pit_, rol_ = soc_[nom_].get("rot", (0, 0, 0)); u_ = _m.tau / 65536.0
-            coll[cle_] = [x_ * ECH, -y_ * ECH, z_ * ECH, -rol_ * u_, -pit_ * u_, -yaw_ * u_]     # metres / radians (Euler ZYX), repere de la voiture
+            coll[cle_] = [x_ * ECH * ECHELLE, -y_ * ECH * ECHELLE, z_ * ECH * ECHELLE, -rol_ * u_, -pit_ * u_, -yaw_ * u_]     # metres / radians (Euler ZYX), repere de la voiture
 except Exception as e_:
     rapport["sockets"] = "erreur: %s" % e_
+
+# ---------------- volets de boost : plaque mobile qui cache le boost -> masquée (modificateur désactivable)
+try: rapport["volet_boost"] = volets_boost(body, os.path.join(sk_dir, sk + ".psk"))
+except Exception as e_: rapport["volet_boost"] = "erreur: %s" % e_
+
+# ---------------- reflets : Weighted Normal comme sur ton Octane validé (2026-11-22) — en dernier dans la pile
+for p_ in body.data.polygons: p_.use_smooth = True
+wn_ = body.modifiers.get("WeightedNormal") or body.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
+wn_.mode = "FACE_AREA"; wn_.weight = 50; wn_.thresh = 0.01; wn_.keep_sharp = True; wn_.use_face_influence = False
+
+# ---------------- taille : ECHELLE x la taille du jeu (x3 le 2026-11-21 : Octane ≈ 4,2 m, la taille d'une vraie voiture) ----------------
+# carrosserie : agrandie dans le maillage ; roues : par l'échelle de l'objet (un jeu de roues posé par l'appli garde ainsi la bonne taille) ;
+# accessoires : l'appli lit coll["echelle"] (pont) ; rig : K = K_RL x échelle
+if ECHELLE != 1.0:
+    from mathutils import Matrix as _Mx
+    for o_ in coll.all_objects:
+        if o_.type != "MESH": continue
+        if o_.name.startswith("Roue_"):
+            o_.location = o_.location * ECHELLE; o_.scale = o_.scale * ECHELLE
+        else:
+            o_.data.transform(_Mx.Scale(ECHELLE, 4)); o_.location = o_.location * ECHELLE
+coll["echelle"] = ECHELLE
+rapport["echelle"] = ECHELLE
+
+# ---------------- rig sur les os du jeu (validé sur l'Octane, la Dominus et la Fennec le 2026-11-22) ----------------
+# squelette du jeu + poids, roues accrochées aux disques, Braquage / Rotation roues / Suspension x4 / Roues au sol, caisse qui penche,
+# bras et amortisseurs qui suivent, Frein / Boost (case « Lumières automatiques (rig) » dans le panneau du châssis). Le rig de l'appli
+# (rl_porting_rig) réutilise ce squelette au lieu d'en créer un. En cas d'échec, la voiture reste sans squelette (ancien rig à l'import).
+if os.environ.get("RL_RIG_JEU", "1") == "1":
+    try:
+        g_rig = {"__name__": "rig_os_du_jeu"}
+        exec(open(os.path.join(SC, "rig_os_du_jeu.py"), encoding="utf-8").read(), g_rig)
+        r_rig = g_rig["monter_rig"](body, os.path.join(sk_dir, sk + ".psk"), LABEL + " · squelette")
+        arm_ = bpy.data.objects[r_rig["squelette"]]; arm_["rig_os_du_jeu"] = 1
+        rapport["rig"] = r_rig
+        rapport["rig_controle"] = g_rig["controle"](arm_)
+    except Exception as e_:
+        import traceback as _tb
+        rapport["rig"] = "erreur: %s" % e_; rapport["rig_trace"] = _tb.format_exc()[-600:]
 
 # ---------------- enregistrement (chemins relatifs) ----------------
 cible = os.path.join(SORTIE, LABEL.replace("/", "-") + ".blend")

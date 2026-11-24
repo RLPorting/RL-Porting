@@ -32,7 +32,7 @@ def _chemin_permis(chemin, racines):
     if not chemin:
         return True
     c = os.path.normcase(os.path.abspath(chemin))
-    return any(c == r or c.startswith(r.rstrip("\/") + os.sep) for r in racines)
+    return any(c == r or c.startswith(r.rstrip("\\/") + os.sep) for r in racines)
 
 try:                                         # rig des voitures (fichier voisin rl_porting_rig.py, copié avec l'addon)
     import rl_porting_rig as rig_voiture
@@ -63,12 +63,28 @@ def _rig_a_jour():
 
 
 def _fix_paths(images, blend):
-    """Les chemins relatifs « //textures/... » de la voiture sont relatifs à SON fichier : on les rend absolus."""
+    """Rend absolus les chemins « //… » des images importées.
+    Blender recalcule déjà les chemins relatifs par rapport au projet OUVERT quand celui-ci est enregistré : on garde ce chemin s'il
+    mène à un fichier. Sinon seulement, le chemin est relatif au fichier de la bibliothèque. (Avant le 2026-11-21, on le joignait toujours
+    au dossier de la bibliothèque : « 4. Porting\4. Porting\… », d'où les roues violettes dans un projet existant.)"""
     base = os.path.dirname(blend)
     for im in images:
         fp = im.filepath
-        if fp.startswith("//"):
-            im.filepath = os.path.normpath(os.path.join(base, fp[2:]))
+        if not fp.startswith("//"):
+            continue
+        actuel = os.path.normpath(bpy.path.abspath(fp))
+        if bpy.data.filepath and os.path.isfile(actuel):
+            im.filepath = actuel
+            continue
+        cand = os.path.normpath(os.path.join(base, fp[2:]))
+        if os.path.isfile(cand):
+            im.filepath = cand
+        else:
+            ref = getattr(im, "library_weak_reference", None)          # fichier d'origine retenu par Blender
+            if ref and ref.filepath:
+                c2 = os.path.normpath(os.path.join(os.path.dirname(ref.filepath), fp[2:]))
+                if os.path.isfile(c2):
+                    im.filepath = c2
 
 
 def _voiture_cible(prop, deja, nom=None):
@@ -108,17 +124,25 @@ def _mat_par_defaut(coll):
     return ob
 
 
+def _squelette_jeu(voiture):
+    """squelette des os du jeu (posé par l'export : propriété « rig_os_du_jeu ») ; None pour une voiture sans squelette"""
+    return next((o for o in voiture.all_objects if o.type == "ARMATURE" and "rig_os_du_jeu" in o.keys()), None)
+
+
 def _attacher(c, voiture, prop):
-    """Place les objets de la collection `c` sur le socket de la voiture (position + inclinaison du jeu) et les lie à la caisse (ils suivent le rig).
+    """Place les objets de la collection `c` sur le socket de la voiture (position + inclinaison du jeu) et les lie à l'os de la caisse
+    (chassis_jnt du squelette du jeu, comme dans le jeu) : ils suivent la voiture ET la caisse qui penche. Sans squelette : liés à la carrosserie.
     Antenne : le « topper » d'antenne (objets AT_*_SM) se pose au bout du mât ; une antenne sans mât reçoit le mât standard du jeu."""
     from mathutils import Matrix, Euler
     corps = next((o for o in voiture.all_objects if o.type == "MESH" and not o.name.startswith(("Roue_", "COL_"))), None)
-    arm = next((o for o in voiture.all_objects if o.type == "ARMATURE"), None)
-    ref = arm or corps
+    jeu = _squelette_jeu(voiture)
+    os_caisse = jeu.data.bones.get("chassis_jnt") if jeu is not None else None
+    ref = corps or next((o for o in voiture.all_objects if o.type == "ARMATURE"), None)      # socket = coordonnées du maillage de la carrosserie (au repos)
     if ref is None:
         return False
     x, y, z, rx, ry, rz = voiture[prop]
     M = ref.matrix_world @ Matrix.Translation((x, y, z)) @ Euler((rx, ry, rz), "ZYX").to_matrix().to_4x4()
+    M = M @ Matrix.Scale(float(voiture.get("echelle", 1.0)), 4)      # voitures agrandies (x3 depuis le 2026-11-21) : l'accessoire suit la taille de la voiture
     racines = [o for o in c.all_objects if o.parent is None]
     haut = Matrix.Translation((0, 0, 0))
     if prop == "socket_antenne":
@@ -129,10 +153,43 @@ def _attacher(c, voiture, prop):
         haut = Matrix.Translation((0, 0, HAUTEUR_MAT))
     for o in racines:
         pose = haut if (prop == "socket_antenne" and re.match(r"AT_.*_SM$", o.name)) else Matrix.Translation((0, 0, 0))
-        o.matrix_world = M @ pose @ o.matrix_basis
-        if corps is not None:
-            monde = o.matrix_world.copy(); o.parent = corps; o.matrix_parent_inverse = corps.matrix_world.inverted(); o.matrix_world = monde
+        monde = M @ pose @ o.matrix_basis                              # position voulue, caisse au repos
+        if os_caisse is not None:
+            o.parent = jeu; o.parent_type = "BONE"; o.parent_bone = os_caisse.name
+            o.matrix_parent_inverse = (jeu.matrix_world @ os_caisse.matrix_local @ Matrix.Translation((0, os_caisse.length, 0))).inverted()
+            o.matrix_basis = monde                                     # inverse pris au REPOS de l'os : l'objet suit ensuite la caisse qui penche
+        else:
+            o.matrix_world = monde
+            if corps is not None:
+                o.parent = corps; o.matrix_parent_inverse = corps.matrix_world.inverted(); o.matrix_world = monde
     return True
+
+
+def _signature_groupe(g):
+    """contenu d'un groupe (entrées, nœuds, sous-groupes, images) sans les suffixes .001 : deux groupes de même signature sont identiques"""
+    base = lambda n: re.sub(r"\.\d{3}$", "", n or "")
+    it = [(i.item_type, getattr(i, "in_out", ""), i.name, getattr(i, "socket_type", "")) for i in g.interface.items_tree]
+    nd = sorted((n.bl_idname, base(n.name), base(n.node_tree.name) if getattr(n, "node_tree", None) else "",
+                 base(n.image.name) if getattr(n, "image", None) else "") for n in g.nodes)
+    lk = sorted((base(l.from_node.name), l.from_socket.identifier, base(l.to_node.name), l.to_socket.identifier) for l in g.links)
+    return repr((it, nd, lk))
+
+
+def reutiliser_groupes(nouveaux=None):
+    """« RL | Verre.001 », « .002 »… : un groupe importé identique à un groupe déjà présent est remplacé par celui-ci puis supprimé
+    (avant le 2026-11-22, chaque voiture importée ajoutait sa copie). nouveaux = noms à traiter (None = tout le fichier). -> nombre retiré"""
+    retires = 0
+    for _ in range(4):                                   # sous-groupes d'abord : leurs parents deviennent ensuite identiques
+        fait = False
+        for g in list(bpy.data.node_groups):
+            m = re.match(r"^(.*)\.\d{3}$", g.name)
+            if not m or (nouveaux is not None and g.name not in nouveaux): continue
+            ref = bpy.data.node_groups.get(m.group(1))
+            if ref is None or ref == g or ref.bl_idname != g.bl_idname: continue
+            if _signature_groupe(ref) != _signature_groupe(g): continue
+            g.user_remap(ref); bpy.data.node_groups.remove(g); retires += 1; fait = True
+        if not fait: break
+    return retires
 
 
 def importer(blend, nom, variante=None, toutes=False, attacher=None, voiture_nom=None):
@@ -143,6 +200,7 @@ def importer(blend, nom, variante=None, toutes=False, attacher=None, voiture_nom
     voiture = _voiture_cible(prop, [bpy.context.view_layer.objects.active] + list(bpy.context.selected_objects), voiture_nom) if prop else None
     avant_img = set(bpy.data.images.keys())
     avant_mat = set(bpy.data.materials.keys())
+    avant_grp = set(bpy.data.node_groups.keys())
     with bpy.data.libraries.load(blend, link=False) as (src, dst):
         if nom in src.collections:
             dst.collections = [nom]
@@ -158,6 +216,7 @@ def importer(blend, nom, variante=None, toutes=False, attacher=None, voiture_nom
     if not colls:
         return {"ok": False, "erreur": "import vide"}
     _fix_paths([bpy.data.images[k] for k in bpy.data.images.keys() if k not in avant_img], blend)
+    reutiliser_groupes(set(bpy.data.node_groups.keys()) - avant_grp)       # pas de « RL | Verre.001 » à chaque voiture
     if variante:
         mat = next((m for m in (dst.materials or []) if m is not None and m.name.split(".")[0] == variante.split(".")[0]), None)
         if mat is not None:
@@ -210,8 +269,9 @@ def poser_decal(nom, png):
             for g in m.node_tree.nodes:
                 if g.type == "GROUP" and g.node_tree and "Décal" in g.node_tree.nodes and g.node_tree.nodes["Décal"].type == "TEX_IMAGE":
                     g.node_tree.nodes["Décal"].image = img or vide
-                    if "Opacité du décal" in g.inputs:
-                        g.inputs["Opacité du décal"].default_value = 1.0 if img else 0.0
+                    for cle_ in ("Opacité du décal", "Décal (0/1)"):      # « Décal (0/1) » : groupe Carrosserie (paillettes)
+                        if cle_ in g.inputs:
+                            g.inputs[cle_].default_value = 1 if img else 0
                     n += 1
     return {"ok": n > 0, "materiaux": n, "erreur": None if n else "cette voiture n'a pas d'emplacement de décalcomanie"}
 
@@ -256,12 +316,14 @@ def poser_roues(nom, blend):
     if len(roues) != 4:
         return {"ok": False, "erreur": "cette voiture n'a pas 4 roues"}
     avant_img = set(bpy.data.images.keys())
+    avant_grp = set(bpy.data.node_groups.keys())
     with bpy.data.libraries.load(blend, link=False) as (src, dst):
         if not src.objects:
             return {"ok": False, "erreur": "jeu de roues vide"}
         dst.objects = [src.objects[0]]
     modele = dst.objects[0]
     _fix_paths([bpy.data.images[k] for k in bpy.data.images.keys() if k not in avant_img], blend)
+    reutiliser_groupes(set(bpy.data.node_groups.keys()) - avant_grp)
     me0 = modele.data
     somme = {}
     for p in me0.polygons:

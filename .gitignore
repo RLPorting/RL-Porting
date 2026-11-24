@@ -9,6 +9,7 @@
 /Miniatures/
 /Catalogue/
 *.blend
+!/outils/scripts/Groupes RL simplifiés.blend
 *.blend1
 *.upk
 *.tga

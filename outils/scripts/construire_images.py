@@ -23,10 +23,11 @@ def construire(pkg):
     if not ims: return {"code": stem, "etat": "illisible"}
     thumb = next((f for f in ims if f.lower().startswith("thumb")), None) or next(iter(ims))
     im = ims[thumb]; w, h = im.size
-    # apercu : la vignette officielle, 384 px de large au plus
-    ap = bpy.data.images.new("ap", w, h, alpha=True); ap.pixels.foreach_set(list(im.pixels)); k = min(1.0, 384.0 / max(w, h))
-    if k < 1.0: ap.scale(max(1, int(w * k)), max(1, int(h * k)))
-    ap.filepath_raw = os.path.join(dossier, "apercu.png"); ap.file_format = "PNG"; ap.save()
+    # vignette officielle (384 px de large au plus) rangée comme miniature, seulement si l'icône du jeu n'est pas déjà là (plus d'« apercu.png » depuis le 2026-11-22)
+    if not os.path.exists(os.path.join(dossier, "miniature.png")):
+        ap = bpy.data.images.new("ap", w, h, alpha=True); ap.pixels.foreach_set(list(im.pixels)); k = min(1.0, 384.0 / max(w, h))
+        if k < 1.0: ap.scale(max(1, int(w * k)), max(1, int(h * k)))
+        ap.filepath_raw = os.path.join(dossier, "miniature.png"); ap.file_format = "PNG"; ap.save()
     # .blend : un plan par texture principale (materiau emissif = l'image, alpha respecte)
     coll = bpy.data.collections.new(label); bpy.context.scene.collection.children.link(coll)
     normales = [f for f in ims if re.search(r"(_n|normal|nrm)$", f, re.I)]

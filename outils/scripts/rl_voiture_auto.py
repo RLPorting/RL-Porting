@@ -337,3 +337,410 @@ def materiau_simple(matname, groupe, reglages):
         try: g.inputs[k].default_value = v
         except Exception: pass
     nt.links.new(g.outputs[0], out.inputs["Surface"]); return m
+
+# ------------------------------------------------------------------ modèles simplifiés (validés sur l'Octane le 2026-11-21)
+# « Groupes RL simplifiés.blend » contient tes deux groupes tels que tu les as montés (disposition et chemins compris) :
+#   « RL Octane | Carrosserie (paillettes) » : nœuds image Diffuse / Courbure / Biseaux / Décal
+#   « RL Octane | Châssis (brossé) »          : nœuds image Diffuse / Masques / Normale / Brossé
+# Pour chaque voiture de la même base, on copie le groupe et on remplace seulement les images.
+MODELES = os.path.join(SC, "Groupes RL simplifiés.blend")
+MODELE_CARROSSERIE = "RL Octane | Carrosserie (paillettes)"
+MODELE_CHASSIS = "RL Octane | Châssis (brossé)"
+_NEUTRES = {"Diffuse": (1, 1, 1, 1), "Courbure": (0.5, 0.0, 0.5, 1), "Biseaux": (1, 1, 1, 1), "Masques": (0, 0, 0, 1), "Normale": (1, 0.5, 1, 0.5),
+            "Lumières": (0, 0, 0, 1), "Lumières en plus": (0, 0, 0, 1), "Tressage": (0.5, 0.5, 1, 1), "Zones": (0, 0, 0, 1)}
+# familles faites le 2026-11-22 (DB5, Valhalla) : mêmes principes, un modèle par base
+MODELE_CARROSSERIE_CHROME = "RL DB5 | Carrosserie (paillettes + chrome)"   # carrosserie avec BodyMasks : zone 0,74 = chrome
+MODELE_CHASSIS_RGB = "RL DB5 | Châssis (RGB_Masks)"                         # châssis RGB_Masks + RGB_Emissives (R phares, G feux arrière, B boost)
+MODELE_CHASSIS_LUM = "RL Valhalla | Châssis (lumières en plus)"            # châssis Diffuse/Masks/Normal + AdditionalEmissiveMap
+MODELE_GARNITURES = "RL Valhalla | Garnitures"                              # garnitures avec BodyTextures_Map (R courbure, G AO) + TrimColor
+MODELE_CARBONE = "RL Valhalla | Carbone"                                    # matériau « …CarbonFiber » : normale de carbone du jeu en motif
+MODELE_LOGOS = "RL Valhalla | Logos"                                        # matériau « …decal » du modèle (logos découpés par l'alpha)
+MODELE_VERRE = "RL | Verre"                                                 # verre : Mode Cycles (verre fin) / EEVEE / Opaque
+MODELE_CARROSSERIE_BB = "RL Battle Bus | Carrosserie (paillettes + usure)"  # Battle Bus (2026-11-23) : Skin R = peinture, G = usure ; le reste = couleur secondaire
+MODELE_CYBER_CARROSSERIE = "RL Cybertruck | Carrosserie (inox brossé)"      # Tesla Cybertruck (2026-11-23) : inox brossé, teinte du décal limitée au dessin
+MODELE_CYBER_BENNE = "RL Cybertruck | Couvre-benne (inox brossé)"
+MODELE_CYBER_PLASTIQUE = "RL Cybertruck | Plastique (caoutchouc)"           # caoutchouc procédural : cadres, rétros, passages de roue, pare-chocs, grille, montants
+CYBER_ROLES = {"mic_trim_future": "plastique", "mic_future_b-c_pillars": "plastique", "mic_trim_future_cover": "couvre-benne"}
+
+def modeles_disponibles():
+    return os.path.isfile(MODELES)
+
+def image_unie(nom, couleur):
+    """image 4x4 d'une couleur, en remplacement d'une texture absente (courbure neutre, biseaux blancs, normale plate…)"""
+    im = bpy.data.images.get(nom)
+    if im is None:
+        im = bpy.data.images.new(nom, 4, 4, alpha=True); im.generated_color = couleur
+        im.colorspace_settings.name = "Non-Color"
+    return im
+
+def diffuse_en_gris(im, seuil=0.02):
+    """la diffuse de carrosserie est-elle un masque en niveaux de gris (base Octane : blanc = peinture, ~0,24 = garniture, 0,08 = vitres) ?"""
+    if im is None: return False
+    try:
+        import numpy as np
+        w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(-1, 4)[::17]
+        return float((a[:, :3].max(1) - a[:, :3].min(1)).mean()) < seuil and float((a[:, 0] > 0.9).mean()) > 0.1
+    except Exception:
+        return False
+
+def groupe_modele(nom_modele, nouveau_nom, images, reglages=None):
+    """copie du groupe modèle (sa disposition), renommée ; images = {nom du nœud image : image Blender ou None (-> neutre)} ;
+    reglages = {nom d'entrée : valeur par défaut}"""
+    avant = set(bpy.data.node_groups.keys()) ; img_avant = set(bpy.data.images.keys())
+    with bpy.data.libraries.load(MODELES, link=False) as (src, dst):
+        dst.node_groups = [nom_modele]
+    g = dst.node_groups[0]; g.name = nouveau_nom
+    # sous-groupes déjà présents dans le fichier (« RL | Normale DXT5nm ») : on réutilise l'existant au lieu d'un doublon .001
+    for n in g.nodes:
+        if n.type == "GROUP" and n.node_tree and n.node_tree.name not in avant:
+            base = re.sub(r"\.\d{3}$", "", n.node_tree.name)
+            if base in avant and base != n.node_tree.name:
+                dbl = n.node_tree; n.node_tree = bpy.data.node_groups[base]
+                if dbl.users == 0: bpy.data.node_groups.remove(dbl)
+    for nom, im in images.items():
+        n = g.nodes.get(nom)
+        if n is None or n.type != "TEX_IMAGE": continue
+        if im is None and nom in _NEUTRES: im = image_unie("RL neutre (%s)" % nom, _NEUTRES[nom])
+        espace = n.image.colorspace_settings.name if n.image else n.get("espace", "")       # modèle nettoyé (dépôt GitHub) : pas d'image, espace gardé dans le nœud
+        if im is not None and nom != "Décal": im.colorspace_settings.name = "sRGB" if (nom in ("Diffuse", "Diffuse (A = AO)") and espace == "sRGB") else "Non-Color"
+        n.image = im
+    for k, v in (reglages or {}).items():
+        it = next((i for i in g.interface.items_tree if i.item_type == "SOCKET" and i.in_out == "INPUT" and i.name == k), None)
+        if it is not None:
+            try: it.default_value = v
+            except Exception: pass
+    for nom in set(bpy.data.images.keys()) - img_avant:          # images du modèle (Octane) qui ne servent plus
+        im = bpy.data.images.get(nom)
+        if im is not None and im.users == 0: bpy.data.images.remove(im)
+    return g
+
+def decal_vide():
+    vide = bpy.data.images.get("RL décal vide") or bpy.data.images.new("RL décal vide", 4, 4, alpha=True)
+    try: vide.generated_color = (0, 0, 0, 0)
+    except Exception: pass
+    return vide
+
+def biseaux_du_paquet(export_dir, dossier_tex):
+    """texture « …_Bevel_RGB » du paquet de la voiture (masques des biseaux, alpha = AO), sinon None"""
+    td = os.path.join(export_dir, "Texture2D")
+    if not os.path.isdir(td): return None
+    f = next((x[:-4] for x in sorted(os.listdir(td)) if re.search(r"(bevel_rgb|fx_?masks?(_tier_?\d+)?)\.tga$", x, re.I)), None)      # DB5 : « Amber_Body_FXMasks » = même rôle que Bevel_RGB
+    return image(export_dir, f, dossier_tex, False) if f else None
+
+def chassis_base_octane(mic):
+    """Diffuse + Masks (+ Normal : Backfire n'en a pas) ; AOMap en plus accepté (voir masque_avec_ao)"""
+    t = mic["tex"] if mic else {}
+    return set(t) - {"AOMap"} in ({"Diffuse", "Masks", "Normal"}, {"Diffuse", "Masks"}) and not re.search(r"pbr", t.get("Masks", ""), re.I)
+
+def _ecrire_png(nom, w, h, px, dossier_tex, srgb):
+    """écrit une image calculée (canaux bruts, alpha séparé) dans le dossier de la voiture et la recharge comme les autres textures"""
+    os.makedirs(dossier_tex, exist_ok=True); dst = os.path.join(dossier_tex, nom + ".png")
+    im = bpy.data.images.new("_tmp_" + nom, w, h, alpha=True); im.alpha_mode = "CHANNEL_PACKED"; im.colorspace_settings.name = "Non-Color"
+    im.pixels.foreach_set(px); im.filepath_raw = dst; im.file_format = "PNG"; im.save(); bpy.data.images.remove(im)
+    r = bpy.data.images.load(dst, check_existing=True); r.reload()
+    r.filepath = bpy.path.relpath(dst) if bpy.data.filepath else dst
+    r.alpha_mode = "CHANNEL_PACKED"; r.colorspace_settings.name = "sRGB" if srgb else "Non-Color"
+    return r
+
+def _pixels(im, w=None, h=None):
+    import numpy as np
+    src = im
+    if w and tuple(im.size) != (w, h):
+        src = im.copy(); src.scale(w, h)
+    a = np.empty(src.size[0] * src.size[1] * 4, np.float32); src.pixels.foreach_get(a)
+    if src is not im: bpy.data.images.remove(src)
+    return a.reshape(-1, 4)
+
+def masque_avec_ao(M, mic, export_dir, dossier_tex):
+    """AOMap distincte de la diffuse (Mudpie, Rivian) : multipliée dans l'alpha du masque, là où le groupe de châssis lit l'AO.
+    Quand AOMap = la diffuse (Corvette ZR1, NeoBike), le paramètre ne sert à rien : masque inchangé."""
+    t = mic["tex"] if mic else {}
+    if M is None or "AOMap" not in t or t["AOMap"] == t.get("Diffuse"): return M
+    ao = image(export_dir, t["AOMap"], dossier_tex, False)
+    if ao is None: return M
+    w, h = M.size; m = _pixels(M).copy(); m[:, 3] *= _pixels(ao, w, h)[:, 0]
+    return _ecrire_png(os.path.splitext(M.name)[0] + "_avecAO", w, h, m.ravel(), dossier_tex, False)
+
+def image_decoupee(export_dir, nom_rgb, nom_masque, dossier_tex):
+    """logos dont la découpe est dans une texture _Mask (Edison, Manual, Mudpie) : couleur + alpha = rouge du masque"""
+    c = image(export_dir, nom_rgb, dossier_tex, True); k = image(export_dir, nom_masque, dossier_tex, False)
+    if c is None or k is None: return c
+    w, h = c.size; p = _pixels(c).copy(); p[:, 3] = _pixels(k, w, h)[:, 0]
+    return _ecrire_png(nom_rgb + "_decoupe", w, h, p.ravel(), dossier_tex, True)
+
+def carrosserie_base_octane(mic, D):
+    """même base que l'Octane : diffuse = masque gris (peinture / garniture / vitres, alpha = AO) + courbure.
+    Un BodyMasks en plus ne change rien (DB5 : son rouge = la même zone peinte que la diffuse) -> accepté depuis le 2026-11-21."""
+    t = mic["tex"] if mic else {}
+    return "Masks" not in t and "CurvaturePack" in t and diffuse_en_gris(D)
+
+def groupe_carrosserie_modele(prefix, D, courbure, biseaux):
+    return groupe_modele(MODELE_CARROSSERIE, prefix + " | Carrosserie (paillettes)",
+                         {"Diffuse": D, "Courbure": courbure, "Biseaux": biseaux, "Décal": decal_vide()}, {"Décal (0/1)": 0})
+
+def groupe_chassis_modele(prefix, D, N, M, mic, dossier_tex=None):
+    v = mic["vec"] if mic else {}
+    reg = {}
+    if "HeadlightColor" in v: reg["Couleur phares"] = tuple(v["HeadlightColor"][:3]) + (1,)
+    if "TailLightColor" in v: reg["Couleur feux arrière"] = tuple(v["TailLightColor"][:3]) + (1,)
+    if chassis_battle_bus(mic): reg = lumieres_du_jeu(mic)          # validé sur le Battle Bus ; les autres châssis de cette base gardent leurs valeurs
+    imgs = {"Diffuse": D, "Masques": M, "Normale": N}
+    if dossier_tex:          # brossé copié dans le dossier de la voiture (chemin court et portable, comme les autres textures)
+        br = image(EXP_COMMUN, "BrushedMetal_Normal", dossier_tex, False)
+        if br is not None: imgs["Brossé"] = br
+    return groupe_modele(MODELE_CHASSIS, prefix + " | Châssis (brossé)", imgs, reg)
+
+# ------------------------------------------------------------------ familles DB5 / Valhalla (2026-11-22)
+def _couleur_jeu(v, *cles):
+    """couleur du MIC ramenée à 1 (une couleur Unreal peut valoir 3) -> ((r,g,b,1), facteur retiré) ; None si absente"""
+    for k in cles:
+        c = v.get(k)
+        if c:
+            m = max(c[:3])
+            if m > 1: return tuple(x / m for x in c[:3]) + (1,), m
+            return tuple(c[:3]) + (1,), 1.0
+    return None, 1.0
+
+def carrosserie_avec_chrome(mic):
+    return bool(mic) and "BodyMasks" in mic["tex"]
+
+def groupe_carrosserie_chrome(prefix, D, courbure, biseaux):
+    return groupe_modele(MODELE_CARROSSERIE_CHROME, prefix + " | Carrosserie (paillettes + chrome)",
+                         {"Diffuse": D, "Courbure": courbure, "Biseaux": biseaux, "Décal": decal_vide()}, {"Décal (0/1)": 0})
+
+def carrosserie_battle_bus(mic):
+    t = mic["tex"] if mic else {}
+    return (t.get("Diffuse") or "").endswith("BB_Body_D") and "Skin" in t and "CurvaturePack" in t
+
+def groupe_carrosserie_bb(prefix, D, courbure, zones):
+    return groupe_modele(MODELE_CARROSSERIE_BB, prefix + " | Carrosserie (paillettes + usure)",
+                         {"Diffuse": D, "Courbure": courbure, "Zones": zones, "Décal": decal_vide()}, {"Décal (0/1)": 0})
+
+def role_cybertruck(code, nom_mat, typ):
+    """rôle d'un matériau du Tesla Cybertruck (paquet Future) ; None pour les autres voitures et pour ses châssis / vitres"""
+    if code.lower() != "future": return None
+    if typ == "carrosserie": return "carrosserie"
+    return CYBER_ROLES.get(nom_mat.lower())
+
+def groupe_cyber_carrosserie(prefix, D, courbure, fx, brosse):
+    return groupe_modele(MODELE_CYBER_CARROSSERIE, prefix + " | Carrosserie (inox brossé)",
+                         {"Diffuse (A = AO)": D, "Courbure (R)": courbure, "FXMasks (A = AO)": fx, "Brossé": brosse, "Décal": decal_vide()}, {"Décal (0/1)": 0})
+
+def groupe_cyber_benne(prefix, brosse):
+    return groupe_modele(MODELE_CYBER_BENNE, prefix + " | Couvre-benne (inox brossé)", {"Brossé": brosse})
+
+def groupe_cyber_plastique(prefix, coa):
+    return groupe_modele(MODELE_CYBER_PLASTIQUE, prefix + " | Plastique (caoutchouc)", {"Courbure (R) / AO (G)": coa})
+
+def chassis_battle_bus(mic):
+    return bool(mic) and (mic["tex"].get("Diffuse") or "").endswith("BB_Chassis_D")
+
+def lumieres_du_jeu(mic):
+    """valeurs du MIC : couleur ramenée à 1, force = luminosité / 10 × facteur ; boost = luminosité × intensité × facteur"""
+    v, s = mic["vec"], mic["sca"]; reg = {}
+    for nom, cle_c, cle_f in (("phares", "HeadlightColor", "HeadlightBrightness"), ("feux arrière", "TailLightColor", "TailLightBrightness")):
+        c, k = _couleur_jeu(v, cle_c)
+        if c: reg["Couleur " + nom] = c
+        if c and cle_f in s: reg["Force " + nom] = s[cle_f] / 10.0 * k
+    c, k = _couleur_jeu(v, "BoostGlowColor")
+    if c: reg["Couleur boost"] = c
+    if c and "BoostGlowBrightness" in s and s.get("BoostGlowIntensity", 0) > 0: reg["Force boost"] = s["BoostGlowBrightness"] * s["BoostGlowIntensity"] * k
+    return reg
+
+def chassis_base_rgb(mic):
+    return bool(mic) and {"RGB_Masks", "RGB_Emissives"} <= set(mic["tex"])
+
+def chassis_base_lumieres(mic):
+    t = mic["tex"] if mic else {}
+    return set(t) - {"AOMap"} == {"AdditionalEmissiveMap", "Diffuse", "Masks", "Normal"} and not re.search(r"pbr", t.get("Masks", ""), re.I)
+
+def groupe_chassis_rgb(prefix, D, N, M, L, mic):
+    """valeurs du jeu comme sur la DB5 : force = intensité / 10 ; boost = luminosité × intensité × facteur de couleur"""
+    v = mic["vec"] if mic else {}; s = mic["sca"] if mic else {}; reg = {}
+    for nom, cles, cle_f in (("phares", ("Headlight_Color", "HeadlightColor"), ("Headlight_Intensity", "HeadlightBrightness")),
+                             ("feux arrière", ("Brake_Light_Color", "TailLightColor"), ("Brake_Light_Intensity", "TailLightBrightness"))):
+        c, k = _couleur_jeu(v, *cles)
+        if c: reg["Couleur " + nom] = c
+        f = next((s[x] for x in cle_f if x in s), None)
+        if f is not None: reg["Force " + nom] = f / 10.0 * k
+    c, k = _couleur_jeu(v, "BoostGlowColor")
+    if c: reg["Couleur boost"] = c
+    if "BoostGlowBrightness" in s and s.get("BoostGlowIntensity", 0) > 0: reg["Force boost"] = s["BoostGlowBrightness"] * s["BoostGlowIntensity"] * k
+    return groupe_modele(MODELE_CHASSIS_RGB, prefix + " | Châssis (RGB_Masks)", {"Diffuse": D, "Normale": N, "Masques": M, "Lumières": L}, reg)
+
+def groupe_chassis_lumieres(prefix, D, N, M, E, mic):
+    """valeurs du jeu comme sur la Valhalla : force = luminosité / 10 × facteur de couleur"""
+    v = mic["vec"] if mic else {}; s = mic["sca"] if mic else {}; reg = {}
+    for nom, cle_c, cle_f in (("phares", "HeadlightColor", "HeadlightBrightness"), ("feux arrière", "TailLightColor", "TailLightBrightness"),
+                              ("boost", "BoostGlowColor", "BoostGlowBrightness")):
+        c, k = _couleur_jeu(v, cle_c)
+        if c: reg["Couleur " + nom] = c
+        if cle_f in s and c: reg["Force " + nom] = s[cle_f] / 10.0 * k
+    parts = s.get("Chassis_EmissiveBrightness_Parts", 1.0)
+    for nom, cle in (("feux latéraux / central", "Emissive Color (RedMask)"), ("clignotants", "Emissive Color (GreenMask)")):
+        c, k = _couleur_jeu(v, cle)
+        if c: reg["Couleur " + nom] = c; reg["Force " + nom] = parts / 10.0 * k
+    return groupe_modele(MODELE_CHASSIS_LUM, prefix + " | Châssis (lumières en plus)", {"Diffuse": D, "Normale": N, "Masques": M, "Lumières en plus": E}, reg)
+
+def groupe_garnitures_modele(prefix, C, mic):
+    reg = {}
+    c = (mic["vec"].get("TrimColor") or mic["vec"].get("PlasticColor")) if mic else None
+    if c: reg["Couleur garniture (TrimColor)"] = tuple(c[:3]) + (1,)
+    return groupe_modele(MODELE_GARNITURES, prefix + " | Garnitures", {"Courbure": C}, reg)
+
+def groupe_carbone_modele(prefix, dossier_tex):
+    return groupe_modele(MODELE_CARBONE, prefix + " | Carbone", {"Tressage": image(EXP_COMMUN, "CarbonFiber_Flipped_N", dossier_tex, False)})
+
+def groupe_logos_modele(prefix, D, N):
+    return groupe_modele(MODELE_LOGOS, prefix + " | Logos", {"Diffuse": D, "Normale": N})
+
+def textures_material3(export_dir, nom):
+    """textures référencées par un Material3 du paquet (matériau sans paramètres, ex. MAT_Numb_decal) -> [noms]"""
+    return re.findall(r"Texture2D'[^.']*\.([^']+)'", "\n".join(l for l in props(os.path.join(export_dir, "Material3", nom + ".props.txt")) if "ReferencedTextures[" in l))
+
+def verre_modele():
+    """remplace le « RL | Verre » de build_groups() par le modèle à 3 modes"""
+    if not modeles_disponibles(): return False
+    old = bpy.data.node_groups.get(MODELE_VERRE)
+    if old is not None: bpy.data.node_groups.remove(old)
+    groupe_modele(MODELE_VERRE, MODELE_VERRE, {}); return True
+
+def mic_commun(code):
+    """MIC de carrosserie rangé dans le paquet commun (Octane : MIC_Body_Octane dans Startup)"""
+    for nom in ("MIC_Body_%s" % code, "MIC_Body_%s_Paintable" % code):
+        p = os.path.join(EXP_COMMUN, "MaterialInstanceConstant", nom + ".props.txt")
+        if os.path.exists(p): return lire_mic(p)
+    return None
+
+# ------------------------------------------------------------------ voitures validées une à une (2026-11-23)
+# recettes_voitures.json : pour chaque emplacement, le groupe de « Groupes RL simplifiés.blend », la texture de chaque nœud et les valeurs du panneau.
+_RECETTES = {}
+
+_FAMILLES = {}
+
+def recette_slot(code, slot, nom_mat):
+    """recette de cet emplacement ; None si la voiture n'a pas été validée ou si le matériau du jeu a changé.
+    familles_voitures.json (ou RL_FAMILLES, pour un essai) : autres voitures d'une famille, groupe de la voiture modèle avec leurs propres textures."""
+    if not _RECETTES:
+        try: _RECETTES.update(json.load(open(os.path.join(SC, "recettes_voitures.json"), encoding="utf-8"))["voitures"])
+        except Exception: _RECETTES["_"] = {}
+        try: _FAMILLES.update(json.load(open(os.environ.get("RL_FAMILLES") or os.path.join(SC, "familles_voitures.json"), encoding="utf-8"))["voitures"])
+        except Exception: _FAMILLES["_"] = {}
+    if not modeles_disponibles(): return None
+    for src in (_RECETTES, _FAMILLES):
+        r = (src.get(code.lower()) or {}).get("slots", {}).get(str(slot))
+        if r and r["mic"].lower() == nom_mat.lower(): return r
+    return None
+
+def materiau_recette(r, export_dir, dossier_tex, manquantes):
+    """monte le matériau d'une recette : un seul groupe par voiture quand deux emplacements partagent le même"""
+    if r["groupe"] == MODELE_VERRE:
+        return materiau_simple(r["materiau"], MODELE_VERRE, r["valeurs"])
+    g = bpy.data.node_groups.get(r["groupe"])
+    if g is None:
+        imgs, espaces = {}, {}
+        for noeud, t in r["images"].items():
+            if t is None:
+                imgs[noeud] = decal_vide() if noeud == "Décal" else None; continue
+            if "unie" in t:                                       # texture unie du jeu : remplacée par sa couleur
+                imgs[noeud] = image_unie("RL unie (%s)" % ", ".join("%.3f" % c for c in t["unie"]), tuple(t["unie"])); continue
+            racine = os.path.join(_TOOLS, *t["racine"].split("/")) if t.get("racine") else export_dir
+            im = image(racine, t["tex"], dossier_tex, t["espace"] == "sRGB")
+            if im is None: manquantes.append(t["tex"])
+            imgs[noeud] = im; espaces[noeud] = t["espace"]
+        g = groupe_modele(r.get("modele_groupe", r["groupe"]), r["groupe"], imgs)
+        for noeud, esp in espaces.items():
+            n = g.nodes.get(noeud)
+            if n is not None and n.image is not None: n.image.colorspace_settings.name = esp
+    m = un_panneau(r["materiau"], g, r["label"])
+    pa = m.node_tree.nodes["Panneau"]
+    for k, v in r["valeurs"].items():
+        if k in pa.inputs:
+            try: pa.inputs[k].default_value = v
+            except Exception: pass
+    return m
+
+# ------------------------------------------------------------------ couleur de base des voitures (2026-11-24)
+BLEU_OCTANE = (0.0, 0.0, 0.2138, 1.0)        # « Couleur peinture » de son Octane validé (Octane - base shaders.blend)
+
+_LICENCES = []
+
+def voiture_sous_licence(code):
+    """items.json : carrosserie marquée IsLicensed (Batmobile, Ecto-1, K.I.T.T.…) -> elle garde ses couleurs. Pas le champ DLC : il contient aussi Dominus, Takumi…"""
+    if not _LICENCES:
+        try:
+            its = json.load(open(os.path.join(_TOOLS, "telechargements", "items.json"), encoding="utf-8"))["Items"]
+            _LICENCES.append({i["AssetPackage"].lower() for i in its if i.get("Slot") == "Body" and any(x.get("Key") == "IsLicensed" for x in i.get("Attributes") or [])})
+        except Exception:
+            _LICENCES.append(set())
+    return ("body_%s_sf.upk" % code.lower()) in _LICENCES[0]
+
+def bleu_octane_par_defaut(me, code=""):
+    """« Couleur peinture » grise (non blanche) -> bleu de l'Octane, seulement sur les carrosseries à masque gris (base Octane).
+    Gardent leurs couleurs : voitures sous licence, carrosseries dont la diffuse est en couleur (le look est dans la texture :
+    McQueen, Turtle Van, Ecto-1…), blanc (couleur portée par la texture) et couleurs relevées (Battle Bus, Patty Wagon, Jeep…). -> matériaux changés"""
+    if code and voiture_sous_licence(code): return []
+    fait = []
+    for m in me.materials:
+        if m is None or m.node_tree is None: continue
+        for n in m.node_tree.nodes:
+            if n.type != "GROUP" or "Couleur peinture" not in n.inputs: continue
+            c = n.inputs["Couleur peinture"].default_value
+            if not (max(c[:3]) - min(c[:3]) < 0.05 and max(c[:3]) < 0.99): continue
+            d = next((x for x in n.node_tree.nodes if x.type == "TEX_IMAGE" and x.name in ("Diffuse", "Diffuse (A = AO)") and x.image is not None), None) if n.node_tree else None
+            if d is not None and d.image.size[0] > 4 and not diffuse_en_gris(d.image): continue
+            n.inputs["Couleur peinture"].default_value = BLEU_OCTANE; fait.append(m.name)
+    return fait
+
+# ------------------------------------------------------------------ volets de boost (2026-11-21)
+# Certaines voitures ont une plaque mobile devant le boost (os « boost_flap », « boostdoor », « booster »…) : fermée dans le modèle, elle cache
+# la lueur du boost (Valhalla, Azura, Firebird, Mystery Machine…). On range ses sommets dans le groupe « RL_Volet_boost » et un modificateur
+# Mask « Cacher le volet de boost » la cache (le désactiver pour la revoir). Plaque = îlot plat à l'arrière, pondéré sur un os de boost, non lumineux.
+def volets_boost(body, psk_path):
+    import bmesh, numpy as np
+    dd = open(psk_path, "rb").read(); ps = 0; ch = {}
+    while ps + 32 <= len(dd):
+        nm = dd[ps:ps + 20].split(b"\0")[0].decode("ascii", "replace"); fl, sz, ct = struct.unpack_from("<iii", dd, ps + 20); ps += 32; ch[nm] = (ps, sz, ct); ps += sz * ct
+    if "REFSKELT" not in ch or "RAWWEIGHTS" not in ch: return 0
+    q, s, c = ch["REFSKELT"]; bones = [dd[q + i * s:q + i * s + 64].split(b"\0")[0].decode("ascii", "replace") for i in range(c)]
+    OS = {i for i, b in enumerate(bones) if re.search(r"flap|boost|booster|door", b, re.I)}
+    if not OS: return 0
+    q, s, c = ch["RAWWEIGHTS"]; pts = set()
+    for i in range(c):
+        w, pi, bi = struct.unpack_from("<fii", dd, q + i * s)
+        if bi in OS and w > 0.5: pts.add(pi)
+    me = body.data; mw = body.matrix_world; nv = len(me.vertices); pts = {p for p in pts if p < nv}
+    if not pts: return 0
+    xs = [(mw @ v.co).x for v in me.vertices]; xmin, xmax = min(xs), max(xs); Lg = xmax - xmin
+    bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+    vu = set(); plaques = []
+    for v0 in pts:
+        if v0 in vu: continue
+        pile = [v0]; il = []; vu.add(v0)
+        while pile:
+            v = pile.pop(); il.append(v)
+            for e in bm.verts[v].link_edges:
+                w = e.other_vert(bm.verts[v]).index
+                if w in pts and w not in vu: vu.add(w); pile.append(w)
+        co = [mw @ me.vertices[i].co for i in il]
+        mn = Vector([min(cc[k] for cc in co) for k in range(3)]); mx = Vector([max(cc[k] for cc in co) for k in range(3)]); dim = sorted(mx - mn)
+        if not (dim[0] < 0.08 * dim[2] and dim[2] > 0.06 * Lg and (mn.x + mx.x) / 2 < xmin + 0.2 * Lg): continue
+        lum = 0.0
+        try:
+            sil = set(il); f_ = [p for p in me.polygons if p.vertices[0] in sil]
+            mat_ = body.material_slots[f_[0].material_index].material if f_ else None
+            g_ = next((n.node_tree for n in mat_.node_tree.nodes if n.type == "GROUP"), None) if mat_ and mat_.node_tree else None
+            tm = next((n for n in g_.nodes if n.type == "TEX_IMAGE" and n.image and (n.name == "Masques" or "masque" in (n.label or "").lower())), None) if g_ else None
+            if tm is not None:
+                im = tm.image; W_, H_ = im.size; px = np.empty(W_ * H_ * 4, np.float32); im.pixels.foreach_get(px); px = px.reshape(H_, W_, 4)
+                uv = np.array([me.uv_layers[0].data[li].uv[:] for p in f_ for li in p.loop_indices]); uv -= np.floor(uv)
+                lum = float(px[(uv[:, 1] * (H_ - 1)).astype(int), (uv[:, 0] * (W_ - 1)).astype(int), :3].max(1).mean())
+        except Exception:
+            pass
+        if lum < 0.2: plaques += il          # une plaque lumineuse EST le boost (Ace) : on la garde
+    bm.free()
+    if not plaques: return 0
+    vg = body.vertex_groups.get("RL_Volet_boost") or body.vertex_groups.new(name="RL_Volet_boost"); vg.add(plaques, 1.0, "REPLACE")
+    md = body.modifiers.get("Cacher le volet de boost") or body.modifiers.new("Cacher le volet de boost", "MASK")
+    md.vertex_group = vg.name; md.invert_vertex_group = True
+    return len(plaques)

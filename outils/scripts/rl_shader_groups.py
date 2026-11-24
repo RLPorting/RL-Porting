@@ -48,7 +48,7 @@ def g_normale():
         [_C("Couleur", (0.5, 0.5, 1, 1)), _F("Alpha", 0.5, 0, 1, "FACTOR"), _F("Force", 1.0, 0, 5)], [("Normale", "NodeSocketVector")])
     sep = _n(ng, "ShaderNodeSeparateColor", "Separer", -600, 100)
     comb = _n(ng, "ShaderNodeCombineColor", "Recomposer (X dans l'alpha)", -100, 100)
-    nm = _n(ng, "ShaderNodeNormalMap", "Normal Map", 200, 100); nm.convention = "DIRECTX"     # convention Unreal (vert inversé) : option du nœud, plus de « 1 - vert » à la main
+    nm = _n(ng, "ShaderNodeNormalMap", "Normal Map", 200, 100); nm.convention = __import__("os").environ.get("RL_CONV", "DIRECTX")     # convention Unreal (vert inversé) : option du nœud, plus de « 1 - vert » à la main
     _l(ng, gi.outputs["Couleur"], sep.inputs["Color"])
     _l(ng, gi.outputs["Alpha"], comb.inputs["Red"]); _l(ng, sep.outputs["Green"], comb.inputs["Green"]); _l(ng, sep.outputs["Blue"], comb.inputs["Blue"])
     _l(ng, comb.outputs[0], nm.inputs["Color"]); _l(ng, gi.outputs["Force"], nm.inputs["Strength"]); _l(ng, nm.outputs["Normal"], go.inputs["Normale"])

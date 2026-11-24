@@ -252,6 +252,8 @@ body.modesons footer>:not(.lecteur){display:none!important}body.modesons .lecteu
 .piste.on{border-color:#ff8c19;background:#221b15}.piste.on .pp{color:#ff8c19}.piste.on .pp{font-size:0}.piste.on .pp::before{content:"❚❚";font-size:11px}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#2a2c33;border-radius:8px;border:2px solid var(--bg)}::-webkit-scrollbar-track{background:transparent}
 .kTete{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.kTete h2{margin:0}
+#mVider{z-index:21}
+.vLigne{display:flex;align-items:center;gap:10px;padding:6px 2px;font-size:13px;cursor:pointer}.vLigne .kS{margin-left:auto}
 .kX{background:none;border:0;color:var(--mut);font-size:16px;cursor:pointer;padding:4px 8px}.kX:hover{color:var(--txt)}
 .kLigne{display:flex;align-items:center;gap:12px;background:color-mix(in srgb,var(--txt) 4%,transparent);border-radius:8px;padding:10px 12px;margin:8px 0}
 .kT{flex:1;min-width:0}.kS{font-size:12px;color:var(--mut)}.kT input{margin-top:6px;width:100%;background:var(--bg);border:1px solid var(--line);color:var(--txt);padding:7px 10px;border-radius:8px;font:inherit;font-size:13px}
@@ -263,6 +265,7 @@ body.modesons footer>:not(.lecteur){display:none!important}body.modesons .lecteu
 .kInter input:checked+span{background:#f08a24}.kInter input:checked+span:before{left:21px}
 .kAv{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}.kAv summary{cursor:pointer;color:var(--mut)}
 #dOuvrir{flex:none}
+.onglet[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -277,6 +280,7 @@ body.modesons footer>:not(.lecteur){display:none!important}body.modesons .lecteu
     <button class="onglet" data-m="balles"><i class="ic ic-balle"></i>Balles</button>
     <button class="onglet" data-m="bannieres"><i class="ic ic-banniere"></i>Bannières</button>
     <button class="onglet" data-m="bordures"><i class="ic ic-bordure"></i>Bordures</button>
+    <!-- onglet Maps masqué le 2026-11-19 (inutilisé) : code gardé, retirer « hidden » pour le réafficher -->
     
   </div>
   <div class="cap">Sons</div>
@@ -345,6 +349,15 @@ body.modesons footer>:not(.lecteur){display:none!important}body.modesons .lecteu
   </div>
 </footer>
 
+<div class="modal" id="mVider"><div class="box" style="width:min(460px,92vw)">
+  <div class="kTete"><h2>Vider la bibliothèque</h2><button id="vFermer" class="kX" title="Fermer" aria-label="Fermer">✕</button></div>
+  <div class="kS" style="margin-bottom:10px">Les éléments partent à la corbeille et se refont depuis le jeu à leur prochain import. Tes projets Blender ne sont pas touchés.</div>
+  <div id="vCats"></div>
+  <label class="vLigne" style="border-top:1px solid var(--line);margin-top:6px;padding-top:10px"><input type="checkbox" id="vPerimes" checked> Seulement ceux à mettre à jour</label>
+  <div class="kS" id="vResume" style="margin-top:8px"></div>
+  <div class="row"><button id="vAnnuler">Annuler</button><button id="vOk" style="color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,transparent)">Mettre à la corbeille</button></div>
+</div></div>
+
 <div class="modal" id="modal"><div class="box">
   <div class="kTete"><h2>Réglages</h2><button id="kFermer" class="kX" title="Fermer" aria-label="Fermer">✕</button></div>
   <div class="kLigne"><span class="kV" id="vJeu"></span><div class="kT"><div>Rocket League</div><div class="kS" id="sJeu"></div></div><button class="kLien" data-av="1">Changer</button></div>
@@ -354,6 +367,7 @@ body.modesons footer>:not(.lecteur){display:none!important}body.modesons .lecteu
   <div class="kLigne"><span class="kV ok">⌂</span><div class="kT"><div>Dossier de destination</div><div class="kS">Voitures, Balles, Roues, Sons… rangés dedans tout seuls</div>
     <input id="kDest" spellcheck="false"></div></div>
   <div class="kLigne"><span class="kV ok">▶</span><div class="kT"><div>Mode jeu</div><div class="kS">Une extraction à la fois : le PC reste libre pour jouer</div></div><label class="kInter"><input type="checkbox" id="kJeu"><span></span></label></div>
+  <div class="kLigne"><span class="kV ok">▤</span><div class="kT"><div>Bibliothèque</div><div class="kS" id="sBib">…</div><div class="kS">Les éléments à mettre à jour se refont seuls à leur prochain import</div></div><button id="kVider">Vider…</button></div>
   <div class="f outils"><button id="bMaj" title="Cherche les nouveautés du jeu">Mettre à jour le catalogue</button> <button id="bDossiers">Ouvrir mes dossiers</button> <button id="bLog">Journal</button></div>
   <details class="kAv" id="kAv"><summary>Avancé <span class="kS">(chemins, port, bibliothèque Blender)</span></summary>
     <div class="f"><label>Dossier CookedPCConsole de Rocket League</label><input id="kCooked"></div>
@@ -470,7 +484,7 @@ async function panneau(){
   const code=[...SEL][0],c=CARS.find(x=>x.code===code);if(!c)return;
   document.body.classList.add('avecpanneau');panCode=code;
   $('#dNom').textContent=c.nom||'(sans nom)';$('#dCode').textContent=c.code+' · '+LAB[c.etat];
-  $('#dImg').src=(c.apercu?'/apercu?code=':'/thumb?f=')+(c.apercu?encodeURIComponent(c.code):encodeURIComponent(c.fichier));
+  $('#dImg').src='/thumb?f='+encodeURIComponent(c.fichier);      // miniature officielle du jeu (plus d'aperçus rendus depuis le 2026-11-22)
   $('#dQ').value='';
   const r=await j('/api/decals?code='+encodeURIComponent(code));panDecals=r.ok?r.decals:[];
   if(panCode!==code)return;
@@ -585,9 +599,29 @@ function majReglages(){const c=STATE.cfg||{};
   v('#vUm',STATE.umodel_ok);$('#sUm').textContent=STATE.umodel_ok?'Installé':"À télécharger (gratuit) : laisse le zip dans Téléchargements, l'app l'installe toute seule";$('#kUm').style.display=STATE.umodel_ok?'none':'';
   v('#vPont',STATE.pont_ok);$('#sPont').textContent=STATE.pont_ok?'Connecté'+(STATE.pont_info?' : '+STATE.pont_info:''):'Blender fermé, ou addon à installer';$('#kAddon').style.display=STATE.pont_ok?'none':'';
   if(document.activeElement!==$('#kDest'))$('#kDest').value=c.destination||'';$('#kJeu').checked=!!c.mode_jeu}
-$('#bCfg').onclick=()=>{const c=STATE.cfg;$('#kPort').value=c.bridge_port;$('#kCooked').value=c.cooked;$('#kBlender').value=c.blender;$('#kTools').value=c.tools;$('#kPy').value=c.python;$('#kAv').open=false;majReglages();$('#modal').classList.add('on')};
+$('#bCfg').onclick=()=>{const c=STATE.cfg;$('#kPort').value=c.bridge_port;$('#kCooked').value=c.cooked;$('#kBlender').value=c.blender;$('#kTools').value=c.tools;$('#kPy').value=c.python;$('#kAv').open=false;majReglages();majBib();$('#modal').classList.add('on')};
 $('#kUm').onclick=()=>window.open('https://www.gildor.org/en/projects/umodel','_blank');
 $('#kFermer').onclick=()=>$('#modal').classList.remove('on');
+// ---- bibliothèque : compter / vider (2026-11-22)
+let BIB=[];
+async function majBib(){try{BIB=(await j('/api/bibliotheque',{})).cats||[]}catch(e){BIB=[]}
+  const v=BIB.find(c=>c.id==='output');const n=BIB.reduce((a,c)=>a+c.total,0),p=BIB.reduce((a,c)=>a+c.perimes,0);
+  $('#sBib').textContent=BIB.length?((v?v.total+' voitures · ':'')+n+' éléments en tout · '+p+' à mettre à jour'):'Vide pour l’instant'}
+function resumeVider(){const per=$('#vPerimes').checked;let n=0;
+  document.querySelectorAll('#vCats input:checked').forEach(i=>{const c=BIB.find(x=>x.id===i.value);if(c)n+=per?c.perimes:c.total});
+  $('#vResume').textContent=n?(n+' élément'+(n>1?'s':'')+' à la corbeille'):'Rien à vider avec ces choix';$('#vOk').dataset.n=n}
+$('#kVider').onclick=async()=>{await majBib();
+  $('#vCats').innerHTML=BIB.map(c=>'<label class="vLigne"><input type="checkbox" value="'+c.id+'"'+(c.id==='output'?' checked':'')+'> '+c.nom+'<span class="kS">'+c.perimes+' à mettre à jour / '+c.total+'</span></label>').join('')||'<div class="kS">Rien dans la bibliothèque.</div>';
+  document.querySelectorAll('#vCats input').forEach(i=>i.onchange=resumeVider);resumeVider();$('#mVider').classList.add('on')};
+$('#vPerimes').onchange=resumeVider;
+$('#vFermer').onclick=$('#vAnnuler').onclick=()=>$('#mVider').classList.remove('on');
+$('#mVider').onclick=e=>{if(e.target.id==='mVider')$('#mVider').classList.remove('on')};
+$('#vOk').onclick=async()=>{const cats=[...document.querySelectorAll('#vCats input:checked')].map(i=>i.value);
+  if(!cats.length){$('#vResume').textContent='Coche au moins une catégorie';return}
+  if(!+$('#vOk').dataset.n){$('#vResume').textContent='Rien à vider avec ces choix';return}
+  const r=await j('/api/vider',{cats,perimes:$('#vPerimes').checked});
+  if(r.ok){$('#mVider').classList.remove('on');toast(r.n+' élément'+(r.n>1?'s':'')+' mis à la corbeille. Ils se referont à leur prochain import.',7000);await majBib();if(typeof load==='function')load()}
+  else $('#vResume').textContent=r.erreur||'La mise à la corbeille a échoué'};
 $('#modal').onclick=e=>{if(e.target.id==='modal')$('#modal').classList.remove('on')};
 document.querySelectorAll('.kLien[data-av]').forEach(b=>b.onclick=()=>{$('#kAv').open=true;$('#kAv').scrollIntoView({block:'nearest'})});
 $('#kAddon').onclick=async()=>{if(!confirm("Installer l'addon « RL Porting Bridge » dans Blender ?\nFerme d'abord Blender (il enregistre ses préférences)."))return;toast("Installation…");const r=await j('/api/addon',{});toast(r.ok?"Addon installé et activé. Rouvre Blender.":"Échec : "+(r.detail||''),9000)};
@@ -620,7 +654,7 @@ async function load(){
   CARS=liste;render();
   if(m!=='voitures'&&!CARS.length)$('#empty').innerHTML="<p>Rien ici pour le moment.</p><p>Ouvre <b>Réglages</b> puis clique sur <b>Mettre à jour le catalogue</b> pour remplir cette liste depuis ton jeu.</p>"}
 /* au lancement, les autres listes se préparent en arrière-plan : changer d'onglet est ensuite instantané */
-function precharger(){['roues','toppers','antennes','balles','bannieres','bordures','maps','moteurs','hymnes','boosts','explosions','musiques','ambiances','effets'].forEach((m,i)=>setTimeout(()=>{if(!LISTES[m])j(urlListe(m)).then(l=>{LISTES[m]=l}).catch(()=>{})},400+i*150))}
+function precharger(){['roues','toppers','antennes','balles','bannieres','bordures','moteurs','hymnes','boosts','explosions','musiques','ambiances','effets'].forEach((m,i)=>setTimeout(()=>{if(!LISTES[m])j(urlListe(m)).then(l=>{LISTES[m]=l}).catch(()=>{})},400+i*150))}
 let timer=null,wasRunning=false;
 async function poll(){
   JOB=await j('/api/job');
@@ -733,7 +767,7 @@ load();poll();tenueDessin();precharger();
 /* titre de la vue = nom de l'onglet choisi dans la barre latérale */
 document.querySelectorAll('.onglet').forEach(b=>b.addEventListener('click',()=>{$('#titreVue').textContent=b.textContent.trim();history.replaceState(null,'','#'+b.dataset.m)}));
 /* rouvre le dernier onglet (#voitures, #maps...) */
-{const m=location.hash.slice(1),b=m&&document.querySelector('.onglet[data-m="'+m+'"]');if(b)b.click()}
+{const m=location.hash.slice(1),b=m&&document.querySelector('.onglet[data-m="'+m+'"]:not([hidden])');if(b)b.click()}
 </script>
 </body>
 </html>

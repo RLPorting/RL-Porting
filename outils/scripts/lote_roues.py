@@ -18,6 +18,5 @@ for i in range(0, len(tous), 120):
     for l in r.stdout.splitlines():
         if l.startswith("ROUE "): rap.write(l[5:] + "\n")
     rap.flush(); print(i + len(lot), "/", len(tous), flush=True)
-print("apercus...", flush=True)
-subprocess.run([BLENDER, "-b", "--factory-startup", "--python", BASE + r"\scripts\apercu_roues.py", "--", sortie], creationflags=BELOW, capture_output=True)
+# plus d'aperçus rendus (2026-11-22) : la miniature officielle du jeu (miniature.png) ou celle du catalogue suffit
 print("TERMINE", flush=True)

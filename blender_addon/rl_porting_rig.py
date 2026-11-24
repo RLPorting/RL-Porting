@@ -17,6 +17,14 @@ if MODULES and MODULES not in sys.path:
     sys.path.append(MODULES)
 
 K_RL = 0.31          # échelle des voitures Rocket League : 1 m « réel » = 0.31 unité Blender (empattement de la E30 : 0.838 pour 2.7 m)
+
+
+def k_voiture(obj):
+    """K_RL x l'échelle de la voiture (propriété « echelle » de sa collection, posée par construire_voiture.py ; 3 depuis le 2026-11-21)"""
+    for c in (obj.users_collection if obj else []):
+        for cc in [c] + [p for p in bpy.data.collections if c.name in p.children]:
+            if "echelle" in cc: return K_RL * float(cc["echelle"])
+    return K_RL
 SUF = [""]           # suffixe des objets du rig (un jeu par voiture : formes, collision)
 CIBLE = [None]       # collection de la voiture (reçoit formes, collision, caméra)
 
@@ -41,8 +49,11 @@ def armature():
 
 
 def corps_de(arm):
-    """Maillages de carrosserie de la voiture (tout ce qui est lié à l'armature sauf les roues)."""
-    return [o for o in bpy.data.objects if o.type == "MESH" and o.parent == arm and not o.name.startswith(("Roue_", "COL_", "Frein_"))]
+    """Maillages de carrosserie de la voiture (tout ce qui est lié à l'armature sauf les roues).
+    Rig sur le squelette du jeu (2026-11-22) : la carrosserie est enfant du squelette du jeu, lui-même enfant de l'os « root »."""
+    jeux = [o for o in bpy.data.objects if o.type == "ARMATURE" and o.parent == arm]
+    return [o for o in bpy.data.objects if o.type == "MESH" and not o.name.startswith(("Roue_", "COL_", "Frein_"))
+            and (o.parent == arm or (o.parent in jeux and o.parent_type == "OBJECT"))]
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -186,11 +197,12 @@ def creer_collision(arm):
     mx = Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts)))
     L, W, H = mx.x - mn.x, mx.y - mn.y, mx.z - mn.z
     cx = (mx.x + mn.x) / 2
-    z0, zb, zt = mn.z + 0.12 * K_RL, mn.z + H * 0.50, mx.z
+    Kv = k_voiture(arm)
+    z0, zb, zt = mn.z + 0.12 * Kv, mn.z + H * 0.50, mx.z
     bas = [(cx + sx * L * 0.5, sy * W * 0.5, z0) for sx in (-1, 1) for sy in (-1, 1)]
     mid = [(cx + sx * L * 0.5, sy * W * 0.5, zb) for sx in (-1, 1) for sy in (-1, 1)]
     cab = [(cx + dx, sy * W * 0.40, zt) for dx in (-L * 0.28, L * 0.12) for sy in (-1, 1)]
-    nez = [(cx + L * 0.5, 0.0, zb + 0.05 * K_RL), (cx - L * 0.5, 0.0, zb + 0.05 * K_RL)]
+    nez = [(cx + L * 0.5, 0.0, zb + 0.05 * Kv), (cx - L * 0.5, 0.0, zb + 0.05 * Kv)]
     me = bpy.data.meshes.new("COL_Voiture" + SUF[0])
     bm = bmesh.new()
     for v in bas + mid + cab + nez:
@@ -211,7 +223,7 @@ def construire(arm=None):
     arm = arm or armature()
     assert arm, "Aucune armature de voiture trouvée"
     # nettoyage de l'ancienne version (cercle + flèche + parenté)
-    K = K_RL
+    K = k_voiture(arm)
     z0 = float(arm.get("sol_z0", 0.0))
     for nom in (CTRL, CTRL + "_fleche"):
         o = bpy.data.objects.get(nom)
@@ -1094,9 +1106,14 @@ def monter(coll):
             bpy.ops.object.mode_set(mode="OBJECT")
     except Exception:
         pass
-    deja = next((o for o in objs if o.type == "ARMATURE"), None)
+    deja = next((o for o in objs if o.type == "ARMATURE" and "C_Racine" in o.pose.bones), None)
     if deja is not None:
         return deja
+    jeu = next((o for o in objs if o.type == "ARMATURE" and "FL_WheelTranslation_jnt" in o.data.bones), None)
+    if jeu is not None:                                  # squelette du jeu posé par l'export : les commandes le pilotent
+        return monter_sur_jeu(coll, jeu)
+    if any(o.type == "ARMATURE" for o in objs):
+        return next(o for o in objs if o.type == "ARMATURE")
     roues = [o for o in objs if o.type == "MESH" and o.name.startswith("Roue_")]
     corps = [o for o in objs if o.type == "MESH" and not o.name.startswith("Roue_")]
     if len(roues) != 4 or not corps:
@@ -1186,6 +1203,153 @@ def monter(coll):
     for k, o in freins.items():
         _liaison_os(o, arm, f"wheel_steering_{k}" if k.startswith("fr") else f"axle_pivot_{k}")
     construire(arm)
+    return arm
+
+
+def monter_sur_jeu(coll, jeu):
+    """Commandes de l'appli (formes C_*, conduite, capteurs, collision) AU-DESSUS du squelette du jeu (2026-11-22).
+    Les os du rig de l'appli (root, frame, body, axle_pivot, wheel_steering, wheel_disc) sont pilotés comme d'habitude par les commandes ;
+    le squelette du jeu les COPIE (contraintes Transformation) et c'est lui qui déforme la voiture :
+      *_WheelTranslation_jnt <- axle_pivot (suspension) · *_Pivot_jnt <- wheel_steering (braquage) · *_Disc_jnt <- wheel_disc (rotation)
+      chassis_jnt <- body (roulis, tangage, dérapage) · bras (axleShaft) : écart réel caisse-roue · amortisseurs : Damped Track (déjà là).
+    Frein / Boost : réglages de C_Racine (la case « Lumières automatiques (rig) » du panneau du châssis choisit rig ou valeurs manuelles)."""
+    vl = bpy.context.view_layer
+    jb = jeu.data.bones
+    corps = [o for o in coll.all_objects if o.type == "MESH" and o.parent == jeu and o.parent_type == "OBJECT"]
+    roues = [o for o in coll.all_objects if o.type == "MESH" and o.parent == jeu and o.parent_type == "BONE"]
+    if len(roues) != 4 or not corps:
+        return None
+    # 1) on construit dans le repère de la voiture : squelette du jeu ramené à l'origine, avant = +X (on garde son échelle)
+    if jeu.animation_data: jeu.animation_data.action = None
+    mw0 = jeu.matrix_world.copy()
+    loc0, rot0, sc0 = mw0.decompose()
+    jeu.parent = None
+    jeu.matrix_world = Matrix.Diagonal((sc0.x, sc0.y, sc0.z, 1.0))
+    s_jeu = sc0.x
+    vl.update()
+    # 2) os de l'appli aux positions des roues
+    def centre(o):
+        pts = [o.matrix_world @ v.co for v in o.data.vertices]
+        return Vector(((min(p.x for p in pts) + max(p.x for p in pts)) / 2, (min(p.y for p in pts) + max(p.y for p in pts)) / 2, (min(p.z for p in pts) + max(p.z for p in pts)) / 2))
+    pos = {o: centre(o) for o in roues}
+    xm = sum(p.x for p in pos.values()) / 4
+    lado = {}
+    for o, p in pos.items():
+        lado[("fr" if p.x > xm else "bk") + ("_r" if p.y < 0 else "_l")] = o
+    if len(lado) != 4:
+        jeu.matrix_world = mw0; return None
+    pw = [o.matrix_world @ Vector(c) for o in roues for c in o.bound_box]
+    pc = [o.matrix_world @ Vector(c) for o in corps for c in o.bound_box]
+    zmin, zmax = min(p.z for p in pw), max(p.z for p in pc)
+    rayon = (max(p.z for p in pw) - zmin) / 2
+    cx = (min(p.x for p in pc) + max(p.x for p in pc)) / 2
+    SUF[0] = "." + coll.name; CIBLE[0] = coll
+    ad = bpy.data.armatures.new(coll.name + "_Commandes")
+    arm = bpy.data.objects.new(coll.name + "_Commandes", ad)
+    coll.objects.link(arm)
+    arm["sol_z0"] = zmin; arm["rayon_roue"] = rayon; arm["rig_sur_jeu"] = 1
+    for k, o in lado.items():
+        zz = [(o.matrix_world @ Vector(c)).z for c in o.bound_box]
+        arm["rayon_" + k] = (max(zz) - min(zz)) / 2
+    arm["braquage_max"] = _braquage_max(corps, lado, pos)
+    for o in vl.objects: o.select_set(False)
+    vl.objects.active = arm; arm.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = ad.edit_bones; petit = max(rayon * 0.4, 0.01)
+    def os_(n, tete, long_=None, parent=None):
+        b = eb.new(n); b.head = Vector(tete); b.tail = Vector((tete[0], tete[1], tete[2] + (long_ or petit))); b.roll = 0.0
+        if parent is not None: b.parent = parent
+        return b
+    racine = os_("root", (cx, 0, zmin), petit * 0.8)
+    cadre = os_("frame", (cx, 0, zmin + petit * 0.8), petit, racine)
+    os_("body", (cx, 0, (zmin + zmax) / 2), (zmax - zmin) * 0.5, cadre)
+    for k, o in lado.items():
+        p = pos[o]
+        piv = os_(f"axle_pivot_{k}", (p.x, p.y * 0.4, p.z), petit, cadre)
+        if k.startswith("fr"):
+            d_ = os_(f"wheel_steering_{k}", (p.x, p.y, p.z), petit * 0.5, piv); os_(f"wheel_disc_{k}", (p.x, p.y, p.z), petit, d_)
+        else:
+            os_(f"wheel_disc_{k}", (p.x, p.y, p.z), petit, piv)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    # 3) le squelette du jeu suit l'os « root » de l'appli (racine, sol, déplacements)
+    _liaison_os(jeu, arm, "root")
+    construire(arm)
+    # 4) les os du jeu copient ceux de l'appli
+    jp = jeu.pose.bones
+    if jeu.animation_data:
+        for fc in list(jeu.animation_data.drivers):
+            if any(n in fc.data_path for n in ("_WheelTranslation_jnt", "_Pivot_jnt", "_Disc_jnt", "chassis_jnt")):
+                jeu.animation_data.drivers.remove(fc)
+    def transfo2(os_jeu, cible, quoi, liens, plage, nom):
+        """liens = [(axe du jeu, axe de l'appli, signe)] ; plage = valeur max côté appli (et côté jeu = plage x facteur x signe)"""
+        b = jp[os_jeu]
+        for c in [c for c in b.constraints if c.name == nom]: b.constraints.remove(c)
+        c = b.constraints.new("TRANSFORM"); c.name = nom; c.target = arm; c.subtarget = cible
+        c.owner_space = c.target_space = "LOCAL"; c.map_from = c.map_to = quoi; c.use_motion_extrapolate = True
+        suf = "_rot" if quoi == "ROTATION" else ""
+        lus = set()
+        for ax_j, ax_a, k in liens:
+            setattr(c, "map_to_%s_from" % ax_j, ax_a.upper())
+            if ax_a not in lus:
+                setattr(c, "from_min_%s%s" % (ax_a, suf), -plage); setattr(c, "from_max_%s%s" % (ax_a, suf), plage); lus.add(ax_a)
+            setattr(c, "to_min_%s%s" % (ax_j, suf), -plage * k); setattr(c, "to_max_%s%s" % (ax_j, suf), plage * k)
+        jp[os_jeu].rotation_mode = "XYZ"
+        return c
+    JEU = {"fr_l": "FL", "fr_r": "FR", "bk_l": "BL", "bk_r": "BR"}
+    # quel coin du jeu correspond à quel côté de l'appli : par position
+    coins = {}
+    for k, o in lado.items():
+        coins[k] = o.parent_bone[:2] if o.parent_bone[:2] in ("FL", "FR", "BL", "BR") else JEU[k]
+    f_loc = 1.0 / s_jeu                                     # unités de l'appli (monde) -> unités du squelette du jeu
+    for k, p in coins.items():
+        transfo2(p + "_WheelTranslation_jnt", f"axle_pivot_{k}", "LOCATION", [("z", "y", f_loc)], 1.0, "Suit la suspension")
+        if p + "_Disc_jnt" in jb:
+            transfo2(p + "_Disc_jnt", f"wheel_disc_{k}", "ROTATION", [("y", "z", -1.0)], math.pi / 2, "Suit la rotation")
+        if k.startswith("fr") and p + "_Pivot_jnt" in jb:
+            transfo2(p + "_Pivot_jnt", f"wheel_steering_{k}", "ROTATION", [("z", "y", 1.0)], math.pi / 2, "Suit le braquage")
+    transfo2("chassis_jnt", "body", "ROTATION", [("x", "x", 1.0), ("y", "z", -1.0), ("z", "y", 1.0)], math.pi / 2, "Suit la caisse")
+    # bras : angle d'après l'écart réel caisse-roue (os de roue et châssis du jeu, après contraintes)
+    ch = jb["chassis_jnt"].head_local
+    for p in ("FL", "FR", "BL", "BR"):
+        ax = p + "_axleShaft_jnt"
+        if ax not in jb or not jeu.animation_data: continue
+        fc = next((f for f in jeu.animation_data.drivers if f.data_path == 'pose.bones["%s"].rotation_euler' % ax), None)
+        if fc is None: continue
+        import re as _re
+        m = _re.match(r"(-?\d+)\*asin\(.*/([\d.]+)\)\)\)$", fc.driver.expression)
+        if not m: continue
+        sg = int(m.group(1))
+        wt = jb[p + "_WheelTranslation_jnt"].head_local; h = jb[ax].head_local
+        L = math.hypot(wt.x - h.x, wt.y - h.y)
+        d = fc.driver
+        for v in list(d.variables): d.variables.remove(v)
+        for nom, os_n, canal in (("wz", p + "_WheelTranslation_jnt", "LOC_Z"), ("cr", "chassis_jnt", "ROT_X"), ("cp", "chassis_jnt", "ROT_Y")):
+            v = d.variables.new(); v.name = nom; v.type = "TRANSFORMS"
+            t = v.targets[0]; t.id = jeu; t.bone_target = os_n; t.transform_type = canal; t.transform_space = "LOCAL_SPACE"
+            if canal.startswith("ROT"): t.rotation_mode = "XYZ"
+        d.expression = "%d*asin(max(-1,min(1,(wz - (-sin(cp)*%.6f + sin(cr)*%.6f))/%.6f)))" % (sg, wt.x - ch.x, wt.y - ch.y, L)
+    # 5) réglages : seules les lumières restent, sur C_Racine
+    rac = arm.pose.bones["C_Racine"]
+    for k, v, desc in (("Frein", 0.0, "0 à 1 : feux arrière plus forts (si « Lumières automatiques (rig) » est coché dans le panneau du châssis)"),
+                       ("Boost", 0.0, "0 à 1 : lueur du boost (si « Lumières automatiques (rig) » est coché dans le panneau du châssis)")):
+        rac[k] = float(jeu.get(k, v)); rac.id_properties_ui(k).update(min=0.0, max=1.0, description=desc)
+    for o in corps:
+        for s in o.material_slots:
+            m = s.material
+            if not m or not m.node_tree: continue
+            arbres = [m.node_tree] + [n.node_tree for n in m.node_tree.nodes if n.type == "GROUP" and n.node_tree]      # pilotes des lumières : dans le groupe de châssis
+            for fc in [fc for a_ in arbres if a_.animation_data for fc in a_.animation_data.drivers]:
+                for v in fc.driver.variables:
+                    t = v.targets[0]
+                    if t.id == jeu and t.data_path.strip('[]"') in ("Lumières animées", "Frein", "Boost"):
+                        nom = t.data_path.strip('[]"'); t.id = arm; t.data_path = 'pose.bones["C_Racine"]["%s"]' % nom
+                fc.driver.is_valid = True
+    for k in ("Braquage", "Rotation roues", "Suspension FL", "Suspension FR", "Suspension BL", "Suspension BR", "Roues au sol", "Lumières animées", "Frein", "Boost"):
+        if k in jeu: del jeu[k]
+    jeu.hide_set(True); jeu.hide_select = True               # on ne touche plus au squelette du jeu : ce sont les formes qui commandent
+    # 6) la voiture retrouve sa place : c'est maintenant le rig de l'appli qui porte la position et l'orientation
+    arm.matrix_world = Matrix.Translation(loc0) @ rot0.to_matrix().to_4x4()
+    vl.update()
     return arm
 
 

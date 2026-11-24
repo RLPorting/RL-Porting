@@ -50,6 +50,36 @@ def icone_vers_mini(tga, dest, fond=(18, 20, 26)):
     f = Image.new("RGBA", im.size, fond + (255,)); f.alpha_composite(im)
     f.convert("RGB").resize((160, 160), Image.LANCZOS).save(dest)
 
+def dessin(trouve, nom_mic, pkg, tex_dir, tier, taille, n):
+    """-> (image RGBA, type, None) ou (None, None, raison)"""
+    t = trouve["tex"]
+    if "1_Diffuse_Skin" in t:
+        D = charger(tex_dir, variante(t["1_Diffuse_Skin"], tier, tex_dir), taille)
+        if D is None: return None, None, "texture diffuse absente"
+        masque = t.get("2_Diffuse_Skin_Mask", "")
+        if masque and "blackalpha" not in masque.lower():
+            M = charger(tex_dir, variante(masque, tier, tex_dir), taille)
+            if M is not None:
+                return Image.merge("RGBA", D.split()[:3] + (M.getchannel("R"),)), "image+masque", None
+        return D, "image", None
+    S = charger(tex_dir, variante(t["Skin"], tier, tex_dir), taille)
+    if S is None: return None, None, "texture skin absente"
+    a = S.getchannel("A")
+    if a.getextrema()[1] - a.getextrema()[0] < 10:          # alpha plein : repeint de carrosserie, pas un dessin...
+        # ... sauf si c'est le MIC propre au skin et que son dessin est dans « Diffuse » (McQueen : Rust-eze, Cruisin, Dinoco)
+        propre = pkg.lower().replace("_sf", "") in nom_mic.lower()
+        if propre and "Diffuse" in t and "skin" in t["Diffuse"].lower():      # pas la diffuse de la carrosserie (repeints : Body_Rio_D, body_future_d…)
+            D = charger(tex_dir, variante(t["Diffuse"], tier, tex_dir), taille)
+            if D is not None:
+                aD = D.getchannel("A")
+                if aD.getextrema()[1] - aD.getextrema()[0] >= 10: return D, "image", None
+        return None, None, "repeint (alpha plein)"
+    v = trouve["vec"].get("PaintColor") or trouve["vec"].get("CustomColor")
+    col = v[:3] if v and sum(v[:3]) > 0.05 else PALETTE[n % len(PALETTE)]
+    rgb = tuple(int(srgb(c)) for c in col)
+    out = Image.new("RGBA", S.size, rgb + (255,)); out.putalpha(a)
+    return out, "forme", None
+
 def fabriquer(code, tier, sortie, exports, taille=1024, noms=None, icones=None):
     """noms : {paquet_sans_sf : Product | {'nom':..,'qualite':..}} ; icones : {nom_paquet_export : chemin_tga_icone}."""
     os.makedirs(sortie, exist_ok=True)
@@ -59,38 +89,21 @@ def fabriquer(code, tier, sortie, exports, taille=1024, noms=None, icones=None):
     for ed in sorted(exports, key=lambda s: os.path.basename(s).lower()):
         pkg = os.path.basename(ed); tex_dir = os.path.join(ed, "Texture2D"); mic_dir = os.path.join(ed, "MaterialInstanceConstant")
         if not os.path.isdir(mic_dir): ignores.append((pkg, "pas de MIC")); continue
-        trouve = None
+        cands = []
         for f in sorted(os.listdir(mic_dir)):
             if not f.endswith(".props.txt"): continue
             mic = lire_mic(os.path.join(mic_dir, f))
             if "1_Diffuse_Skin" in mic["tex"] or "Skin" in mic["tex"]:
-                # le MIC du skin porte le nom du skin ; on prend le premier qui a un parametre de skin
-                trouve = mic; break
-        if not trouve: ignores.append((pkg, "pas de parametre de skin")); continue
-        t = trouve["tex"]
+                cands.append((f[:-len(".props.txt")], mic))      # le MIC du skin porte le nom du skin ; essayés dans l'ordre jusqu'au premier qui donne un dessin
+        if not cands: ignores.append((pkg, "pas de parametre de skin")); continue
         info_nom = (noms or {}).get(pkg.lower().replace("_sf", ""), pkg.replace("_SF", ""))
         nom_aff = info_nom["nom"] if isinstance(info_nom, dict) else info_nom
         qualite = QUALITE.get(info_nom.get("qualite", ""), info_nom.get("qualite", "")) if isinstance(info_nom, dict) else ""
-        out = None
-        if "1_Diffuse_Skin" in t:
-            D = charger(tex_dir, variante(t["1_Diffuse_Skin"], tier, tex_dir), taille)
-            if D is None: ignores.append((pkg, "texture diffuse absente")); continue
-            masque = t.get("2_Diffuse_Skin_Mask", "")
-            if masque and "blackalpha" not in masque.lower():
-                M = charger(tex_dir, variante(masque, tier, tex_dir), taille)
-                if M is not None:
-                    a = M.getchannel("R"); out = Image.merge("RGBA", D.split()[:3] + (a,)); kind = "image+masque"
-            if out is None: out = D; kind = "image"
-        else:
-            S = charger(tex_dir, variante(t["Skin"], tier, tex_dir), taille)
-            if S is None: ignores.append((pkg, "texture skin absente")); continue
-            a = S.getchannel("A")
-            if a.getextrema()[1] - a.getextrema()[0] < 10:          # alpha plein : c'est un repeint de carrosserie, pas un dessin
-                ignores.append((pkg, "repeint (alpha plein)")); continue
-            v = trouve["vec"].get("PaintColor") or trouve["vec"].get("CustomColor")
-            col = v[:3] if v and sum(v[:3]) > 0.05 else PALETTE[n % len(PALETTE)]
-            rgb = tuple(int(srgb(c)) for c in col)
-            out = Image.new("RGBA", S.size, rgb + (255,)); out.putalpha(a); kind = "forme"
+        out = None; raison = None
+        for nom_mic, trouve in cands:
+            out, kind, raison = dessin(trouve, nom_mic, pkg, tex_dir, tier, taille, n)
+            if out is not None: break
+        if out is None: ignores.append((pkg, raison)); continue
         n += 1
         out.save(os.path.join(sortie, "decal_%04d.png" % n))
         mini = os.path.join(sortie, "mini"); os.makedirs(mini, exist_ok=True)          # vignette 160 px (selecteur de l'application)

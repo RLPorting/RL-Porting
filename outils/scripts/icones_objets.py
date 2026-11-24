@@ -43,7 +43,7 @@ for dossier, f in travail:
     tgas = [x for x in os.listdir(td) if x.lower().endswith(".tga")]
     base_ = f[:-4].lower().replace("_t_sf", "")
     # la vignette DE CET objet (<code>_Thumbnail) avant tout ; jamais « PaintedThumbnail » / masques génériques (72 roues sans miniature le 2026-11-17)
-    th = next((x for x in tgas if x.lower().startswith(base_) and "thumbnail" in x.lower()), None)          or next((x for x in tgas if "thumbnail" in x.lower() and not re.search(r"painted|colormask|product_", x, re.I)), None)          or next((x for x in tgas if "thumbnail" in x.lower()), tgas[0] if tgas else None)
+    th = next((x for x in tgas if x.lower().startswith(base_) and "thumbnail" in x.lower()), None)          or next((x for x in tgas if "thumb" in x.lower() and not re.search(r"painted|colormask|product_", x, re.I)), None)          or next((x for x in tgas if "thumbnail" in x.lower()), tgas[0] if tgas else None)      # « …_Thumb » aussi (Pulsus : Tech_01_Thumb, pas PaintedThumbnail)
     if th:
         try: Image.open(os.path.join(td, th)).convert("RGBA").save(os.path.join(dossier, "miniature.png")); ok += 1
         except Exception: pass

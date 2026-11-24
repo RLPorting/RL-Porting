@@ -45,8 +45,8 @@ for blend in sorted(glob.glob(os.path.join(racine, "*", "*.blend"))):
                 else:
                     ins = [i.name for i in grp[0].inputs]
                     avec_decals = os.path.isfile(os.path.join(base, "decals", "decals.json"))     # pas de decals prepares = pas d'emplacement de decal, normal
-                    for k in ("Opacité du décal", "Couleur peinture", "Métal"):
-                        if k not in ins and (avec_decals or k != "Opacité du décal"): pb.append("carrosserie: entree manquante " + k)
+                    for k, alt in (("Opacité du décal", "Décal (0/1)"), ("Couleur peinture", None), ("Métal", "Métal peinture")):      # groupes simplifiés : « Décal (0/1) », « Métal peinture »
+                        if k not in ins and alt not in ins and (avec_decals or k != "Opacité du décal"): pb.append("carrosserie: entree manquante " + k)
                     if avec_decals and "Décal" not in grp[0].node_tree.nodes: pb.append("carrosserie: pas de noeud Décal")
             if "châssis" in low or "chassis" in low:
                 a_chassis = True
