@@ -243,6 +243,10 @@ if len(pos) == 4 and os.path.isdir(WHEEL_EXPORT):
         # Corrigé le 2026-11-22 : l'ancienne règle « face intérieure sur l'os » faisait déborder les roues d'une demi-largeur (Dominus : 12 à 20 cm).
         rapport.setdefault("roues_taille", {})[k] = {"R": R_vis, "L": L_vis, "dec": dec, "echelle": [round(sx, 3), round(sy, 3)]}
     rapport["roue_rayon_m"] = round(Rmax * ECH, 3)
+    lib_roue = roue_de_base(SORTIE)                              # roue OEM+ validée de la bibliothèque (shaders du jeu) au lieu de la jante simple
+    if lib_roue:
+        try: rapport["roue_de_base"] = poser_roue_validee([o for o in coll.objects if o.name.startswith("Roue_")], lib_roue, TEX)
+        except Exception as e_: rapport["roue_de_base"] = "erreur: %s" % e_
 
 # ---------------- asset + vignette ----------------
 coll["roues_placees"] = True          # roues deja placees comme le jeu (roues_placement.py n'y retouchera pas)

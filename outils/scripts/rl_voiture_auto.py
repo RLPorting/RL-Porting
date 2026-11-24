@@ -692,6 +692,59 @@ def bleu_octane_par_defaut(me, code=""):
             n.inputs["Couleur peinture"].default_value = BLEU_OCTANE; fait.append(m.name)
     return fait
 
+# ------------------------------------------------------------------ roue de base = la roue OEM+ validée de la bibliothèque (2026-11-24)
+def roue_de_base(sortie):
+    """.blend de la roue OEM+ de la bibliothèque : dossier « Roues » à côté de « Voitures » (sinon RL_LIB_ROUES) ; None si absente"""
+    import glob
+    for d in (os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(sortie))), "Roues"), os.environ.get("RL_LIB_ROUES", "")):
+        if d and os.path.isdir(d):
+            f = glob.glob(os.path.join(glob.escape(d), "*(wheel_oemplus_SF)", "*.blend"))
+            if f: return f[0]
+    return None
+
+def poser_roue_validee(roues, blend, dossier_tex):
+    """remplace le maillage et les matériaux des roues par ceux de la roue validée (même taille que wheel_rl204 : placement et échelle gardés),
+    retournée pour les roues de l'autre côté ; ses textures sont copiées dans le dossier de la voiture"""
+    import bmesh
+    avant_img = set(bpy.data.images.keys()); avant_grp = set(bpy.data.node_groups.keys())
+    with bpy.data.libraries.load(blend, link=False) as (src, dst):
+        dst.objects = [src.objects[0]]
+    modele = dst.objects[0]
+    os.makedirs(dossier_tex, exist_ok=True)
+    for k in set(bpy.data.images.keys()) - avant_img:
+        im = bpy.data.images[k]
+        if im.source != "FILE": continue
+        f = im.filepath
+        src_ = os.path.normpath(os.path.join(os.path.dirname(blend), f[2:])) if f.startswith("//") else f
+        if os.path.isfile(src_):
+            dst_ = os.path.join(dossier_tex, os.path.basename(src_))
+            if not os.path.exists(dst_): shutil.copy2(src_, dst_)
+            im.filepath = dst_; im.reload()
+    for k in set(bpy.data.node_groups.keys()) - avant_grp:          # « RL | Normale DXT5nm.001 »… : on garde ceux déjà dans le fichier
+        base = re.sub(r"\.\d{3}$", "", k)
+        if base != k and base in avant_grp:
+            g = bpy.data.node_groups[k]; g.user_remap(bpy.data.node_groups[base]); bpy.data.node_groups.remove(g)
+    me0 = modele.data
+    def centre_jante(me):
+        """y moyen des sommets de la jante (matériau 0, comme l'ancienne roue : jante 0 / pneu 1)"""
+        ys = [me.vertices[v].co.y for pl in me.polygons if pl.material_index == 0 for v in pl.vertices]
+        return sum(ys) / len(ys) if ys else 0.0
+    c_neuf = centre_jante(me0)
+    for o in roues:
+        neuf = me0.copy(); neuf.name = o.name
+        if (centre_jante(o.data) >= 0) != (c_neuf >= 0):             # même orientation que l'ancienne roue à cette place (juste des deux côtés)
+            bm = bmesh.new(); bm.from_mesh(neuf)
+            for v in bm.verts: v.co.y = -v.co.y
+            bmesh.ops.reverse_faces(bm, faces=bm.faces); bm.to_mesh(neuf); bm.free()
+        ancien = o.data; o.data = neuf
+        if ancien.users == 0: bpy.data.meshes.remove(ancien)
+    bpy.data.objects.remove(modele, do_unlink=True)
+    if me0.users == 0: bpy.data.meshes.remove(me0)
+    for n in ("RL Jante", "RL Pneu"):
+        m = bpy.data.materials.get(n)
+        if m is not None and m.users == 0: bpy.data.materials.remove(m)
+    return os.path.basename(blend)
+
 # ------------------------------------------------------------------ volets de boost (2026-11-21)
 # Certaines voitures ont une plaque mobile devant le boost (os « boost_flap », « boostdoor », « booster »…) : fermée dans le modèle, elle cache
 # la lueur du boost (Valhalla, Azura, Firebird, Mystery Machine…). On range ses sommets dans le groupe « RL_Volet_boost » et un modificateur
