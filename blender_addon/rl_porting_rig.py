@@ -278,10 +278,13 @@ def construire(arm=None):
         h = TETES[lado]; side = 1 if h.y > 0 else -1
         os_("C_Frein_" + sfx, (h.x, h.y + side * 0.28 * K, h.z))
         os_("C_Ressort_" + sfx, (h.x, h.y + side * 0.28 * K, h.z + float(arm.get("rayon_" + lado, Rr)) * 1.35))
-    for n in ("C_Direction", "C_Drift", "C_Caisse", "C_Roue_AVD", "C_Roue_AVG", "C_Roue_ARD", "C_Roue_ARG", "C_Capteur_AVD", "C_Capteur_AVG", "C_Capteur_ARD", "C_Capteur_ARG"):
+    cadre_ = eb.get("frame") or racine          # dérapage : tout ce qui est sur la voiture suit le pivot (2026-11-24)
+    for n in ("C_Direction", "C_Drift"):
         eb[n].parent = racine
+    for n in ("C_Caisse", "C_Roue_AVD", "C_Roue_AVG", "C_Roue_ARD", "C_Roue_ARG", "C_Capteur_AVD", "C_Capteur_AVG", "C_Capteur_ARD", "C_Capteur_ARG"):
+        eb[n].parent = cadre_
     for sfx in ("AVD", "AVG", "ARD", "ARG"):
-        eb["C_Frein_" + sfx].parent = racine; eb["C_Ressort_" + sfx].parent = racine
+        eb["C_Frein_" + sfx].parent = cadre_; eb["C_Ressort_" + sfx].parent = cadre_
     if "root" in eb:
         eb["root"].parent = sol        # tout le squelette du jeu suit C_Racine
     bpy.ops.object.mode_set(mode="POSE")
@@ -300,7 +303,7 @@ def construire(arm=None):
         pb.lock_location, pb.lock_rotation = verrou_loc, verrou_rot
         pb.rotation_mode = "XYZ"
         if lim:
-            c = pb.constraints.new("LIMIT_ROTATION"); c.owner_space = "LOCAL"
+            c = pb.constraints.new("LIMIT_ROTATION"); c.owner_space = "LOCAL"; c.use_transform_limit = True
             for ax, (lo, hi) in lim.items():
                 setattr(c, f"use_limit_{ax}", True); setattr(c, f"min_{ax}", math.radians(lo)); setattr(c, f"max_{ax}", math.radians(hi))
     V_root = RIGACAR["root"][0]
@@ -309,15 +312,15 @@ def construire(arm=None):
     deco("C_Racine", F["racine"], (L * 0.5 * 1.12 / lg_root, W * 0.5 * 1.18 / la_root, 1.0), "THEME04", verrou_rot=(True, True, False), verrou_loc=(False, False, True))
     DEMI = W * 0.45                                    # demi-course de la double flèche (gauche-droite) : longue = précise
     deco("C_Direction", F["direction"], (DEMI,) * 3, "THEME09", verrou_loc=(True, False, True))
-    c = P["C_Direction"].constraints.new("LIMIT_LOCATION"); c.owner_space = "LOCAL"; c.use_min_y = c.use_max_y = True; c.min_y, c.max_y = -DEMI, DEMI
+    c = P["C_Direction"].constraints.new("LIMIT_LOCATION"); c.owner_space = "LOCAL"; c.use_min_y = c.use_max_y = True; c.min_y, c.max_y = -DEMI, DEMI; c.use_transform_limit = True
     deco("C_Drift", F["drift"], (W * 0.5,) * 3, "THEME01", verrou_rot=(True, True, False), lim={"z": (-60, 60)})
-    deco("C_Caisse", F["caisse"], (W * 0.34,) * 3, "THEME03", verrou_rot=(False, False, True), lim={"x": (-40, 40), "y": (-40, 40)})
+    deco("C_Caisse", F["caisse"], (W * 0.34,) * 3, "THEME03", verrou_rot=(False, False, True), verrou_loc=(True, True, False), lim={"x": (-40, 40), "y": (-40, 40)})
     COTE = {"AVD": "fr_r", "AVG": "fr_l", "ARD": "bk_r", "ARG": "bk_l"}
     Rk = lambda sfx: float(arm.get("rayon_" + COTE[sfx], arm.get("rayon_roue", 0.35)))      # rayon de cette roue
     for nom in ("C_Roue_AVD", "C_Roue_AVG", "C_Roue_ARD", "C_Roue_ARG"):
         deco(nom, F["roue"], (Rk(nom[-3:]) * 1.08,) * 3, "THEME09", verrou_rot=(True, False, True), verrou_loc=(True, True, False))
         c = P[nom].constraints.new("LIMIT_LOCATION"); c.owner_space = "LOCAL"
-        c.use_min_z = c.use_max_z = True; c.min_z, c.max_z = -SUSP_MAX * K, SUSP_MAX * K
+        c.use_min_z = c.use_max_z = True; c.min_z, c.max_z = -SUSP_MAX * K, SUSP_MAX * K; c.use_transform_limit = True
     for sfx in ("AVD", "AVG", "ARD", "ARG"):
         deco("C_Frein_" + sfx, F["frein"], (Rk(sfx) * 0.62,) * 3, "THEME04")
         deco("C_Ressort_" + sfx, F["ressort"], (Rr * 0.3,) * 3, "THEME04")
@@ -353,12 +356,13 @@ def construire(arm=None):
     pr = lambda k: f'pose.bones["C_Racine"]["{k}"]'
     rot = lambda b, i: f'pose.bones["{b}"].rotation_euler[{i}]'
     for lado in ("fr_r", "fr_l"):
-        driver(P[f"wheel_steering_{lado}"], 1, "-d*a*0.0174533 + l/%.4f*0.436332" % DEMI, {"d": pr("Direction"), "a": pr("Angle braquage"), "l": f'pose.bones["C_Direction"].location[1]'})
+        driver(P[f"wheel_steering_{lado}"], 1, "-d*a*0.0174533 + max(-%.6f,min(%.6f,l))/%.4f*0.436332 - max(-1.0472,min(1.0472,dr))*0.35" % (DEMI, DEMI, DEMI),
+               {"d": pr("Direction"), "a": pr("Angle braquage"), "l": f'pose.bones["C_Direction"].location[1]', "dr": rot("C_Drift", 2)})     # roues avant : gardent le cap de la direction pendant le dérapage
     for lado, nom in {"fr_r": "C_Roue_AVD", "fr_l": "C_Roue_AVG", "bk_r": "C_Roue_ARD", "bk_l": "C_Roue_ARG"}.items():
         driver(P[f"wheel_disc_{lado}"], 2, "-(r + c)", {"r": pr("Rotation roues AR" if lado.startswith("bk") else "Rotation roues"), "c": rot(nom, 1)})
-    driver(P["frame"], 1, "c*0.35", {"c": rot("C_Drift", 2)})         # dérapage : TOUTE la voiture pivote (caisse + essieux + roues), plus la caisse seule (2026-11-24)
-    driver(P["body"], 0, "r*0.0174533 + c*0.25", {"r": pr("Roulis"), "c": rot("C_Caisse", 0)})
-    driver(P["body"], 2, "-(t*0.0174533 + c*0.25)", {"t": pr("Tangage"), "c": rot("C_Caisse", 1)})
+    driver(P["frame"], 1, "max(-1.0472,min(1.0472,c))*0.35", {"c": rot("C_Drift", 2)})         # dérapage : TOUTE la voiture pivote (caisse + essieux + roues), plus la caisse seule (2026-11-24)
+    driver(P["body"], 0, "r*0.0174533 + max(-0.698132,min(0.698132,c))*0.25", {"r": pr("Roulis"), "c": rot("C_Caisse", 0)})
+    driver(P["body"], 2, "-(t*0.0174533 + max(-0.698132,min(0.698132,c))*0.25)", {"t": pr("Tangage"), "c": rot("C_Caisse", 1)})
     rac["En l'air"] = 0.0; rac["Suspension saut"] = 0.0; rac["Sauts"] = 0.0
     rac.id_properties_ui("Sauts").update(min=0, max=1)
     rac["Capteurs sol"] = 1.0; rac["Sol hauteur"] = 0.0; rac["Sol roulis"] = 0.0; rac["Sol tangage"] = 0.0
@@ -376,9 +380,26 @@ def construire(arm=None):
         k = ap.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, 1))
         for i in range(3):
             if abs(k[i]) > 1e-4:
-                dd = ap.driver_add("location", i).driver; dd.type = "SCRIPTED"; dd.expression = f"(c+s)*{k[i]:.5f}"
+                dd = ap.driver_add("location", i).driver; dd.type = "SCRIPTED"; dd.expression = f"(max({-SUSP_MAX * K:.6f},min({SUSP_MAX * K:.6f},c))+s)*{k[i]:.5f}"
                 vv = dd.variables.new(); vv.name = "c"; vv.type = "SINGLE_PROP"; vv.targets[0].id = arm; vv.targets[0].data_path = f'pose.bones["{nom}"].location[2]'
                 v2 = dd.variables.new(); v2.name = "s"; v2.type = "SINGLE_PROP"; v2.targets[0].id = arm; v2.targets[0].data_path = pr("Sol susp " + nom[-3:])
+    # écrasement des suspensions (2026-11-24) : C_Caisse en Z descend / monte la caisse, les roues restent au sol
+    EC = "Écrasement max"
+    rac[EC] = max(0.0, min(SUSP_MAX * K, float(arm.get("ecrasement_max", SUSP_MAX * K))))
+    rac.id_properties_ui(EC).update(min=0.0, max=SUSP_MAX * K, subtype="DISTANCE",
+                                    description="Jusqu'où C_Caisse peut descendre (Z) avant que les roues rentrent dans la carrosserie. Calculé d'après la place dans les ailes.")
+    cc = P["C_Caisse"]
+    c = cc.constraints.new("LIMIT_LOCATION"); c.name = "Course caisse"; c.owner_space = "LOCAL"
+    c.use_min_z = c.use_max_z = True; c.min_z, c.max_z = -rac[EC], SUSP_MAX * K; c.use_transform_limit = True
+    fc = c.driver_add("min_z"); d = fc.driver; d.type = "SCRIPTED"; d.expression = "-e"
+    v = d.variables.new(); v.name = "e"; v.type = "SINGLE_PROP"; v.targets[0].id = arm; v.targets[0].data_path = pr(EC)
+    bd = P["body"]
+    kb = bd.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, 1))
+    for i in range(3):
+        if abs(kb[i]) > 1e-4:
+            dd = bd.driver_add("location", i).driver; dd.type = "SCRIPTED"; dd.expression = f"k*{kb[i]:.5f}"
+            vv = dd.variables.new(); vv.name = "k"; vv.type = "TRANSFORMS"; t = vv.targets[0]
+            t.id = arm; t.bone_target = "C_Caisse"; t.transform_type = "LOC_Z"; t.transform_space = "LOCAL_SPACE"
     bpy.ops.object.mode_set(mode="OBJECT")
     creer_collision(arm)
     bpy.context.view_layer.update()
@@ -1070,6 +1091,40 @@ def _separer_freins(corps, lado, pos):
     return freins
 
 
+def _place_ailes(corps, roues, jeu=None, marge=0.002):
+    """Place verticale (au repos) entre le haut de chaque roue et la carrosserie juste au-dessus : la plus petite des 4 = jusqu'où
+    C_Caisse peut écraser les suspensions avant que les pneus rentrent dans les ailes (2026-11-24). Sur le squelette du jeu, seule
+    la caisse compte (sommets surtout liés à chassis_jnt / volet), pas les pièces de roue fondues dans le même maillage."""
+    CAISSE = ("chassis_jnt", "boostdoor_jnt", "boostdoor_jnt1", "RL_Volet_boost")
+    caisse = []
+    for o in corps:
+        noms = {g.index: g.name for g in o.vertex_groups}
+        mw = o.matrix_world
+        for v in o.data.vertices:
+            if jeu is not None:
+                if not v.groups: continue
+                if noms.get(max(v.groups, key=lambda g: g.weight).group, "") not in CAISSE: continue
+            caisse.append(mw @ v.co)
+    gaps = []
+    for r in roues:
+        pts = [r.matrix_world @ v.co for v in r.data.vertices]
+        if not pts: continue
+        ctr = sum(pts, Vector()) / len(pts)
+        R = max((Vector((p.x, p.z)) - Vector((ctr.x, ctr.z))).length for p in pts)
+        C = max(R * 0.06, 0.002)
+        haut = {}
+        for p in pts:
+            k = (int(p.x // C), int(p.y // C)); haut[k] = max(haut.get(k, -1e9), p.z)
+        for p in caisse:
+            if p.z < ctr.z or abs(p.x - ctr.x) > R * 1.05 or abs(p.y - ctr.y) > R: continue
+            k = (int(p.x // C), int(p.y // C))
+            if k in haut and p.z >= haut[k]:
+                gaps.append(p.z - haut[k])
+    if not gaps:
+        return None
+    return max(0.005, min(gaps) - marge)
+
+
 def _braquage_max(corps, lado, pos):
     """Angle de braquage le plus grand (10..38°) pour que la face extérieure de la roue avant reste dans la largeur de la carrosserie à sa hauteur."""
     try:
@@ -1152,6 +1207,8 @@ def monter(coll):
         zz = [(o.matrix_world @ Vector(c)).z for c in o.bound_box]
         arm["rayon_" + k] = (max(zz) - min(zz)) / 2
     arm["braquage_max"] = _braquage_max(corps, lado, pos)
+    try: arm["ecrasement_max"] = _place_ailes(corps, list(lado.values()), jeu)
+    except Exception: pass
     vl = bpy.context.view_layer
     for o in vl.objects:
         o.select_set(False)
@@ -1166,7 +1223,8 @@ def monter(coll):
             b.parent = parent
         return b
     racine = os_("root", (cx, 0, zmin), petit * 0.8)
-    cadre = os_("frame", (cx, 0, zmin + petit * 0.8), petit, racine)
+    xa = sum(pos[lado[k]].x for k in ("fr_l", "fr_r")) / 2          # pivot du dérapage : milieu de l'essieu avant (2026-11-24)
+    cadre = os_("frame", (xa, 0, zmin + petit * 0.8), petit, racine)
     zc = (zmin + zmax) / 2
     os_("body", (cx, 0, zc), (zmax - zmin) * 0.5, cadre)
     for k, o in lado.items():
@@ -1252,6 +1310,8 @@ def monter_sur_jeu(coll, jeu):
         zz = [(o.matrix_world @ Vector(c)).z for c in o.bound_box]
         arm["rayon_" + k] = (max(zz) - min(zz)) / 2
     arm["braquage_max"] = _braquage_max(corps, lado, pos)
+    try: arm["ecrasement_max"] = _place_ailes(corps, list(lado.values()), jeu)
+    except Exception: pass
     for o in vl.objects: o.select_set(False)
     vl.objects.active = arm; arm.select_set(True)
     bpy.ops.object.mode_set(mode="EDIT")
@@ -1261,7 +1321,8 @@ def monter_sur_jeu(coll, jeu):
         if parent is not None: b.parent = parent
         return b
     racine = os_("root", (cx, 0, zmin), petit * 0.8)
-    cadre = os_("frame", (cx, 0, zmin + petit * 0.8), petit, racine)
+    xa = sum(pos[lado[k]].x for k in ("fr_l", "fr_r")) / 2          # pivot du dérapage : milieu de l'essieu avant (2026-11-24)
+    cadre = os_("frame", (xa, 0, zmin + petit * 0.8), petit, racine)
     os_("body", (cx, 0, (zmin + zmax) / 2), (zmax - zmin) * 0.5, cadre)
     for k, o in lado.items():
         p = pos[o]
@@ -1311,6 +1372,12 @@ def monter_sur_jeu(coll, jeu):
         if k.startswith("fr") and p + "_Pivot_jnt" in jb:
             transfo2(p + "_Pivot_jnt", f"wheel_steering_{k}", "ROTATION", [("z", "y", 1.0)], math.pi / 2, "Suit le braquage")
     transfo2("chassis_jnt", "body", "ROTATION", [("x", "x", 1.0), ("y", "z", -1.0), ("z", "y", 1.0)], math.pi / 2, "Suit la caisse")
+    transfo2("chassis_jnt", "body", "LOCATION", [("z", "y", f_loc)], 1.0, "Écrase la suspension").mix_mode = "ADD"      # C_Caisse en Z
+    for p in ("FL", "FR", "BL", "BR"):                       # bras inférieurs : visent leur bout côté roue (plient au lieu de s'étirer)
+        if p + "_ctrlArm_jnt" in jb and p + "_ctrlArm_tip_jnt" in jb:
+            b = jp[p + "_ctrlArm_jnt"]
+            for c in [c for c in b.constraints if c.name == "Suit le bras"]: b.constraints.remove(c)
+            c = b.constraints.new("DAMPED_TRACK"); c.name = "Suit le bras"; c.target = jeu; c.subtarget = p + "_ctrlArm_tip_jnt"; c.track_axis = "TRACK_Y"
     # bras : angle d'après l'écart réel caisse-roue (os de roue et châssis du jeu, après contraintes)
     ch = jb["chassis_jnt"].head_local
     for p in ("FL", "FR", "BL", "BR"):
@@ -1326,11 +1393,11 @@ def monter_sur_jeu(coll, jeu):
         L = math.hypot(wt.x - h.x, wt.y - h.y)
         d = fc.driver
         for v in list(d.variables): d.variables.remove(v)
-        for nom, os_n, canal in (("wz", p + "_WheelTranslation_jnt", "LOC_Z"), ("cr", "chassis_jnt", "ROT_X"), ("cp", "chassis_jnt", "ROT_Y")):
+        for nom, os_n, canal in (("wz", p + "_WheelTranslation_jnt", "LOC_Z"), ("hz", "chassis_jnt", "LOC_Z"), ("cr", "chassis_jnt", "ROT_X"), ("cp", "chassis_jnt", "ROT_Y")):
             v = d.variables.new(); v.name = nom; v.type = "TRANSFORMS"
             t = v.targets[0]; t.id = jeu; t.bone_target = os_n; t.transform_type = canal; t.transform_space = "LOCAL_SPACE"
             if canal.startswith("ROT"): t.rotation_mode = "XYZ"
-        d.expression = "%d*asin(max(-1,min(1,(wz - (-sin(cp)*%.6f + sin(cr)*%.6f))/%.6f)))" % (sg, wt.x - ch.x, wt.y - ch.y, L)
+        d.expression = "%d*asin(max(-1,min(1,(wz - hz - (-sin(cp)*%.6f + sin(cr)*%.6f))/%.6f)))" % (sg, wt.x - ch.x, wt.y - ch.y, L)
     # 5) réglages : seules les lumières restent, sur C_Racine
     rac = arm.pose.bones["C_Racine"]
     for k, v, desc in (("Frein", 0.0, "0 à 1 : feux arrière plus forts (si « Lumières automatiques (rig) » est coché dans le panneau du châssis)"),
