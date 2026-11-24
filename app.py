@@ -468,6 +468,29 @@ def poser_decal(code, n, collection=None):
     r = pont({"action": "decal", "collection": collection or lb, "png": png})
     return r if r is not None else {"ok": False, "erreur": "Blender ne répond pas"}
 
+# ------------------------------------------------------------------ mode léger (2026-11-24) : rien n'est gardé après l'envoi
+# Le pont intègre les textures dans le .blend ouvert ; l'appli supprime ensuite ce qu'elle a construit (et les scripts suppriment les exports du jeu).
+# Restent seulement : la liste et les vignettes des décals de chaque voiture (choix avant l'envoi) et la roue OEM+ (roue de base des voitures).
+def nettoyer_apres_envoi(dossier, garder_decals=False):
+    d = os.path.abspath(dossier or ""); dest = os.path.abspath(CFG["destination"])
+    if not d.startswith(dest + os.sep) or not os.path.isdir(d): return False          # garde-fou : jamais hors du dossier de destination
+    if re.search(r"\(wheel_oemplus_SF\)$", os.path.basename(d), re.I): return False     # roue de base de toutes les voitures
+    if garder_decals:
+        for f in os.listdir(d):
+            q = os.path.join(d, f)
+            if f == "decals" and os.path.isdir(q):
+                for g in os.listdir(q):
+                    if g not in ("decals.json", "mini"):
+                        r_ = os.path.join(q, g)
+                        if os.path.isdir(r_): shutil.rmtree(r_, ignore_errors=True)
+                        else: os.remove(r_)
+            elif os.path.isdir(q): shutil.rmtree(q, ignore_errors=True)
+            else: os.remove(q)
+    else:
+        shutil.rmtree(d, ignore_errors=True)
+    _CARS["t"] = 0.0
+    return True
+
 def envoyer(code, decal=0):
     c, lb, blend = blend_de(code)
     if not c or not os.path.exists(blend): return {"ok": False, "erreur": "pas encore exportée"}
@@ -475,6 +498,7 @@ def envoyer(code, decal=0):
     if r is None: return {"ok": False, "erreur": "Blender ne répond pas"}
     if r.get("ok") and int(decal or 0) > 0:
         r["decal"] = poser_decal(code, decal, r.get("collection"))
+    if r.get("ok"): nettoyer_apres_envoi(os.path.dirname(blend), garder_decals=True)
     return r
 
 FICHIER_TENUES = os.path.join(APP, "tenues.json")
@@ -519,8 +543,47 @@ def _tenue_en_lot(b, blend, lb, c):
         (vu if x.get("ok") else err).append(e if x.get("ok") else "%s : %s" % (e, x.get("erreur")))
     return {"ok": True, "envoye": vu, "manquants": manque, "erreurs": err}
 
+ACCESSOIRES = (("roues", "roues"), ("antennes", "antennes"), ("toppers", "toppers"))
+
+def _accessoire_construit(cat, l):
+    return os.path.isfile(os.path.join(CFG[cat], l, l + ".blend")) or os.path.isfile(os.path.join(CFG[cat], l, "variantes.json"))
+
 def envoyer_tenue(b):
-    """Une tenue = voiture (+ décal) + roues + antenne + topper, envoyés d'un coup dans Blender. Ce qui n'est pas encore extrait du jeu est signalé."""
+    """mode léger : construit d'abord ce qui manque (voiture, roues, antenne, topper), puis envoie la tenue et nettoie"""
+    code = b.get("voiture")
+    if not code: return {"ok": False, "erreur": "Choisis au moins une voiture."}
+    c, lb, blend = blend_de(code)
+    if not c: return {"ok": False, "erreur": "voiture inconnue"}
+    cmds, a_faire = [], []
+    if not os.path.exists(blend) or voiture_perimee(code):
+        cmds.append([CFG["python"], "-I", sc("lote.py"), CFG["output"], "--workers=1"] + (["--force"] if voiture_perimee(code) else []) + [code]); a_faire.append("voiture")
+    for cat, cle in ACCESSOIRES:
+        l = os.path.basename(b.get(cle) or "")
+        if l and not _accessoire_construit(cat, l):
+            cmds.append([CFG["python"], "-I", sc("extraire_objet.py"), cat, CFG[cat], code_de(l)]); a_faire.append(cle)
+    if not cmds: return _envoyer_tenue_construite(b)
+    NL = chr(10)
+    script = "import subprocess,sys; r = 0" + NL + "for c in " + repr(cmds) + ":" + NL + "    r |= subprocess.run(c).returncode" + NL + "sys.exit(r)"
+    def apres():
+        r = _envoyer_tenue_construite(b)
+        return (r.get("envoye") or [], (r.get("erreurs") or []) + ([r["erreur"]] if r.get("erreur") else []))
+    lance = lancer("Construction puis envoi de la tenue", [CFG["python"], "-I", "-c", script], len(cmds), apres_fn=apres)
+    return {"ok": True, "envoye": [], "manquants": [], "erreurs": [] if lance else ["une tâche est déjà en cours"], "a_exporter": a_faire, "export_lance": lance}
+
+def _nettoyer_tenue(b):
+    c, lb, blend = blend_de(b.get("voiture"))
+    if c: nettoyer_apres_envoi(os.path.dirname(blend), garder_decals=True)
+    for cat, cle in ACCESSOIRES:
+        l = os.path.basename(b.get(cle) or "")
+        if l: nettoyer_apres_envoi(os.path.join(CFG[cat], l))
+
+def _envoyer_tenue_construite(b):
+    r = _envoyer_tenue_anc(b)
+    if r.get("ok"): _nettoyer_tenue(b)
+    return r
+
+def _envoyer_tenue_anc(b):
+    """Une tenue = voiture (+ décal) + roues + antenne + topper, envoyés d'un coup dans Blender (tout est déjà construit)."""
     if b.get("voiture"):
         c0, lb0, blend0 = blend_de(b.get("voiture"))
         if c0 and os.path.exists(blend0):
@@ -559,7 +622,7 @@ def envoyer_tenue(b):
 def lancer(nom, cmd, total, apres=None, apres_decals=None, apres_fn=None):
     with LOCK:
         if JOB["running"]: return False
-        JOB.update(running=True, nom=nom, done=0, total=total, log=[], pid=None, fin=None, apres=apres, apres_decals=apres_decals, apres_fn=apres_fn)
+        JOB.update(running=True, nom=nom, done=0, total=total, log=[], pid=None, fin=None, apres=apres, apres_decals=apres_decals, apres_fn=apres_fn, etape="")
     def go():
         try:
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env_outils(), creationflags=BELOW)
@@ -568,20 +631,23 @@ def lancer(nom, cmd, total, apres=None, apres_decals=None, apres_fn=None):
                 line = line.rstrip()
                 if not line: continue
                 JOB["log"].append(line); JOB["log"] = JOB["log"][-400:]
+                if line.startswith("[etape] "): JOB["etape"] = line[8:].strip()
                 if " -> " in line and "(" in line: JOB["done"] += 1
                 m = re.match(r"\[(\d)/4\]", line)
                 if m: JOB["done"] = int(m.group(1)) - 1
             p.wait(); JOB["fin"] = "ok" if p.returncode == 0 else "code %s" % p.returncode
             if JOB.get("apres_fn"):
+                JOB["etape"] = "Envoi dans Blender et nettoyage"
                 try:
                     okk, errr = JOB["apres_fn"](); JOB["log"].append("[envoi] %d envoye(s)%s" % (len(okk), (" ; erreurs : " + " | ".join(errr)) if errr else ""))
                 except Exception as e: JOB["log"].append("[envoi] ERREUR : %s" % e)
             if JOB.get("apres") and p.returncode == 0:                  # « Envoyer » une voiture pas encore exportee : on l'envoie des qu'elle est prete
+                JOB["etape"] = "Envoi dans Blender et nettoyage"
                 for code in JOB["apres"]:
                     r = envoyer(code, (JOB.get("apres_decals") or {}).get(code, 0)); JOB["log"].append("[envoi] %s : %s" % (code, "ok" if r.get("ok") else r.get("erreur")))
         except Exception as e:
             JOB["log"].append("ERREUR : %s" % e); JOB["fin"] = "erreur"
-        JOB["running"] = False; _CARS["t"] = 0.0          # fin de tâche : la liste des voitures « faites » change
+        JOB["etape"] = ""; JOB["running"] = False; _CARS["t"] = 0.0          # fin de tâche : la liste des voitures « faites » change
     threading.Thread(target=go, daemon=True).start(); return True
 
 def sc(nom): return os.path.join(CFG["tools"], "scripts", nom)
@@ -599,6 +665,7 @@ def envoi_objets(cat, codes, variantes=None):
         if cat in ("antennes", "toppers"): msg["attacher"] = "antenne" if cat == "antennes" else "chapeau"     # se pose sur la voiture sélectionnée / la dernière importée
         r = pont(msg) if os.path.isfile(b) else {"ok": False, "erreur": "introuvable"}
         (ok if r and r.get("ok") else err).append(l if r and r.get("ok") else "%s : %s" % (l, (r or {}).get("erreur")))
+        if r and r.get("ok"): nettoyer_apres_envoi(os.path.join(CFG[cat_de(cat)], l))
     return ok, err
 
 def code_de(dossier):
@@ -664,7 +731,7 @@ class H(BaseHTTPRequestHandler):
                                "miniatures_ok": os.path.isfile(os.path.join(CFG["miniatures"], "Index des voitures.csv")),
                                "pont_ok": bool(pg and pg.get("ok")), "pont_info": (pg or {}).get("fichier", "")})
         if u.path == "/api/cars": return self._json(cars())
-        if u.path == "/api/job": return self._json({k: JOB[k] for k in ("running", "nom", "done", "total", "fin")} | {"log": JOB["log"][-60:]})
+        if u.path == "/api/job": return self._json({k: JOB.get(k) for k in ("running", "nom", "done", "total", "fin", "etape")} | {"log": JOB["log"][-60:]})
         if u.path == "/api/balles": return self._json(balles(q.get("cat", ["balles"])[0]))
         if u.path == "/balleimg":
             f, ct = image_objet(q.get("cat", ["balles"])[0], q.get("l", [""])[0])

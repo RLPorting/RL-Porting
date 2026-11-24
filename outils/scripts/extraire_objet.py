@@ -48,11 +48,18 @@ def main():
         pkg = trouver(code)
         if not pkg: print("%s -> introuvable dans le jeu (erreur)" % code, flush=True); continue
         print("[%d/%d] %s" % (i, len(codes), pkg), flush=True)
+        print("[etape] Export du jeu : %s" % pkg, flush=True)
         if not os.path.isfile(os.path.join(dec, pkg + ".upk")):
             subprocess.run([sys.executable, "-I", SC + r"\unpack_rl.py", pkg + ".upk"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if not os.path.isfile(os.path.join(dec, pkg + ".upk")): print("%s -> illisible (cle manquante) (erreur)" % pkg, flush=True); continue
         subprocess.run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + dec, "-out=" + exp, "-export", pkg], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print("[etape] Construction : %s" % pkg, flush=True)
         r = subprocess.run([BLENDER, "-b", "--factory-startup", "--python", SC + "\\" + script, "--", exp, sortie, pkg], env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        import shutil as _shutil                                           # mode léger (2026-11-24) : l'export brut et le paquet déchiffré ne servent qu'à la construction
+        for d_ in os.listdir(exp):
+            if d_.lower() == pkg.lower(): _shutil.rmtree(os.path.join(exp, d_), ignore_errors=True)
+        try: os.remove(os.path.join(dec, pkg + ".upk"))
+        except OSError: pass
         res = [l for l in r.stdout.splitlines() if l.startswith("ROUE")]
         print("%s -> %s (construit)" % (pkg, res[-1][:120] if res else "aucun resultat"), flush=True); ok += 1
     print("TERMINE %d / %d" % (ok, len(codes)), flush=True)

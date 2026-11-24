@@ -97,6 +97,11 @@ for r in rows:
                     tg.sort(key=lambda f: (0 if "tthumbnail" in f.lower() else 1, f.lower()))
                     if tg: icones[os.path.splitext(p)[0]] = os.path.join(et, "Texture2D", tg[0])
                 idx, ign = decals_voiture.fabriquer(code, tier, ddec, exports, 1024, noms_decal, icones)
+                import shutil as _shutil                                   # mode léger (2026-11-24) : exports et paquets déchiffrés des skins supprimés
+                for ed_ in exports: _shutil.rmtree(ed_, ignore_errors=True)
+                for p_ in pk:
+                    try: os.remove(os.path.join(DEC, p_))
+                    except OSError: pass
                 st.update(etat="ok", paquets=len(pk), sans_cle=sans_cle, decals=len(idx), ignores=len(ign))
                 if idx and not AVANT:                                              # reconstruire le .blend avec l'emplacement de decalcomanie
                     run([PY, "-I", BASE + r"\scripts\lote.py", sortie, "--force", code])

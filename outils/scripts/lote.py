@@ -60,6 +60,28 @@ if not os.path.isdir(os.path.join(ROUE_DEFAUT, "StaticMesh3")):
                 if d.lower() == "wheel_oemplus_sf" and d != "wheel_oemplus_SF": os.rename(os.path.join(EXP, d), ROUE_DEFAUT)
     print("roue par defaut :", "ok" if os.path.isdir(os.path.join(ROUE_DEFAUT, "StaticMesh3")) else "ECHEC (voitures sans roues)", flush=True)
 
+# roue OEM+ de la bibliothèque (roue de base de toutes les voitures, gardée en mode léger) : construite une fois si absente
+import glob as _glob, shutil as _shutil
+ROUES_BIB = os.path.join(os.path.dirname(os.path.abspath(sortie)), "Roues")
+if not _glob.glob(os.path.join(_glob.escape(ROUES_BIB), "*(wheel_oemplus_SF)", "*.blend")):
+    print("[etape] Roue de base (OEM+)", flush=True)
+    run([PY, "-I", BASE + r"\scripts\extraire_objet.py", "roues", ROUES_BIB, "wheel_oemplus_SF"], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=1800)
+
+def decals_a_refaire(dossier):
+    """mode léger : seules la liste et les vignettes des décals restent après l'envoi -> images à refaire si elles manquent"""
+    j = os.path.join(dossier, "decals", "decals.json")
+    if not os.path.exists(j): return True
+    try: dd = json.load(open(j, encoding="utf-8")).get("decals", [])
+    except Exception: return True
+    return any(not os.path.exists(os.path.join(dossier, "decals", "decal_%04d.png" % x["n"])) for x in dd)
+
+def menage_export(ed, pk):
+    """mode léger (2026-11-24) : l'export brut du jeu et le paquet déchiffré ne servent qu'à la construction"""
+    if os.path.basename(ed).lower() == "wheel_oemplus_sf": return
+    _shutil.rmtree(ed, ignore_errors=True)
+    try: os.remove(os.path.join(DEC, pk))
+    except OSError: pass
+
 rap = open(BASE + r"\lote_rapport.jsonl", "a", encoding="utf-8")
 VERROU_EXPORT = threading.Lock(); VERROU_SORTIE = threading.Lock()
 
@@ -83,6 +105,7 @@ def traiter(r):
             else:
                 ed = os.path.join(EXP, os.path.splitext(pk)[0])
                 with VERROU_EXPORT:                                       # une seule extraction a la fois
+                    print("[etape] Export du jeu : %s" % nom, flush=True)
                     if not os.path.exists(os.path.join(DEC, pk)):
                         env = dict(os.environ, RL_OUT=DEC)
                         res = run([PY, "-I", BASE + r"\scripts\unpack_rl.py", pk], env=env)
@@ -94,16 +117,19 @@ def traiter(r):
                         if not os.path.isdir(os.path.join(ed, "SkeletalMesh3")): st["etat"] = "export sans mesh"
                         elif code.lower() in COMMUN and not os.path.exists(MARQUEUR_COMMUN):      # materiaux partages du paquet Startup.upk, prepares une fois
                             run([PY, "-I", BASE + r"\scripts\preparer_commun.py"], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=1800)
-                        if st["etat"] == "?" and "--sans-decals" not in sys.argv and not os.path.exists(os.path.join(dossier, "decals", "decals.json")):
+                        if st["etat"] == "?" and "--sans-decals" not in sys.argv and decals_a_refaire(dossier):
                             # décalcomanies préparées AVANT la construction : la voiture sort directement avec son menu de décals (bêta 2026-11-17)
-                            run([PY, "-I", BASE + r"\scripts\lote_decals.py", sortie, "--avant-construction", code],
+                            print("[etape] Décalcomanies : %s" % nom, flush=True)
+                            run([PY, "-I", BASE + r"\scripts\lote_decals.py", sortie, "--avant-construction", "--force", code],
                                 env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL, RL_MINIATURES=MINIA), timeout=1800)
                 if st["etat"] == "?":                                     # construction Blender : en parallele
+                    print("[etape] Construction : %s" % nom, flush=True)
                     mini = os.path.join(MINIA, "%s (%s).png" % (nom, code))
                     res = run([BLENDER, "-b", "--factory-startup", "--python", BASE + r"\scripts\construire_voiture.py", "--", ed, code, nom, dossier] + ([mini] if os.path.exists(mini) else []))
                     m = re.search(r"RAPPORT_JSON (.*)", res.stdout)
                     if m and os.path.exists(blend):
                         rp = json.loads(m.group(1)); st["etat"] = "ok"; st["materiaux"] = [x["type"] for x in rp["materiaux"]]
+                        menage_export(ed, pk)
                         st["roues"] = len(rp.get("roues") or []); st["manquantes"] = len(rp["manquantes"])
                     else: st["etat"] = "blender echoue"; st["err"] = (res.stdout + res.stderr)[-300:]
         if apercu and st["etat"] in ("ok", "deja fait") and os.path.exists(blend) and (force or not os.path.exists(os.path.join(dossier, "apercu.png"))):

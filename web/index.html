@@ -660,7 +660,7 @@ async function poll(){
   JOB=await j('/api/job');
   const pct=JOB.total?Math.min(100,Math.round(JOB.done/JOB.total*100)):0;
   $('#jbar').style.width=(JOB.running?pct:(JOB.fin?100:0))+'%';
-  $('#jtxt').textContent=JOB.running?`${JOB.nom} — ${JOB.done}/${JOB.total}`:(JOB.fin?`${JOB.nom} : terminé (${JOB.fin})`:'Aucune tâche en cours.');
+  $('#jtxt').textContent=JOB.running?`${JOB.nom} — ${JOB.etape?JOB.etape+' — ':''}${JOB.done}/${JOB.total}`:(JOB.fin?`${JOB.nom} : terminé (${JOB.fin})`:'Aucune tâche en cours.');
   $('#bStop').style.display=JOB.running?'':'none';
   const l=$('#logbox'),tx=JOB.log.join('\n');if(l.textContent!==tx){l.textContent=tx;l.scrollTop=l.scrollHeight}   /* journal redessiné seulement s'il change */
   if(wasRunning&&!JOB.running){Object.keys(LISTES).forEach(k=>delete LISTES[k]);await load()}
@@ -739,7 +739,8 @@ $('#bTenue').onclick=async()=>{
   const r=await j('/api/send_tenue',{voiture:TENUE.voiture,roues:TENUE.roues,antennes:TENUE.antennes,toppers:TENUE.toppers,decal:TENUE.decal||0,peinture:TENUE.peinture,variantes:TVAR});
   if(!r.ok){$('#tinfo').textContent='';toast(r.erreur||'Échec',8000);return}
   const p=['Envoyé dans Blender : '+r.envoye.join(', ')];
-  if(r.manquants.length)p.push('pas encore extrait du jeu : '+r.manquants.join(', ')+' (envoie-le une fois depuis son onglet)');
+  if(r.export_lance){$('#tinfo').textContent='';toast('Construction de la tenue ('+r.a_exporter.join(', ')+') : elle partira toute seule dans Blender (voir le Journal)',9000);poll();return}
+  if(r.manquants.length)p.push('pas encore extrait du jeu : '+r.manquants.join(', '));
   if(r.erreurs.length)p.push('erreurs : '+r.erreurs.join(' | '));
   $('#tinfo').textContent='';toast(p.join(' — '),9000)};
 

@@ -380,15 +380,36 @@ def _executer(data, racines):
             return {"ok": False, "erreur": "refusé : fichier hors de la bibliothèque RL Porting"}
     if act == "ping":
         return {"ok": True, "blender": bpy.app.version_string, "fichier": os.path.basename(bpy.data.filepath) or "(non enregistré)", "capacites": ["lot"]}
-    if act == "importer":
-        return importer(data.get("blend", ""), data.get("collection", ""), data.get("variante"), bool(data.get("toutes")), data.get("attacher"), data.get("voiture"))
     if act == "peinture":
         return poser_peinture(data.get("collection", ""), data.get("peinture") or {})
-    if act == "roues":
-        return poser_roues(data.get("collection", ""), data.get("blend", ""))
-    if act == "decal":
-        return poser_decal(data.get("collection", ""), data.get("png", ""))
-    return {"ok": False, "erreur": "action inconnue"}
+    if act not in ("importer", "roues", "decal"):
+        return {"ok": False, "erreur": "action inconnue"}
+    avant = set(bpy.data.images.keys())
+    if act == "importer":
+        r = importer(data.get("blend", ""), data.get("collection", ""), data.get("variante"), bool(data.get("toutes")), data.get("attacher"), data.get("voiture"))
+    elif act == "roues":
+        r = poser_roues(data.get("collection", ""), data.get("blend", ""))
+    else:
+        r = poser_decal(data.get("collection", ""), data.get("png", ""))
+    if r.get("ok"):
+        r["textures_integrees"] = _integrer_textures(avant, data.get("png", ""))
+    return r
+
+
+def _integrer_textures(avant, png=""):
+    """mode léger : les textures arrivées avec l'objet sont intégrées au .blend ouvert (« Pack ») ; l'appli peut ensuite supprimer
+    ce qu'elle a construit, rien ne reste sur le disque"""
+    n = 0
+    for im in list(bpy.data.images):
+        nouveau = im.name not in avant or (png and os.path.normcase(os.path.abspath(bpy.path.abspath(im.filepath))) == os.path.normcase(os.path.abspath(png)))
+        if not nouveau or im.source != "FILE" or im.packed_file is not None:
+            continue
+        try:
+            if os.path.isfile(bpy.path.abspath(im.filepath)):
+                im.pack(); n += 1
+        except Exception as e:
+            print("RL Porting Bridge : texture non intégrée %s (%s)" % (im.name, e))
+    return n
 
 
 def _lot(actions, racines):
