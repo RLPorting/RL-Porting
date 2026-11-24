@@ -492,7 +492,7 @@ async function panneau(){
 }
 function listeDecals(){
   const q=$('#dQ').value.trim().toLowerCase(),cur=DECAL[panCode]||0,L=$('#declist');
-  if(!panDecals.length){majSel('',CARS.find(x=>x.code===panCode)?.etat==='fait'?'Pas de décalcomanie préparée':'Exporte la voiture pour voir ses décalcomanies');L.innerHTML='<div class="empty" style="padding:30px 10px">'+(CARS.find(x=>x.code===panCode)?.etat==='fait'?"Pas de décalcomanies préparées pour cette voiture.":"Exporte d'abord cette voiture pour avoir ses décalcomanies.")+'</div>';return}
+  if(!panDecals.length){majSel('',CARS.find(x=>x.code===panCode)?.etat==='fait'?'Pas de décalcomanie préparée':'Envoie la voiture une fois pour voir ses décalcomanies');L.innerHTML='<div class="empty" style="padding:30px 10px">'+(CARS.find(x=>x.code===panCode)?.etat==='fait'?"Pas de décalcomanies préparées pour cette voiture.":"Envoie cette voiture une fois dans Blender pour avoir la liste de ses décalcomanies.")+'</div>';return}
   const items=[{n:0,nom:'Aucun'}].concat(panDecals.filter(d=>!q||d.nom.toLowerCase().includes(q)));
   L.innerHTML=items.map(d=>`<div class="dec ${d.n===cur?'on':''}" data-n="${d.n}">`+(d.n?`<img loading="lazy" decoding="async" src="/decalmini?code=${encodeURIComponent(panCode)}&n=${d.n}&w=64" alt="">`:'<div class="aucun">✕</div>')+`<b>${d.nom}</b><i>${d.n?(d.qualite||'—'):'&nbsp;'}</i></div>`).join('');
   const dc=panDecals.find(d=>d.n===cur);

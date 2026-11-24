@@ -24,7 +24,8 @@ sys.path.insert(0, BASE + r"\scripts")
 import decals_voiture
 
 args = sys.argv[1:]; sortie = args.pop(0); force = "--force" in args; codes = [a for a in args if not a.startswith("--")]
-AVANT = "--avant-construction" in args      # appelé par lote.py juste avant de construire la voiture : elle n'existe pas encore, et lote.py la construit ensuite
+AVANT = "--avant-construction" in args
+DECAL_N = int(next((a.split("=", 1)[1] for a in args if a.startswith("--decal=")), "0") or 0)     # mode léger : seulement ce décal      # appelé par lote.py juste avant de construire la voiture : elle n'existe pas encore, et lote.py la construit ensuite
 os.makedirs(DEC, exist_ok=True); os.makedirs(EXP, exist_ok=True)
 
 def run(cmd, env=None, timeout=1800):
@@ -62,26 +63,35 @@ for r in rows:
     dossier = os.path.join(sortie, label); blend = os.path.join(dossier, label + ".blend"); ddec = os.path.join(dossier, "decals")
     st = {"code": code, "nom": nom, "t": time.strftime("%H:%M:%S")}; t0 = time.time()
     try:
-        if not os.path.exists(blend) and not AVANT: continue                      # la voiture n'est pas construite
-        if os.path.exists(os.path.join(ddec, "decals.json")) and not force: st["etat"] = "deja fait"
-        else:
+        if DECAL_N:                                                                # un seul décal, celui demandé à l'envoi (mode léger, 2026-11-24)
+            dj = json.load(open(os.path.join(ddec, "decals.json"), encoding="utf-8"))
+            e_ = next((x for x in dj.get("decals", []) if int(x["n"]) == DECAL_N), None)
+            if e_ is None: st["etat"] = "decal %d inconnu" % DECAL_N
+            else:
+                pq = dispo.get((e_["paquet"] + ".upk").lower())
+                if not pq: st["etat"] = "paquet absent du jeu"
+                else:
+                    if not os.path.exists(os.path.join(DEC, pq)):
+                        run([PY, "-I", BASE + r"\scripts\unpack_rl.py", pq], env=dict(os.environ, RL_OUT=DEC, RL_TOOLS=BASE, RL_COOKED=RL))
+                    ed = os.path.join(EXP, os.path.splitext(pq)[0])
+                    if os.path.exists(os.path.join(DEC, pq)) and not os.path.isdir(ed):
+                        run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap", pq])
+                    base, tier = base_et_tier(code)
+                    kind, raison = decals_voiture.fabriquer_un(tier, ddec, ed, DECAL_N) if os.path.isdir(ed) else (None, "export impossible (cle ?)")
+                    import shutil as _shutil
+                    _shutil.rmtree(ed, ignore_errors=True)
+                    try: os.remove(os.path.join(DEC, pq))
+                    except OSError: pass
+                    st.update(etat="ok" if kind else "pas de dessin : %s" % raison, decal=DECAL_N, type=kind)
+        elif os.path.exists(os.path.join(ddec, "decals.json")) and not force: st["etat"] = "deja fait"
+        else:                                                                       # liste + vignettes seulement : aucun skin exporté
             base, tier = base_et_tier(code)
             pk = {f for f in skins_all if f.lower().startswith("skin_%s_" % base)}
             pk |= {dispo[p + "_sf.upk"] for p in par_voiture.get(nom.lower(), []) if (p + "_sf.upk") in dispo and "_t_sf" not in p}
             pk = sorted(pk, key=str.lower)
             if not pk: st["etat"] = "aucun skin"
             else:
-                a_decrypter = [p for p in pk if not os.path.exists(os.path.join(DEC, p))]
-                for i in range(0, len(a_decrypter), 120):
-                    run([PY, "-I", BASE + r"\scripts\unpack_rl.py"] + a_decrypter[i:i + 120], env=dict(os.environ, RL_OUT=DEC, RL_TOOLS=BASE, RL_COOKED=RL))
-                exports, sans_cle = [], 0
-                for p in pk:
-                    if not os.path.exists(os.path.join(DEC, p)): sans_cle += 1; continue
-                    ed = os.path.join(EXP, os.path.splitext(p)[0])
-                    if not os.path.isdir(os.path.join(ed, "MaterialInstanceConstant")) and not os.path.isdir(os.path.join(ed, "Texture2D")):
-                        run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap", p])
-                    if os.path.isdir(ed): exports.append(ed)
-                # icones officielles du jeu : skin_x_T_SF.upk -> *_TThumbnail.tga
+                # icônes officielles du jeu : skin_x_T_SF.upk -> *_TThumbnail.tga (petites, gardées en cache)
                 icones = {}
                 t_pk = [(p, p.replace("_SF.upk", "_T_SF.upk")) for p in pk]
                 t_pk = [(p, dispo[t.lower()]) for p, t in t_pk if t.lower() in dispo]
@@ -96,15 +106,26 @@ for r in rows:
                     tg = [f for f in (os.listdir(os.path.join(et, "Texture2D")) if os.path.isdir(os.path.join(et, "Texture2D")) else []) if "thumb" in f.lower() and f.lower().endswith(".tga")]
                     tg.sort(key=lambda f: (0 if "tthumbnail" in f.lower() else 1, f.lower()))
                     if tg: icones[os.path.splitext(p)[0]] = os.path.join(et, "Texture2D", tg[0])
-                idx, ign = decals_voiture.fabriquer(code, tier, ddec, exports, 1024, noms_decal, icones)
-                import shutil as _shutil                                   # mode léger (2026-11-24) : exports et paquets déchiffrés des skins supprimés
-                for ed_ in exports: _shutil.rmtree(ed_, ignore_errors=True)
-                for p_ in pk:
-                    try: os.remove(os.path.join(DEC, p_))
-                    except OSError: pass
-                st.update(etat="ok", paquets=len(pk), sans_cle=sans_cle, decals=len(idx), ignores=len(ign))
-                if idx and not AVANT:                                              # reconstruire le .blend avec l'emplacement de decalcomanie
-                    run([PY, "-I", BASE + r"\scripts\lote.py", sortie, "--force", code])
+                os.makedirs(os.path.join(ddec, "mini"), exist_ok=True)
+                for f_ in os.listdir(ddec):
+                    if re.match(r"decal_\d+\.png$", f_): os.remove(os.path.join(ddec, f_))
+                index = []
+                for n_, p in enumerate(pk, 1):
+                    pq = os.path.splitext(p)[0]
+                    info = noms_decal.get(pq.lower().replace("_sf", ""), pq.replace("_SF", ""))
+                    nom_aff = info["nom"] if isinstance(info, dict) else info
+                    ql = decals_voiture.QUALITE.get(info.get("qualite", ""), info.get("qualite", "")) if isinstance(info, dict) else ""
+                    dest = os.path.join(ddec, "mini", "decal_%04d.png" % n_); ico = icones.get(pq)
+                    ok_ico = False
+                    if ico:
+                        try: decals_voiture.icone_vers_mini(ico, dest); ok_ico = True
+                        except Exception: pass
+                    if not ok_ico:
+                        decals_voiture.Image.new("RGB", (160, 160), (26, 29, 36)).save(dest)
+                    index.append({"n": n_, "nom": nom_aff, "qualite": ql, "paquet": pq, "type": "", "icone": ok_ico})
+                json.dump({"code": code, "tier": tier, "taille": 1024, "version": 2, "decals": index, "ignores": []},
+                          open(os.path.join(ddec, "decals.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+                st.update(etat="ok", paquets=len(pk), decals=len(index))
     except Exception as e:
         st["etat"] = "exception: %s" % str(e)[:150]
     st["sec"] = round(time.time() - t0, 1)

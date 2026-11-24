@@ -460,11 +460,27 @@ def decals_de(code):
     try: return json.load(open(j, encoding="utf-8")), d
     except Exception: return None, d
 
+def preparer_decal(code, n):
+    """mode léger (2026-11-24) : seul le décal demandé est fabriqué, au moment de l'envoi (export d'un seul skin) -> chemin du .png ou None"""
+    c, lb, blend = blend_de(code)
+    if not c or int(n) <= 0: return None
+    png = os.path.join(CFG["output"], lb, "decals", "decal_%04d.png" % int(n))
+    if not os.path.isfile(png):
+        JOB["etape"] = "Décalcomanie" if JOB.get("running") else JOB.get("etape", "")
+        try:
+            subprocess.run([CFG["python"], "-I", sc("lote_decals.py"), CFG["output"], "--decal=%d" % int(n), code], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=env_outils(), creationflags=BELOW, timeout=900)
+        except Exception: pass
+    return png if os.path.isfile(png) else None
+
 def poser_decal(code, n, collection=None):
-    """n = 0 : retire la decalcomanie ; sinon pose decal_000n.png sur la voiture dans Blender."""
+    """n = 0 : retire la decalcomanie ; sinon fabrique (si besoin) puis pose decal_000n.png sur la voiture dans Blender."""
     c, lb, blend = blend_de(code)
     if not c: return {"ok": False, "erreur": "voiture inconnue"}
-    png = os.path.join(CFG["output"], lb, "decals", "decal_%04d.png" % int(n)) if int(n) > 0 else ""
+    png = ""
+    if int(n) > 0:
+        png = preparer_decal(code, n)
+        if not png: return {"ok": False, "erreur": "ce skin n'a pas de dessin utilisable comme décalcomanie"}
     r = pont({"action": "decal", "collection": collection or lb, "png": png})
     return r if r is not None else {"ok": False, "erreur": "Blender ne répond pas"}
 
@@ -518,7 +534,9 @@ def _tenue_en_lot(b, blend, lb, c):
     actions, etiq, manque = [{"action": "importer", "blend": blend, "collection": lb}], ["voiture"], []
     dec = int(b.get("decal") or 0)
     if dec > 0:
-        actions.append({"action": "decal", "collection": "$collection", "png": os.path.join(CFG["output"], lb, "decals", "decal_%04d.png" % dec)}); etiq.append("décal")
+        png_ = preparer_decal(b.get("voiture"), dec)
+        if png_: actions.append({"action": "decal", "collection": "$collection", "png": png_}); etiq.append("décal")
+        else: manque.append("décal")
     pe = b.get("peinture")
     if isinstance(pe, dict) and (pe.get("c") or pe.get("metal") is not None or pe.get("vernis") is not None):
         actions.append({"action": "peinture", "collection": "$collection", "peinture": pe}); etiq.append("peinture")
@@ -787,7 +805,8 @@ class H(BaseHTTPRequestHandler):
                 r = envoyer(c, dec.get(c, 0)); (envoyees if r.get("ok") else erreurs).append(c if r.get("ok") else "%s : %s" % (c, r.get("erreur")))
             lance = False
             if manquants:
-                cmd = [CFG["python"], "-I", sc("lote.py"), CFG["output"], "--workers=%d" % nb_workers()]      # plus d'aperçu rendu : la miniature officielle suffit (2026-11-22) + (["--force"] if any(voiture_perimee(c) for c in manquants) else []) + manquants
+                # plus d'aperçu rendu : la miniature officielle suffit (2026-11-22). Les codes DOIVENT suivre : sans eux, lote.py construit TOUTES les voitures
+                cmd = [CFG["python"], "-I", sc("lote.py"), CFG["output"], "--workers=%d" % nb_workers()] + (["--force"] if any(voiture_perimee(c) for c in manquants) else []) + manquants
                 lance = lancer("Export puis envoi de %d voiture(s)" % len(manquants), cmd, len(manquants), apres=manquants, apres_decals=dec)
             return self._json({"ok": True, "envoyees": envoyees, "erreurs": erreurs, "a_exporter": manquants, "export_lance": lance})
         if self.path == "/api/tenue_save":

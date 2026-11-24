@@ -1302,7 +1302,10 @@ def monter_sur_jeu(coll, jeu):
         coins[k] = o.parent_bone[:2] if o.parent_bone[:2] in ("FL", "FR", "BL", "BR") else JEU[k]
     f_loc = 1.0 / s_jeu                                     # unités de l'appli (monde) -> unités du squelette du jeu
     for k, p in coins.items():
-        transfo2(p + "_WheelTranslation_jnt", f"axle_pivot_{k}", "LOCATION", [("z", "y", f_loc)], 1.0, "Suit la suspension")
+        c_ = transfo2(p + "_WheelTranslation_jnt", f"axle_pivot_{k}", "LOCATION", [("z", "y", f_loc)], 1.0, "Suit la suspension")
+        sol_ = float(jp[p + "_WheelTranslation_jnt"].get("sol", 0.0))         # roue descendue jusqu'au sol à l'export (rig_os_du_jeu.poser_au_sol)
+        jp[p + "_WheelTranslation_jnt"].location = (0.0, 0.0, 0.0)            # valeur laissée par l'ancien pilote : sinon le décalage compte deux fois
+        if sol_: c_.to_min_z += sol_; c_.to_max_z += sol_
         if p + "_Disc_jnt" in jb:
             transfo2(p + "_Disc_jnt", f"wheel_disc_{k}", "ROTATION", [("y", "z", -1.0)], math.pi / 2, "Suit la rotation")
         if k.startswith("fr") and p + "_Pivot_jnt" in jb:

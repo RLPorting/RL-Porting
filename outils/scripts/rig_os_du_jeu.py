@@ -65,7 +65,8 @@ def commandes(arm):
     for p in COINS:
         if p + "_Disc_jnt" in noms: pb[p + "_Disc_jnt"].rotation_mode = "XYZ"; _drv(pb, p + "_Disc_jnt", "rotation_euler", 1, "v*2*pi", arm, (("v", "Rotation roues"),))
         if p + "_Pivot_jnt" in noms: pb[p + "_Pivot_jnt"].rotation_mode = "XYZ"; _drv(pb, p + "_Pivot_jnt", "rotation_euler", 2, "radians(v)", arm, (("v", "Braquage"),))
-        _drv(pb, p + "_WheelTranslation_jnt", "location", 2, "v*(1-s)/%.6f" % c_cm, arm, (("v", "Suspension " + p), ("s", "Roues au sol")))
+        sol_ = float(pb[p + "_WheelTranslation_jnt"].get("sol", 0.0))           # roue descendue jusqu'au sol (poser_au_sol)
+        _drv(pb, p + "_WheelTranslation_jnt", "location", 2, "v*(1-s)/%.6f%s" % (c_cm, (" + (%.6f)" % sol_) if sol_ else ""), arm, (("v", "Suspension " + p), ("s", "Roues au sol")))
     P = {p: B[p + "_WheelTranslation_jnt"].head_local.copy() for p in COINS}
     xF = (P["FL"].x + P["FR"].x) / 2; xB = (P["BL"].x + P["BR"].x) / 2; yA = (P["FL"].y + P["BL"].y) / 2; yB = (P["FR"].y + P["BR"].y) / 2
     mx = sum(p.x for p in P.values()) / 4; my = sum(p.y for p in P.values()) / 4
@@ -155,6 +156,7 @@ def monter_rig(corps, chemin_psk, nom_squelette=None):
         os_roue = p + "_Disc_jnt" if p + "_Disc_jnt" in noms else p + "_WheelTranslation_jnt"
         o.parent = arm; o.parent_type = "BONE"; o.parent_bone = os_roue; o.matrix_world = mw; accroche[o.name] = os_roue
     bras, amort = commandes(arm)
+    sol = poser_au_sol(arm)
     # lumières : case « Lumières automatiques (rig) » dans le panneau du châssis, nœuds pilotés dans le groupe
     lum = []
     for s_ in corps.material_slots:
@@ -162,12 +164,45 @@ def monter_rig(corps, chemin_psk, nom_squelette=None):
         if not m or not m.node_tree: continue
         for g in [n for n in m.node_tree.nodes if n.type == "GROUP" and n.node_tree]:
             lum += brancher_lumieres(m.node_tree, g, arm, m.name)
-    return {"squelette": arm.name, "os": len(os_), "groupes_poids": len(vg), "miroir": miroir, "roues": accroche, "bras": bras,
+    return {"squelette": arm.name, "sol_cm": sol, "os": len(os_), "groupes_poids": len(vg), "miroir": miroir, "roues": accroche, "bras": bras,
             "amortisseurs": amort, "lumieres": lum, "drivers": len(arm.animation_data.drivers) if arm.animation_data else 0}
 
 
 LUMIERES = (("Force feux arrière", "Frein"), ("Force boost", "Boost"))
 CASE_LUMIERES = "Lumières automatiques (rig)"
+
+
+def _bas_roues(arm):
+    """{coin : z monde du bas de la roue} (roues liées aux os du squelette, maillage évalué)"""
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+    out = {}
+    for o in [o for o in bpy.data.objects if o.parent == arm and o.parent_type == "BONE" and o.type == "MESH" and o.parent_bone[:2] in COINS]:
+        oe = o.evaluated_get(dg); me = oe.to_mesh()
+        if len(me.vertices): out[o.parent_bone[:2]] = min((oe.matrix_world @ v.co).z for v in me.vertices)
+        oe.to_mesh_clear()
+    return out
+
+
+def poser_au_sol(arm):
+    """Dans le jeu, la suspension descend chaque roue jusqu'au sol ; sur les os au repos, une roue peut flotter (Octane : avant 2,5 cm, Dominus 5,8 cm,
+    Fennec : arrière 1,4 cm). On descend la suspension de chaque roue qui flotte jusqu'au bas de la plus basse (décalage retenu dans pose.bones[…]["sol"],
+    repris par le rig de l'appli) : roue, disque et bras suivent, la taille des roues reste celle du jeu. -> {coin : cm descendus}"""
+    bas = _bas_roues(arm)
+    if len(bas) < 2: return {}
+    sol = min(bas.values()); pb = arm.pose.bones; K = arm.matrix_world.to_scale()[0] or 1.0
+    fc = {f.data_path: f for f in (arm.animation_data.drivers if arm.animation_data else []) if f.array_index == 2}
+    fait = {}
+    for coin, z in bas.items():
+        ecart = z - sol
+        f = fc.get('pose.bones["%s_WheelTranslation_jnt"].location' % coin)
+        if ecart < 0.002 or f is None: continue
+        base = f.driver.expression.split(" + (")[0]
+        for signe in (-1.0, 1.0):                              # sens de l'axe local de l'os vérifié à la mesure
+            pb[coin + "_WheelTranslation_jnt"]["sol"] = signe * ecart / K
+            f.driver.expression = base + " + (%.6f)" % (signe * ecart / K); f.driver.is_valid = True
+            if abs(_bas_roues(arm).get(coin, z) - sol) < 0.002: break
+        fait[coin] = round(ecart * 100, 1)
+    return fait
 
 
 def brancher_lumieres(nt, gn, arm, nom_mat=""):

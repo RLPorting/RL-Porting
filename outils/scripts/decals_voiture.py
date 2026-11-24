@@ -80,6 +80,23 @@ def dessin(trouve, nom_mic, pkg, tex_dir, tier, taille, n):
     out = Image.new("RGBA", S.size, rgb + (255,)); out.putalpha(a)
     return out, "forme", None
 
+def fabriquer_un(tier, sortie, ed, n, taille=1024):
+    """un seul décal (mode léger, 2026-11-24) : export `ed` d'UN paquet de skin -> sortie/decal_000n.png ; -> (type, None) ou (None, raison)"""
+    pkg = os.path.basename(ed); tex_dir = os.path.join(ed, "Texture2D"); mic_dir = os.path.join(ed, "MaterialInstanceConstant")
+    if not os.path.isdir(mic_dir): return None, "pas de MIC"
+    cands = []
+    for f in sorted(os.listdir(mic_dir)):
+        if f.endswith(".props.txt"):
+            mic = lire_mic(os.path.join(mic_dir, f))
+            if "1_Diffuse_Skin" in mic["tex"] or "Skin" in mic["tex"]: cands.append((f[:-len(".props.txt")], mic))
+    if not cands: return None, "pas de parametre de skin"
+    raison = None
+    for nom_mic, trouve in cands:
+        out, kind, raison = dessin(trouve, nom_mic, pkg, tex_dir, tier, taille, n)
+        if out is not None:
+            os.makedirs(sortie, exist_ok=True); out.save(os.path.join(sortie, "decal_%04d.png" % n)); return kind, None
+    return None, raison
+
 def fabriquer(code, tier, sortie, exports, taille=1024, noms=None, icones=None):
     """noms : {paquet_sans_sf : Product | {'nom':..,'qualite':..}} ; icones : {nom_paquet_export : chemin_tga_icone}."""
     os.makedirs(sortie, exist_ok=True)

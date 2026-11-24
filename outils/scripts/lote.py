@@ -117,10 +117,10 @@ def traiter(r):
                         if not os.path.isdir(os.path.join(ed, "SkeletalMesh3")): st["etat"] = "export sans mesh"
                         elif code.lower() in COMMUN and not os.path.exists(MARQUEUR_COMMUN):      # materiaux partages du paquet Startup.upk, prepares une fois
                             run([PY, "-I", BASE + r"\scripts\preparer_commun.py"], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=1800)
-                        if st["etat"] == "?" and "--sans-decals" not in sys.argv and decals_a_refaire(dossier):
+                        if st["etat"] == "?" and "--sans-decals" not in sys.argv and not os.path.exists(os.path.join(dossier, "decals", "decals.json")):
                             # décalcomanies préparées AVANT la construction : la voiture sort directement avec son menu de décals (bêta 2026-11-17)
-                            print("[etape] Décalcomanies : %s" % nom, flush=True)
-                            run([PY, "-I", BASE + r"\scripts\lote_decals.py", sortie, "--avant-construction", "--force", code],
+                            print("[etape] Liste des décalcomanies : %s" % nom, flush=True)          # seulement la liste et les vignettes ; le décal choisi est fait à l'envoi
+                            run([PY, "-I", BASE + r"\scripts\lote_decals.py", sortie, "--avant-construction", code],
                                 env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL, RL_MINIATURES=MINIA), timeout=1800)
                 if st["etat"] == "?":                                     # construction Blender : en parallele
                     print("[etape] Construction : %s" % nom, flush=True)
