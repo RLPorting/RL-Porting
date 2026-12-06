@@ -16,15 +16,32 @@ WHEEL_EXPORT = _TOOLS + r"\export_voitures\wheel_oemplus_SF"
 EXP_COMMUN = _TOOLS + r"\export_commun\Startup"          # materiaux/textures partages du paquet Startup.upk (Octane...) : voir preparer_commun.py
 ECH = 0.01
 
+# ------------------------------------------------------------------ calcul rapide (numpy, au bit près) : voir rl_calcul.py
+def _rapide():
+    """module rl_calcul si le script appelant a mis RL_RAPIDE = True (construire_voiture.py) et que numpy est là ; sinon None = boucles d'origine"""
+    if not globals().get("RL_RAPIDE"): return None
+    try:
+        if SC not in sys.path: sys.path.insert(0, SC)
+        import rl_calcul
+        return rl_calcul
+    except Exception as e:
+        print("calcul rapide indisponible :", e); return None
+
 # ------------------------------------------------------------------ lecture PSK / PSKX
 def lire_psk(path):
     dd = open(path, "rb").read(); ps = 0; ch = {}
     while ps + 32 <= len(dd):
         nm = dd[ps:ps + 20].split(b"\0")[0].decode("ascii", "replace")
         fl, sz, ct = struct.unpack_from("<iii", dd, ps + 20); ps += 32; ch[nm] = (ps, sz, ct); ps += sz * ct
-    p, s, c = ch["PNTS0000"]; P = [struct.unpack_from("<fff", dd, p + i * 12) for i in range(c)]
-    p, s, c = ch["VTXW0000"]; W = [struct.unpack_from("<HHffB", dd, p + i * s) for i in range(c)]
-    p, s, c = ch["FACE0000"]; F = [struct.unpack_from("<HHHBBI", dd, p + i * s) for i in range(c)]
+    rc = _rapide()
+    if rc is not None:
+        P = rc.tableau(dd, ch["PNTS0000"], ("<f4", "<f4", "<f4"), (0, 4, 8), 12)
+        W = rc.tableau(dd, ch["VTXW0000"], ("<u2", "<u2", "<f4", "<f4", "u1"), (0, 2, 4, 8, 12))
+        F = rc.tableau(dd, ch["FACE0000"], ("<u2", "<u2", "<u2", "u1", "u1", "<u4"), (0, 2, 4, 6, 7, 8))
+    else:
+        p, s, c = ch["PNTS0000"]; P = [struct.unpack_from("<fff", dd, p + i * 12) for i in range(c)]
+        p, s, c = ch["VTXW0000"]; W = [struct.unpack_from("<HHffB", dd, p + i * s) for i in range(c)]
+        p, s, c = ch["FACE0000"]; F = [struct.unpack_from("<HHHBBI", dd, p + i * s) for i in range(c)]
     nmat = ch["MATT0000"][2] if "MATT0000" in ch else 1
     bones = []
     if "REFSKELT" in ch:
@@ -45,8 +62,14 @@ def points_freins(path):
     if "REFSKELT" not in ch or "RAWWEIGHTS" not in ch: return set()
     p, s, c = ch["REFSKELT"]
     os_disque = {i for i in range(c) if re.match(r"(FL|FR|BL|BR)_(Disc|Brakepad)", dd[p + i * s:p + i * s + 64].split(b"\0")[0].decode("ascii", "replace"), re.I)}
+    rc = _rapide()
+    if rc is not None:
+        w, pi, bi = rc.poids_bruts(dd, ch["RAWWEIGHTS"])
+        return set(pi[rc.np.isin(bi, list(os_disque)) & (w > 0.5)].tolist())
     p, s, c = ch["RAWWEIGHTS"]
     return {pi for (w, pi, bi) in (struct.unpack_from("<fii", dd, p + i * s) for i in range(c)) if bi in os_disque and w > 0.5}
+
+_FREINS = {}        # maillage du corps (as_pointer) -> (nb de sommets, indices triés du groupe RL_Freins posé par marquer_freins) : evite de relire les poids un à un
 
 def marquer_freins(body, psk_path):
     """Cree le groupe de sommets « RL_Freins » sur `body` (sommets = points du PSK, meme ordre). Renvoie le nombre de sommets marques."""
@@ -54,20 +77,41 @@ def marquer_freins(body, psk_path):
     pts = [i for i in pts if i < len(body.data.vertices)]
     if "RL_Freins" in body.vertex_groups: body.vertex_groups.remove(body.vertex_groups["RL_Freins"])
     if pts: body.vertex_groups.new(name="RL_Freins").add(pts, 1.0, "REPLACE")
+    _FREINS[body.data.as_pointer()] = (len(body.data.vertices), sorted(pts))
     return len(pts)
 
-def mesh_depuis_psk(nom, P, W, F, nmat, miroir=False):
+def mesh_depuis_psk(nom, P, W, F, nmat, miroir=False, mat_faces=None):
+    """mat_faces = liste (indice de face du PSK -> matériau) à la place de min(mi, nmat - 1) (roues)"""
+    rc = _rapide()
     bm = bmesh.new()
     vv = [bm.verts.new((x * ECH, (y if miroir else -y) * ECH, z * ECH)) for x, y, z in P]
     uvl = bm.loops.layers.uv.new("UVMap")
-    for w0, w1, w2, mi, aux, sg in F:
-        ws = [W[w0], W[w1], W[w2]] if miroir else [W[w2], W[w1], W[w0]]
-        try: f = bm.faces.new([vv[w[0]] for w in ws])
+    if rc is None:
+        for i, (w0, w1, w2, mi, aux, sg) in enumerate(F):
+            ws = [W[w0], W[w1], W[w2]] if miroir else [W[w2], W[w1], W[w0]]
+            try: f = bm.faces.new([vv[w[0]] for w in ws])
+            except ValueError: continue
+            f.material_index = mat_faces[i] if mat_faces is not None else min(mi, max(nmat - 1, 0))
+            for loop, w in zip(f.loops, ws): loop[uvl].uv = (w[2], 1.0 - w[3])
+        me = bpy.data.meshes.new(nom); bm.to_mesh(me); bm.free()
+        for p in me.polygons: p.use_smooth = True
+        return me
+    # même maillage, mêmes faces refusées par bmesh (sommet répété, face déjà là), UV écrites d'un coup après
+    np = rc.np; nouv = bm.faces.new; mmax = max(nmat - 1, 0); garde = []
+    for i, (w0, w1, w2, mi, aux, sg) in enumerate(F):
+        a, b, c = (W[w0][0], W[w1][0], W[w2][0]) if miroir else (W[w2][0], W[w1][0], W[w0][0])
+        try: f = nouv([vv[a], vv[b], vv[c]])
         except ValueError: continue
-        f.material_index = min(mi, max(nmat - 1, 0))
-        for loop, w in zip(f.loops, ws): loop[uvl].uv = (w[2], 1.0 - w[3])
+        f.material_index = mat_faces[i] if mat_faces is not None else min(mi, mmax); garde.append(i)
     me = bpy.data.meshes.new(nom); bm.to_mesh(me); bm.free()
-    for p in me.polygons: p.use_smooth = True
+    if garde:
+        Fa = np.array([f_[:3] for f_ in F], np.int64)[garde]
+        if not miroir: Fa = Fa[:, ::-1]
+        U = np.fromiter((w[2] for w in W), np.float32, len(W)); V = np.fromiter((w[3] for w in W), np.float64, len(W))
+        wd = Fa.ravel(); uv = np.empty((len(wd), 2), np.float32)
+        uv[:, 0] = U[wd]; uv[:, 1] = (1.0 - V[wd]).astype(np.float32)
+        me.uv_layers["UVMap"].data.foreach_set("uv", uv.ravel())
+    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
     return me
 
 def positions_roues(bones):
@@ -178,21 +222,102 @@ def _classer_code(nom, mic):
     return "autre"
 
 # ------------------------------------------------------------------ images (TGA -> PNG dans le dossier de la voiture)
+_PRE = {}       # chemin TGA -> tâche (octets du PNG) lancée par precharger_textures() ; tout reste en mémoire, rien de plus sur disque
+
+def _cle(p):
+    return os.path.normcase(os.path.abspath(p))
+
+def _source_tga(export_dir, nom):
+    for root in (export_dir, WHEEL_EXPORT, EXP_COMMUN):
+        c = os.path.join(root, "Texture2D", nom + ".tga")
+        if os.path.exists(c): return c if os.path.getsize(c) >= 200 else None
+    return None
+
+def _png_module():
+    try:
+        if SC not in sys.path: sys.path.insert(0, SC)
+        import png_rapide
+        return png_rapide
+    except Exception as e:
+        print("png_rapide indisponible (%s) : enregistrement par Blender" % e)
+        return None
+
+def precharger_textures(export_dir):
+    """2026-12-05 : lance tout de suite, sur les autres cœurs, la conversion des textures que la voiture va demander (citées par ses
+    matériaux, biseaux du paquet, jante OEM+) pendant que Blender monte le maillage : image() n'a plus qu'à écrire le PNG.
+    Une texture non prévue passe par le chemin normal ; une prévue pour rien est oubliée (oublier_prechargement)."""
+    pr = _png_module()
+    if pr is None: return 0
+    try: import OpenImageIO
+    except Exception: return 0
+    noms = {"wheel_rl204_D"}
+    md = os.path.join(export_dir, "MaterialInstanceConstant")
+    if os.path.isdir(md):
+        for f in os.listdir(md):
+            if f.endswith(".props.txt"):
+                for l in props(os.path.join(md, f)):
+                    m = re.search(r"Texture2D'([^']*)'", l)
+                    if m: noms.add(m.group(1).split(".")[-1])
+    td = os.path.join(export_dir, "Texture2D")
+    if os.path.isdir(td):
+        noms |= {x[:-4] for x in os.listdir(td) if re.search(r"(bevel_rgb|fx_?masks?(_tier_?\d+)?)\.tga$", x, re.I)}
+    srcs = sorted({s for s in (_source_tga(export_dir, n) for n in noms) if s}, key=os.path.getsize, reverse=True)   # les plus grosses d'abord
+    for s in srcs:
+        k = _cle(s)
+        if k not in _PRE: _PRE[k] = pr.pool_lecture().submit(pr.tga_en_png, s)
+    return len(srcs)
+
+def oublier_prechargement():
+    for t in _PRE.values(): t.cancel()
+    _PRE.clear()
+
+def _png_pret(src):
+    """octets du PNG préparés pour src (attend la tâche ; la fait ici si elle n'a pas encore démarré), ou None"""
+    t = _PRE.pop(_cle(src), None)
+    if t is None: return None
+    try:
+        r = _png_module().tga_en_png(src) if t.cancel() else t.result()
+        return r[0] if r else None
+    except Exception as e:
+        print("texture préparée inutilisable (%s) : %s" % (os.path.basename(src), e))
+        return None
+
+def _png_rapide(im, dst, w, h):
+    """écrit le PNG avec png_rapide.py (mêmes pixels que im.save(), 2x plus vite sur plusieurs cœurs, 2026-12-05).
+    False = cas non couvert (image flottante, profondeur inhabituelle, module absent) : l'appelant garde im.save()."""
+    try:
+        if im.is_float or im.depth not in (24, 32) or tuple(im.size) != (w, h): return False
+        pr = _png_module()
+        if pr is None: return False
+        import numpy as np
+        a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a)
+        pr.ecrire(dst, a, w, h, 4 if im.depth == 32 else 3)
+        return True
+    except Exception as e:
+        print("png_rapide en échec (%s) : enregistrement par Blender" % e)
+        try:
+            if os.path.exists(dst): os.remove(dst)
+        except OSError: pass
+        return False
+
 def image(export_dir, nom_tex, dossier_tex, srgb):
     """nom_tex = 'pkg.Nom' ou 'Nom' ; cherche Nom.tga dans l'export, le copie en PNG, renvoie l'image Blender (ou None)."""
     nom = nom_tex.split(".")[-1]
-    src = None
-    for root in (export_dir, WHEEL_EXPORT, EXP_COMMUN):
-        c = os.path.join(root, "Texture2D", nom + ".tga")
-        if os.path.exists(c): src = c; break
-    if src is None or os.path.getsize(src) < 200: return None
+    src = _source_tga(export_dir, nom)
+    if src is None: return None
     os.makedirs(dossier_tex, exist_ok=True)
     dst = os.path.join(dossier_tex, nom + ".png")
     if not os.path.exists(dst):
-        hdr = open(src, "rb").read(18); w = int.from_bytes(hdr[12:14], "little"); h = int.from_bytes(hdr[14:16], "little")
-        im = bpy.data.images.load(src); im.alpha_mode = "CHANNEL_PACKED"
-        im.scale(w, h)                                  # force le chargement des pixels (identite)
-        im.filepath_raw = dst; im.file_format = "PNG"; im.save(); bpy.data.images.remove(im)
+        data = _png_pret(src)
+        if data is not None:
+            _png_module().ecrire_octets(dst, data)
+        else:
+            hdr = open(src, "rb").read(18); w = int.from_bytes(hdr[12:14], "little"); h = int.from_bytes(hdr[14:16], "little")
+            im = bpy.data.images.load(src); im.alpha_mode = "CHANNEL_PACKED"
+            im.scale(w, h)                                  # force le chargement des pixels (identite)
+            if not _png_rapide(im, dst, w, h):
+                im.filepath_raw = dst; im.file_format = "PNG"; im.save()
+            bpy.data.images.remove(im)
     im = bpy.data.images.load(dst, check_existing=True)
     im.filepath = bpy.path.relpath(dst) if bpy.data.filepath else dst
     im.alpha_mode = "CHANNEL_PACKED"; im.colorspace_settings.name = "sRGB" if srgb else "Non-Color"
@@ -373,9 +498,18 @@ def image_unie(nom, couleur):
         im.colorspace_settings.name = "Non-Color"
     return im
 
+_GRIS = {}         # (fichier, taille, seuil) -> réponse de diffuse_en_gris (la même image est testée deux fois par voiture)
+
 def diffuse_en_gris(im, seuil=0.02):
     """la diffuse de carrosserie est-elle un masque en niveaux de gris (base Octane : blanc = peinture, ~0,24 = garniture, 0,08 = vitres) ?"""
     if im is None: return False
+    cle = (bpy.path.abspath(im.filepath), tuple(im.size), seuil) if im.source == "FILE" and im.filepath and not im.is_dirty else None
+    if cle is not None and cle in _GRIS: return _GRIS[cle]
+    r = _diffuse_en_gris(im, seuil)
+    if cle is not None: _GRIS[cle] = r
+    return r
+
+def _diffuse_en_gris(im, seuil):
     try:
         import numpy as np
         w, h = im.size; a = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(a); a = a.reshape(-1, 4)[::17]
@@ -727,7 +861,9 @@ def poser_roue_validee(roues, blend, dossier_tex):
     me0 = modele.data
     def centre_jante(me):
         """y moyen des sommets de la jante (matériau 0, comme l'ancienne roue : jante 0 / pneu 1)"""
-        ys = [me.vertices[v].co.y for pl in me.polygons if pl.material_index == 0 for v in pl.vertices]
+        rc = _rapide()
+        if rc is not None: ys = rc.co(me)[rc.sommets_des_coins(me)[rc.coins_des_faces(me, rc.materiaux_des_faces(me) == 0)], 1].tolist()
+        else: ys = [me.vertices[v].co.y for pl in me.polygons if pl.material_index == 0 for v in pl.vertices]
         return sum(ys) / len(ys) if ys else 0.0
     c_neuf = centre_jante(me0)
     for o in roues:
@@ -755,6 +891,9 @@ def degager_freins(body, roues, marge=0.005):
     if vg is None: return {}
     bpy.context.view_layer.update()                            # positions des roues tout juste posées (sinon matrix_world = origine)
     mw = body.matrix_world; me = body.data
+    rc = _rapide(); cache = _FREINS.get(me.as_pointer())
+    if rc is not None and cache is not None and cache[0] == len(me.vertices):
+        return _degager_freins_np(rc, body, roues, marge, cache[1])
     fr = [mw @ v.co for v in me.vertices if any(g.group == vg.index and g.weight > .5 for g in v.groups)]
     out = {}
     for o in roues:
@@ -772,6 +911,27 @@ def degager_freins(body, roues, marge=0.005):
             o.location.y += s * d; out[o.name] = round(d * 100, 1)
     return out
 
+def _degager_freins_np(rc, body, roues, marge, idx):
+    """degager_freins en numpy, mêmes nombres au bit près (rl_calcul) ; idx = sommets du groupe RL_Freins (marquer_freins)"""
+    np = rc.np
+    fr = rc.mul_mv(body.matrix_world, rc.co(body.data)[np.array(idx, np.int64)]) if idx else np.zeros((0, 3), np.float32)
+    out = {}
+    for o in roues:
+        m2 = o.data; ow = o.matrix_world
+        if not len(m2.vertices): continue
+        pts = rc.mul_mv(ow, rc.co(m2))
+        cx, cy, cz = (float(v) for v in rc.centre(pts)); s = 1 if cy > 0 else -1
+        R = float(rc.dist_xz(pts, cx, cz).max())
+        jante = pts[rc.sommets_des_coins(m2)[rc.coins_des_faces(m2, rc.materiaux_des_faces(m2) == 0)]]
+        moyeu = (s * jante[:, 1].astype(np.float64))[rc.dist_xz(jante, cx, cz) < 0.15 * R]
+        yf = s * fr[:, 1].astype(np.float64)
+        disque = yf[(yf > 0) & (rc.dist_xz(fr, cx, cz) < 0.95 * R)]
+        if not len(moyeu) or not len(disque): continue
+        d = float(disque.max()) + marge - float(moyeu.max())
+        if d > 0:
+            o.location.y += s * d; out[o.name] = round(d * 100, 1)
+    return out
+
 # ------------------------------------------------------------------ volets de boost (2026-11-21)
 # Certaines voitures ont une plaque mobile devant le boost (os « boost_flap », « boostdoor », « booster »…) : fermée dans le modèle, elle cache
 # la lueur du boost (Valhalla, Azura, Firebird, Mystery Machine…). On range ses sommets dans le groupe « RL_Volet_boost » et un modificateur
@@ -785,13 +945,19 @@ def volets_boost(body, psk_path):
     q, s, c = ch["REFSKELT"]; bones = [dd[q + i * s:q + i * s + 64].split(b"\0")[0].decode("ascii", "replace") for i in range(c)]
     OS = {i for i, b in enumerate(bones) if re.search(r"flap|boost|booster|door", b, re.I)}
     if not OS: return 0
-    q, s, c = ch["RAWWEIGHTS"]; pts = set()
-    for i in range(c):
-        w, pi, bi = struct.unpack_from("<fii", dd, q + i * s)
-        if bi in OS and w > 0.5: pts.add(pi)
+    rc = _rapide()
+    if rc is not None:                                     # mêmes points, ajoutés dans le même ordre
+        w_, p_, b_ = rc.poids_bruts(dd, ch["RAWWEIGHTS"]); pts = set()
+        for pi in p_[np.isin(b_, list(OS)) & (w_ > 0.5)].tolist(): pts.add(pi)
+    else:
+        q, s, c = ch["RAWWEIGHTS"]; pts = set()
+        for i in range(c):
+            w, pi, bi = struct.unpack_from("<fii", dd, q + i * s)
+            if bi in OS and w > 0.5: pts.add(pi)
     me = body.data; mw = body.matrix_world; nv = len(me.vertices); pts = {p for p in pts if p < nv}
     if not pts: return 0
-    xs = [(mw @ v.co).x for v in me.vertices]; xmin, xmax = min(xs), max(xs); Lg = xmax - xmin
+    xs = rc.mul_mv(mw, rc.co(me), (0,))[:, 0].tolist() if rc is not None else [(mw @ v.co).x for v in me.vertices]
+    xmin, xmax = min(xs), max(xs); Lg = xmax - xmin
     bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
     vu = set(); plaques = []
     for v0 in pts:

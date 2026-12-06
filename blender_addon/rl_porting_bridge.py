@@ -247,6 +247,66 @@ def _collection(nom):
     return sorted(cand, key=lambda c: c.name)[-1] if cand else None
 
 
+def decal_forme_blanche(img):
+    """Décal « forme » (dessin d'une seule couleur, posée par l'appli) : l'image est mise en BLANC et sa couleur est rendue (linéaire)
+    pour aller dans « Couleur décal » / « Teinte du décal ». Sinon la teinte multipliait la couleur déjà dans l'image (rouge x vert = noir,
+    2026-12-04). Image en couleurs (vraie image du jeu) : rien ne change, renvoie None."""
+    if img is None: return None
+    c = img.get("rl_forme_couleur_srgb")
+    if c is None:
+        try:
+            import numpy as np
+            a = np.empty(len(img.pixels), dtype=np.float32); img.pixels.foreach_get(a); a = a.reshape(-1, 4)
+            rgb = a[a[:, 3] > 0.05, :3]
+            if not len(rgb) or float(np.abs(rgb - rgb.mean(0)).max()) > 0.02: return None
+            c = [float(x) for x in rgb.mean(0)]
+            if min(c) > 0.98: return None                      # déjà blanche (rien à faire)
+            img["rl_forme_couleur_srgb"] = c
+            a[:, :3] = 1.0
+            img.pixels.foreach_set(a.ravel()); img.update(); img.pack()
+        except Exception as e:
+            print("RL Porting Bridge : décal forme non converti (%s)" % e); return None
+    lin = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c]
+    return (lin[0], lin[1], lin[2], 1.0)
+
+
+BASCULE_DECAL = "Couleur décal (0/1)"
+
+
+def bascule_couleur_decal(nt):
+    """Réglage « Couleur décal (0/1) » dans le groupe de carrosserie (2026-12-04) : 0 = le décal avec ses couleurs de base
+    (image du jeu en couleurs ; forme d'une seule couleur = blanche), 1 = teinté par « Couleur décal » / « Teinte du décal ».
+    Branché sur le facteur du mélange de teinte (Multiplier : 0 = image seule, 1 = image x teinte). Renvoie True s'il est en place."""
+    gi_noms = ("Couleur décal", "Teinte du décal")
+    teinte = None
+    for n in nt.nodes:
+        if n.type == "MIX" and getattr(n, "data_type", "") == "RGBA":
+            for l in nt.links:
+                if l.to_node == n and l.from_node.type == "GROUP_INPUT" and l.from_socket.name in gi_noms:
+                    teinte = n; nom_teinte = l.from_socket.name; break
+        if teinte: break
+    if teinte is None: return False
+    fac = teinte.inputs[0]
+    if fac.is_linked: return any(l.from_socket.name == BASCULE_DECAL for l in fac.links)
+    it = next((i for i in nt.interface.items_tree if getattr(i, "in_out", "") == "INPUT" and i.name == BASCULE_DECAL), None)
+    if it is None:
+        it = nt.interface.new_socket(BASCULE_DECAL, in_out="INPUT", socket_type="NodeSocketInt")
+        it.min_value, it.max_value, it.default_value = 0, 1, 0
+        it.description = "0 : couleurs de base du décal (blanc pour un décal d'une seule couleur) ; 1 : teinté par la couleur à côté"
+        ref = next((i for i in nt.interface.items_tree if getattr(i, "in_out", "") == "INPUT" and i.name == nom_teinte), None)
+        if ref is not None:
+            try:
+                if ref.parent and ref.parent.name: nt.interface.move_to_parent(it, ref.parent, ref.position)
+                else: nt.interface.move(it, ref.position)
+            except Exception: pass
+    gi = nt.nodes.new("NodeGroupInput"); gi.label = BASCULE_DECAL
+    gi.location = (teinte.location.x - 220, teinte.location.y + 120)
+    for o in gi.outputs:
+        o.hide = o.name != BASCULE_DECAL
+    nt.links.new(gi.outputs[BASCULE_DECAL], fac)
+    return True
+
+
 def poser_decal(nom, png):
     """Pose l'image `png` dans l'emplacement « Décal » du materiau de carrosserie de la voiture (png vide = aucune decalcomanie)."""
     col = _collection(nom)
@@ -260,6 +320,7 @@ def poser_decal(nom, png):
         img.alpha_mode = "CHANNEL_PACKED"
         img.colorspace_settings.name = "sRGB"
     vide = bpy.data.images.get("RL décal vide")
+    teinte = decal_forme_blanche(img)
     n = 0
     for o in col.all_objects:
         for slot in o.material_slots:
@@ -272,6 +333,11 @@ def poser_decal(nom, png):
                     for cle_ in ("Opacité du décal", "Décal (0/1)"):      # « Décal (0/1) » : groupe Carrosserie (paillettes)
                         if cle_ in g.inputs:
                             g.inputs[cle_].default_value = 1 if img else 0
+                    for cle_ in ("Couleur décal", "Teinte du décal"):       # forme : sa couleur du jeu va dans la teinte ; image : teinte blanche (neutre)
+                        if cle_ in g.inputs:
+                            g.inputs[cle_].default_value = teinte or (1.0, 1.0, 1.0, 1.0)
+                    if bascule_couleur_decal(g.node_tree) and BASCULE_DECAL in g.inputs:
+                        g.inputs[BASCULE_DECAL].default_value = 0       # couleurs de base ; 1 = teinte (couleur du jeu pour une forme)
                     n += 1
     return {"ok": n > 0, "materiaux": n, "erreur": None if n else "cette voiture n'a pas d'emplacement de décalcomanie"}
 
@@ -304,6 +370,41 @@ def neutraliser_roues(mats):
 
 
 
+def _bord_ext_maillage(me, s):
+    """bord extérieur du pneu d'un maillage de roue, en Y local (côté s = ±1) : sommets de la bande de roulement (80 à 105 % du rayon,
+    rayon pris au 98e centile pour ignorer les coins d'un plan carré ou un effet qui déborde), donc sans la pointe d'un moyeu (Ripper)"""
+    import math
+    try:                                    # 2026-12-06 : coordonnées lues d'un coup (numpy), mêmes math.hypot et mêmes comparaisons -> même résultat au bit près
+        import numpy as np
+        a = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", a); a = a.reshape(-1, 3)
+        r = list(map(math.hypot, a[:, 0].tolist(), a[:, 2].tolist()))
+        if not r: return None
+        rt = sorted(r)[int(0.98 * (len(r) - 1))]
+        rr = np.array(r, np.float64)
+        m = (0.8 * rt <= rr) & (rr <= 1.05 * rt)
+        return float((s * a[m, 1].astype(np.float64)).max()) if m.any() else None
+    except ImportError:
+        pass
+    rs = sorted(math.hypot(v.co.x, v.co.z) for v in me.vertices)
+    if not rs: return None
+    rt = rs[int(0.98 * (len(rs) - 1))]
+    ys = [s * v.co.y for v in me.vertices if 0.8 * rt <= math.hypot(v.co.x, v.co.z) <= 1.05 * rt]
+    return max(ys) if ys else None
+
+
+BORD_OEM = 0.0671          # bord extérieur du pneu de la roue de base OEM+ dans le repère de la roue (mesuré le 2026-12-05 : 0,0671 des deux côtés)
+
+
+def bord_exterieur_pneu(o, s):
+    """où le pneu d'origine de cette roue avait son bord extérieur : roue de base OEM+ posée par la construction (son origine est sur
+    l'os + WheelMeshOffsetSide, comme dans le jeu) -> même valeur pour toutes les voitures. Une roue déjà changée avec l'ancienne
+    règle se recale donc aussi sur la bonne place."""
+    v = o.get("rl_bord_ext")
+    if v is not None: return float(v)
+    if BORD_OEM is not None: return BORD_OEM
+    return _bord_ext_maillage(o.data, s)
+
+
 def poser_roues(nom, blend):
     """Remplace les 4 roues de la voiture `nom` (dans la scène) par le modèle du jeu de roues `blend` (même logique que roues_propres.py)."""
     import bmesh
@@ -325,26 +426,41 @@ def poser_roues(nom, blend):
     _fix_paths([bpy.data.images[k] for k in bpy.data.images.keys() if k not in avant_img], blend)
     reutiliser_groupes(set(bpy.data.node_groups.keys()) - avant_grp)
     me0 = modele.data
-    def centre_jante(me):
-        """y moyen de la jante (matériau 0) : sert à garder l'orientation de la roue remplacée (juste des deux côtés)"""
-        ys = [me.vertices[v].co.y for p in me.polygons if p.material_index == 0 for v in p.vertices]
-        return sum(ys) / len(ys) if ys else 0.0
-    c_neuf = centre_jante(me0)
+    # Côté extérieur de chaque roue, dans son propre repère (axe Y local = essieu) : à l'opposé du centre de la voiture.
+    # Règle du jeu (paquets wheel_* : FrontRight = maillage tel quel, FrontLeft = Scale3D Y -1) : le maillage brut est une roue DROITE,
+    # sa face extérieure regarde vers -Y ; il est retourné pour les roues dont l'extérieur est vers +Y (2026-12-05, remplace la règle
+    # « y moyen du matériau 0 », qui donnait le même résultat sur les roues testées mais dépendait de l'ordre des matériaux).
+    from mathutils import Matrix, Vector
+    bpy.context.view_layer.update()
+    ctr = sum((r.matrix_world.translation for r in roues), Vector()) / 4
     for o in roues:
+        s = -1.0 if (o.matrix_world.inverted() @ ctr).y > 0 else 1.0
+        ref = bord_exterieur_pneu(o, s)                 # bord extérieur du pneu d'origine : la nouvelle roue s'y cale
         neuf = me0.copy(); neuf.name = "Roue_" + o.name[5:]
-        if (centre_jante(o.data) >= 0) != (c_neuf >= 0):
+        if s > 0:
             bm = bmesh.new(); bm.from_mesh(neuf)
             for v in bm.verts:
                 v.co.y = -v.co.y
             bmesh.ops.reverse_faces(bm, faces=bm.faces)
             bm.to_mesh(neuf); bm.free()
+        # Chaque modèle du jeu a son origine ailleurs (jusqu'à 7 unités du jeu d'écart, largeurs de 4 à 25) : posée telle quelle,
+        # la roue sortait de la carrosserie ou rentrait dedans selon le modèle. On décale le maillage le long de l'essieu pour que le
+        # bord extérieur de son pneu tombe pile sur celui de la roue d'origine (2026-12-05). L'axe de rotation ne change pas.
+        e_neuf = _bord_ext_maillage(neuf, s)
+        if ref is not None and e_neuf is not None:
+            neuf.transform(Matrix.Translation((0.0, s * (ref - e_neuf), 0.0)))
         ancien = o.data
         o.data = neuf
         if ancien.users == 0:
             bpy.data.meshes.remove(ancien)
     bpy.data.objects.remove(modele, do_unlink=True)
     neutraliser_roues([bpy.data.materials[k] for k in bpy.data.materials.keys() if k.startswith("RL wheel_")])
-    return {"ok": True, "roues": 4}
+    r = {"ok": True, "roues": 4}
+    try:                                                # le nouveau pneu n'a pas la même place dans les ailes (2026-12-03)
+        rv = _rig_a_jour()
+        if rv is not None: r["ecrasement_max"] = rv.recalculer_ecrasement(col)
+    except Exception as ex: r["ecrasement_erreur"] = str(ex)
+    return r
 
 
 def _voiture_selectionnee():

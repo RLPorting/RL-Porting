@@ -266,6 +266,102 @@ body.modesons footer>:not(.lecteur){display:none!important}body.modesons .lecteu
 .kAv{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}.kAv summary{cursor:pointer;color:var(--mut)}
 #dOuvrir{flex:none}
 .onglet[hidden]{display:none!important}
+/* ===== Animations « bonbon » (2026-12-05) : ressorts, ondes, gerbes, reflets. Coupées en mode jeu pour celles qui tournent en boucle ===== */
+/* cartes : entrée en vague diagonale, survol qui soulève avec lueur de rareté + reflet qui traverse, clic qui rebondit */
+.entree>.card:nth-child(-n+160),.entree>.slot{animation:bbEntree .55s cubic-bezier(.2,.8,.3,1) backwards;animation-delay:var(--d,0ms)}
+@keyframes bbEntree{from{opacity:0;transform:translateY(22px) scale(.82) rotate(-2deg)}65%{opacity:1;transform:translateY(-4px) scale(1.03)}to{opacity:1;transform:none}}
+.card{transition:transform .38s cubic-bezier(.34,1.56,.64,1),box-shadow .3s,background .15s,border-color .15s}
+.card:hover{transform:translateY(-4px);box-shadow:0 14px 28px -14px color-mix(in srgb,var(--q) 90%,transparent),0 0 0 1px color-mix(in srgb,var(--q) 55%,transparent)}
+.card.sel:hover{box-shadow:0 0 0 1px #fff,0 14px 28px -14px color-mix(in srgb,var(--q) 90%,transparent)}
+.card img{transition:opacity .25s,transform .45s cubic-bezier(.34,1.56,.64,1)}
+.card:hover img.ok{transform:scale(1.08) rotate(-1.5deg)}
+.card::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.14) 48%,transparent 61%);transform:translateX(-130%)}
+.card:hover::after{transform:translateX(130%);transition:transform .75s ease}
+.card.son .ico .ic{transition:transform .4s cubic-bezier(.34,1.56,.64,1)}.card.son:hover .ico .ic{transform:scale(1.2) rotate(-7deg)}
+.card.bbClic{animation:bbClic .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bbClic{0%{transform:translateY(-1px) scale(.92)}55%{transform:translateY(-6px) scale(1.05)}100%{transform:translateY(-4px) scale(1)}}
+.fav.bbStar,.dfav.bbStar{animation:bbStar .55s cubic-bezier(.34,1.8,.64,1)}
+@keyframes bbStar{0%{transform:scale(1)}40%{transform:scale(1.8) rotate(-18deg)}100%{transform:scale(1)}}
+/* squelettes pendant le chargement d'un onglet */
+.card.bb-sq{background:#15161a;border-color:#1d1f24;pointer-events:none;animation:bbRespireOp 1.1s ease-in-out infinite alternate}
+.bb-sqim{aspect-ratio:1;margin:8px 8px 0;border-radius:7px;background:#1b1d22}
+.bb-sqn,.bb-sqc{height:9px;border-radius:5px;background:#202227;margin:6px auto 0;width:68%}.bb-sqc{width:42%;height:7px;margin-bottom:4px}
+@keyframes bbRespireOp{from{opacity:.55}to{opacity:1}}
+/* onglets : le fond et le trait orange glissent d'un onglet à l'autre, l'icône saute */
+header .onglet{position:relative;z-index:1}
+header .onglet.on,header .onglet.on:hover{background:transparent;box-shadow:none}
+#bbIndic{position:absolute;z-index:0;border-radius:7px;background:#1f2126;box-shadow:inset 3px 0 0 var(--acc),0 6px 18px -10px rgba(255,140,25,.55);pointer-events:none;transition:top .45s cubic-bezier(.34,1.45,.5,1),height .3s,left .3s,width .3s}
+#bbIndic.net{transition:none}
+.onglet.bbHop .ic{animation:bbHop .5s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bbHop{0%{transform:scale(1)}40%{transform:scale(1.45) rotate(-10deg)}100%{transform:scale(1)}}
+#titreVue.bbTitre{animation:bbTitre .45s cubic-bezier(.22,1,.36,1)}
+@keyframes bbTitre{from{opacity:0;transform:translateX(-14px);letter-spacing:.22em}to{opacity:1;transform:none}}
+.logo:hover .mono{animation:bbWiggle .6s ease-in-out}
+@keyframes bbWiggle{25%{transform:rotate(-5deg) scale(1.06)}50%{transform:rotate(4deg)}75%{transform:rotate(-2deg)}}
+/* panneau de droite : l'image pop avec un halo de rareté, le texte et les boutons montent en cascade */
+@keyframes bbMonte{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#drawer .tete img{transition:box-shadow .3s;box-shadow:0 0 0 1px color-mix(in srgb,var(--qc,transparent) 70%,transparent),0 16px 36px -16px color-mix(in srgb,var(--qc,transparent) 85%,transparent)}
+#dImg.bbPop{animation:bbImg .6s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bbImg{from{opacity:0;transform:scale(.88) translateY(8px)}to{opacity:1;transform:none}}
+#drawer.bascule .nomligne,#drawer.bascule .codev,#drawer.bascule #dTitre,#drawer.bascule .dsel,#drawer.bascule .dact button,#drawer.bascule .piste{animation:bbMonte .42s cubic-bezier(.22,1,.36,1) backwards}
+#drawer.bascule .codev{animation-delay:.04s}#drawer.bascule #dTitre{animation-delay:.07s}#drawer.bascule .dsel{animation-delay:.1s}
+#drawer.bascule .dact button:nth-child(2){animation-delay:.06s}#drawer.bascule .dact button:nth-child(3){animation-delay:.12s}
+#drawer.bascule #dEnvoi{animation:bbMonte .42s cubic-bezier(.22,1,.36,1) backwards,bbAppel 1.3s .55s 2}
+@keyframes bbAppel{0%{box-shadow:0 0 0 0 rgba(255,140,25,.6)}100%{box-shadow:0 0 0 12px rgba(255,140,25,0)}}
+body:not(.avecpanneau) #dVide{animation:bbMonte .45s cubic-bezier(.22,1,.36,1) backwards}
+#declist.deroule{animation:bbDeroule .3s cubic-bezier(.22,1,.36,1)}
+#declist.deroule .dec{animation:bbMonte .34s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--i,0) * 22ms)}
+@keyframes bbDeroule{from{opacity:0;transform:translateY(-8px) scaleY(.96)}to{opacity:1;transform:none}}
+/* fenêtres (réglages, choix de la tenue) : fond qui s'assombrit, boîte qui rebondit */
+.modal{backdrop-filter:blur(2px)}
+.modal.on{animation:bbFond .22s ease-out}.modal.on>.box{animation:bbBoite .45s cubic-bezier(.34,1.4,.64,1)}
+@keyframes bbFond{from{background:rgba(0,0,0,0);backdrop-filter:blur(0)}}
+@keyframes bbBoite{from{opacity:0;transform:translateY(16px) scale(.94)}}
+/* tenue : les cases se soulèvent, celle qu'on vient de remplir rebondit avec un anneau orange */
+.slot{position:relative;transition:transform .35s cubic-bezier(.34,1.56,.64,1),border-color .15s,box-shadow .3s}
+.slot:hover{transform:translateY(-4px);box-shadow:0 14px 28px -16px rgba(255,140,25,.7)}
+.slot .im img{transition:transform .45s cubic-bezier(.34,1.56,.64,1)}.slot:hover .im img{transform:scale(1.07)}
+.slot.bbPop{animation:bbPop .6s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bbPop{0%{transform:scale(.9);box-shadow:0 0 0 0 rgba(255,140,25,.7)}50%{transform:scale(1.05)}100%{transform:scale(1);box-shadow:0 0 0 16px rgba(255,140,25,0)}}
+.sw2{transition:transform .25s cubic-bezier(.34,1.56,.64,1)}.sw2:hover{transform:scale(1.18)}
+/* boutons : écrasement élastique au clic + onde depuis le point cliqué (cartes : onde couleur de rareté) */
+.bbSquish{animation:bbSquish .5s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bbSquish{0%{transform:scale(1)}25%{transform:scale(.9,.84)}60%{transform:scale(1.06,1.05)}100%{transform:scale(1)}}
+.bb-onde{position:absolute;border-radius:50%;pointer-events:none;z-index:3;background:var(--oc,rgba(255,140,25,.32));transform:scale(0);animation:bbOnde .6s ease-out forwards}
+.card>.bb-onde{--oc:color-mix(in srgb,var(--q) 55%,transparent)}.pri>.bb-onde,.lb.grand>.bb-onde{--oc:rgba(255,255,255,.5)}
+@keyframes bbOnde{from{transform:scale(0);opacity:.85}to{transform:scale(1);opacity:0}}
+.bb-part{position:fixed;z-index:50;pointer-events:none}
+/* barre de tâche : rayures qui défilent, va-et-vient quand on ne connaît pas encore le %, éclat à la fin */
+footer .prog{height:6px}
+footer.actif .prog i{background-color:var(--acc);background-image:linear-gradient(45deg,rgba(255,255,255,.24) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.24) 50%,rgba(255,255,255,.24) 75%,transparent 75%);background-size:14px 14px;animation:bbRayures .5s linear infinite;box-shadow:0 0 10px rgba(255,140,25,.55)}
+footer.indet .prog i{width:38%!important;transition:none;animation:bbRayures .5s linear infinite,bbVaEt 1.25s cubic-bezier(.45,0,.55,1) infinite alternate}
+@keyframes bbRayures{to{background-position:14px 0}}
+@keyframes bbVaEt{from{transform:translateX(0)}to{transform:translateX(163%)}}
+footer.fini .prog i{animation:bbFlash 1s ease-out}
+@keyframes bbFlash{0%{filter:brightness(1.9);box-shadow:0 0 20px rgba(255,190,90,.95)}100%{filter:none;box-shadow:none}}
+footer.rate .prog{animation:bbSecoueX .45s}footer.rate .prog i{background:#e5483e}
+@keyframes bbSecoueX{20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+#jtxt.bbEtape{animation:bbMonte .38s cubic-bezier(.22,1,.36,1)}
+/* notifications : arrivent en rebondissant, coche qui tourne, barre de temps qui se vide ; erreur = rouge + secousse */
+#toast{align-items:center;gap:10px;overflow:hidden;padding:10px 16px 12px}
+#toast.vu{animation:bbToast .5s cubic-bezier(.34,1.45,.64,1)}
+#toast.vu.mal{animation:bbToast .5s cubic-bezier(.34,1.45,.64,1),bbSecoue .42s .45s}
+#toast.part{animation:bbToastOut .3s ease-in forwards}
+#toast.mal{border-color:#e5483e}
+@keyframes bbToast{from{opacity:0;transform:translate(-50%,26px) scale(.92)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes bbToastOut{to{opacity:0;transform:translate(-50%,16px) scale(.96)}}
+@keyframes bbSecoue{20%{transform:translate(calc(-50% - 6px),0)}40%{transform:translate(calc(-50% + 5px),0)}60%{transform:translate(calc(-50% - 3px),0)}80%{transform:translate(calc(-50% + 2px),0)}}
+.bb-tico{width:20px;height:20px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--acc);color:#1a0e02;animation:bbTic .55s .12s cubic-bezier(.34,1.8,.64,1) backwards}
+.bb-tico.mal{background:#e5483e;color:#fff}
+@keyframes bbTic{from{transform:scale(0) rotate(-120deg)}}
+.bb-tbar{position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--acc);opacity:.75;transform-origin:left;animation:bbTemps linear forwards}
+#toast.mal .bb-tbar{background:#e5483e}
+@keyframes bbTemps{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+/* pastille « Blender connecté » qui respire */
+.chip.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px;animation:bbRespire 1.8s ease-in-out infinite}
+@keyframes bbRespire{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 65%,transparent)}70%,100%{box-shadow:0 0 0 5px transparent}}
+/* mode jeu : plus rien ne tourne en boucle (GPU libre) ; les animations au clic restent */
+body.bbJeu .chip.ok::before,body.bbJeu footer.actif .prog i,body.bbJeu .card.bb-sq,body.bbJeu .card::before{animation:none!important}
 </style>
 </head>
 <body>
@@ -380,6 +476,40 @@ body.modesons footer>:not(.lecteur){display:none!important}body.modesons .lecteu
 </div></div>
 
 <script>
+/* ===== Animations « bonbon » (2026-12-05) : petites fonctions utilisées par le script principal ===== */
+const BB={};
+BB.rejouer=(el,cls)=>{if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)};
+BB.flash=(el,cls,ms)=>{if(!el)return;BB.rejouer(el,cls);clearTimeout(el['_f'+cls]);el['_f'+cls]=setTimeout(()=>el.classList.remove(cls),ms)};
+/* vague diagonale : chaque carte entre avec un petit rebond, depuis le coin haut-gauche (160 premières seulement) */
+BB.cascade=(g,sel)=>{if(!g)return;const L=g.querySelectorAll(sel);if(!L.length)return;
+  const cols=Math.max(1,getComputedStyle(g).gridTemplateColumns.split(' ').length);
+  for(let i=0;i<L.length&&i<160;i++)L[i].style.setProperty('--d',Math.min(720,((i%cols)+Math.floor(i/cols))*38)+'ms');
+  BB.flash(g,'entree',1500)};
+/* onde qui part du point cliqué */
+BB.onde=(el,e)=>{const r=el.getBoundingClientRect(),d=Math.max(r.width,r.height)*2.2,o=document.createElement('i');o.className='bb-onde';
+  o.style.cssText='width:'+d+'px;height:'+d+'px;left:'+(e.clientX-r.left-d/2)+'px;top:'+(e.clientY-r.top-d/2)+'px';
+  el.appendChild(o);o.addEventListener('animationend',()=>o.remove())};
+/* gerbe de confettis depuis un élément (bouton Envoyer, barre de tâche finie, favori) */
+BB.gerbe=(el,n,cols)=>{if(!el||document.body.classList.contains('bbJeu'))return;const r=el.getBoundingClientRect();if(!r.width)return;
+  const cx=r.left+r.width/2,cy=r.top+r.height/2;cols=cols||['#ff8c19','#ffd24a','#ffffff','#ffb057','#ff6a3d'];
+  for(let i=0;i<(n||16);i++){const p=document.createElement('i'),a=Math.random()*Math.PI*2,v=45+Math.random()*80,t=4+Math.random()*5,dx=Math.cos(a)*v,dy=Math.sin(a)*v;
+    p.className='bb-part';p.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+t+'px;height:'+t+'px;background:'+cols[i%cols.length]+';border-radius:'+(Math.random()<.5?'50%':'2px');
+    document.body.appendChild(p);
+    p.animate([{transform:'translate(-50%,-50%) scale(1)',opacity:1},{transform:'translate(calc(-50% + '+dx+'px),calc(-50% + '+(dy-12)+'px)) scale(.9) rotate('+(Math.random()*360)+'deg)',opacity:1,offset:.55},
+      {transform:'translate(calc(-50% + '+dx*1.15+'px),calc(-50% + '+(dy+45)+'px)) scale(.3) rotate('+(Math.random()*720)+'deg)',opacity:0}],
+      {duration:700+Math.random()*400,easing:'cubic-bezier(.15,.7,.3,1)'}).onfinish=()=>p.remove()}};
+/* fond + trait orange de l'onglet actif : glisse d'un onglet à l'autre */
+BB.indic=(b,net)=>{const h=document.querySelector('header');if(!h||!b||!b.offsetHeight)return;let i=document.getElementById('bbIndic');
+  if(!i){i=document.createElement('div');i.id='bbIndic';h.prepend(i);net=true}
+  if(net)i.classList.add('net');i.style.top=b.offsetTop+'px';i.style.height=b.offsetHeight+'px';i.style.left=b.offsetLeft+'px';i.style.width=b.offsetWidth+'px';
+  if(net){void i.offsetWidth;i.classList.remove('net')}else BB.rejouer(b,'bbHop')};
+BB.squelettes=n=>'<div class="card bb-sq"><div class="bb-sqim"></div><div class="t"><div class="bb-sqn"></div><div class="bb-sqc"></div></div></div>'.repeat(n);
+/* ondes sur tout ce qui se clique */
+document.addEventListener('pointerdown',e=>{if(e.button!==0)return;
+  const el=e.target.closest('.card:not(.bb-sq),.slot,.dec,.piste,button:not(:disabled):not(.kX):not(.dfav)');if(!el)return;
+  if(getComputedStyle(el).position==='static')el.style.position='relative';el.style.overflow='hidden';BB.onde(el,e)},true);
+</script>
+<script>
 const $=s=>document.querySelector(s);
 let CARS=[],SEL=new Set(),FILTER='all',STATE={},JOB={};
 const JETON='__RL_JETON__';
@@ -404,17 +534,19 @@ function visible(){
     &&(!fq||(fq==='-'?!c.qualite:c.qualite===fq))&&(!FAVONLY||FAV.has(MODE+':'+c.code)));
   return v.sort((a,b)=>(tri==='rarete'?rang(a)-rang(b):tri==='etat'?(a.etat==='fait'?0:1)-(b.etat==='fait'?0:1):0)||nom(a).localeCompare(nom(b),'fr'));
 }
+let ANIMG=true;                                         /* prochain rendu : cartes en vague (onglet, tri, filtre ; pas pendant la frappe ni au rafraîchissement) */
 function render(){
   const v=visible(),g=$('#grid');
   const rend=false;
   if(estSon(MODE)){                                     /* sons : pas d'image, une icône ; nombre de sons sous le nom */
     g.innerHTML=v.map(c=>`<div class="card son ${SEL.has(c.code)?'sel':''}" data-c="${c.code}" data-q="${c.qualite||''}" title="${QLAB[c.qualite]||''}"><span class="fav${FAV.has(MODE+':'+c.code)?' on':''}" title="Favori">${FAV.has(MODE+':'+c.code)?'★':'☆'}</span>
       <div class="ico"><i class="ic ${ICOSON[MODE]||'ic-hymne'}"></i></div><div class="t"><div class="n" title="${c.nom}">${c.nom}</div><div class="c">${MODE!=='hymnes'?c.n+(c.n>1?' sons':' son'):'Hymne'}</div></div></div>`).join('');
-    $('#empty').style.display=v.length?'none':'block';if(!v.length)$('#empty').textContent='Aucun son ne correspond.';footer();return}
+    $('#empty').style.display=v.length?'none':'block';if(!v.length)$('#empty').textContent='Aucun son ne correspond.';if(ANIMG){ANIMG=false;BB.cascade(g,'.card')}footer();return}
   g.innerHTML=v.map(c=>{
     const src=MODE!=='voitures'?'/balleimg?cat='+MODE+'&l='+encodeURIComponent(c.code)+(c.iv?'&v='+c.iv:''):((rend&&c.apercu)?'/apercu?code='+encodeURIComponent(c.code):'/thumb?f='+encodeURIComponent(c.fichier));
     return `<div class="card ${SEL.has(c.code)?'sel':''}" data-c="${c.code}" data-q="${c.qualite||''}" title="${QLAB[c.qualite]||''}"><span class="fav${FAV.has(MODE+':'+c.code)?' on':''}" title="Favori">${FAV.has(MODE+':'+c.code)?'★':'☆'}</span><span class="dot ${c.etat}">${c.variantes?c.variantes.length+(c.blends?(c.variantes.length>1?' ambiances':' ambiance'):(c.variantes.length>1?' variantes':' variante')):LAB[c.etat]}</span>
       <img loading="lazy" decoding="async" src="${vsrc(src)}" onload="this.classList.add('ok')" alt=""><div class="t"><div class="n" title="${c.nom||c.code}">${c.nom||'(sans nom)'}</div><div class="c">${MODE==='voitures'?(c.nb_decals?c.nb_decals+(c.nb_decals>1?' décalcomanies':' décalcomanie'):c.code):c.code}</div></div></div>`}).join('');
+  if(ANIMG){ANIMG=false;BB.cascade(g,'.card')}
   const e=$('#empty');
   if(!CARS.length){e.style.display='block';e.innerHTML=STATE.miniatures_ok?'Aucune voiture.':'<p>Pas encore de catalogue.</p><p>Ouvre <b>Réglages</b> puis clique sur <b>Mettre à jour le catalogue</b> : l’application lit les objets de ton jeu et fabrique leurs miniatures (quelques minutes à un peu plus d’une heure la première fois).</p>'}
   else if(!v.length){e.style.display='block';e.textContent='Aucune voiture ne correspond.'}else e.style.display='none';
@@ -431,9 +563,9 @@ const DECAL={};          // décalcomanie choisie par voiture (n ; 0 = aucune)
 function marquer(){document.querySelectorAll('.card').forEach(el=>el.classList.toggle('sel',SEL.has(el.dataset.c)))}
 $('#grid').onclick=e=>{const c=e.target.closest('.card');if(!c)return;const k=c.dataset.c;
   if(e.detail>1&&estSon(MODE)&&SEL.has(k)&&!e.target.closest('.fav'))return;   /* 2e clic d'un double-clic : déjà sélectionné */
-  const f=e.target.closest('.fav');if(f){basculerFav(k);const on=FAV.has(MODE+':'+k);f.classList.toggle('on',on);f.textContent=on?'★':'☆';if(panCode===k)majFavPanneau();if(FAVONLY&&!on)render();return}
+  const f=e.target.closest('.fav');if(f){basculerFav(k);const on=FAV.has(MODE+':'+k);f.classList.toggle('on',on);f.textContent=on?'★':'☆';BB.rejouer(f,'bbStar');if(on)BB.gerbe(f,10,['#ffd24a','#fff1a8','#ffb000']);if(panCode===k)majFavPanneau();if(FAVONLY&&!on)render();return}
   if(e.ctrlKey||e.metaKey){SEL.has(k)?SEL.delete(k):SEL.add(k)}else{SEL=new Set([k])}
-  marquer();footer();panneau()};
+  marquer();footer();panneau();BB.rejouer(c,'bbClic')};
 let panCode=null,panDecals=[];
 const VAR={},VARALL={};
 function groupeCourant(){return MODE!=='voitures'&&SEL.size===1?CARS.find(x=>x.code===[...SEL][0]&&x.variantes):null}
@@ -447,16 +579,16 @@ function panneauVar(c){
 function listeVar(){
   const c=groupeCourant();if(!c)return;const q=$('#dQ').value.trim().toLowerCase(),cur=VAR[c.code]||c.variantes[0].code;
   $('#dImg').src='/varmini?cat='+MODE+'&l='+encodeURIComponent(c.code)+'&v='+encodeURIComponent(cur);
-  $('#declist').innerHTML=c.variantes.filter(v=>!q||v.nom.toLowerCase().includes(q)).map(v=>`<div class="dec ${v.code===cur?'on':''}" data-v="${v.code}"><img loading="lazy" decoding="async" src="/varmini?cat=${MODE}&l=${encodeURIComponent(c.code)}&v=${encodeURIComponent(v.code)}&w=64" alt=""><b>${v.nom}</b><i>&nbsp;</i></div>`).join('');
+  $('#declist').innerHTML=c.variantes.filter(v=>!q||v.nom.toLowerCase().includes(q)).map((v,i)=>`<div class="dec ${v.code===cur?'on':''}" data-v="${v.code}" style="--i:${Math.min(i,16)}"><img loading="lazy" decoding="async" src="/varmini?cat=${MODE}&l=${encodeURIComponent(c.code)}&v=${encodeURIComponent(v.code)}&w=64" alt=""><b>${v.nom}</b><i>&nbsp;</i></div>`).join('');
   const v=c.variantes.find(x=>x.code===cur)||c.variantes[0];
   majSel(`/varmini?cat=${MODE}&l=${encodeURIComponent(c.code)}&v=${encodeURIComponent(v.code)}`,v.nom);
 }
 /* menu déroulant du panneau de droite : le bouton montre le choix courant, la liste s'ouvre en dessous */
 function majSel(img,nom){$('#dSel').innerHTML=(img?`<img src="${img}" alt="">`:'<span class="aucun">✕</span>')+`<b>${nom}</b><span class="fl">▾</span>`}
-$('#dSel').onclick=()=>{const d=$('#drawer');d.classList.toggle('ouvert');if(d.classList.contains('ouvert'))$('#dQ').focus()};
+$('#dSel').onclick=()=>{const d=$('#drawer');d.classList.toggle('ouvert');if(d.classList.contains('ouvert')){$('#dQ').focus();BB.flash($('#declist'),'deroule',900)}};
 $('#dTousCk').onchange=e=>{const c=groupeCourant();if(c)VARALL[c.code]=e.target.checked};
 async function panneau(){
-  $('#drawer').classList.remove('ouvert');
+  $('#drawer').classList.remove('ouvert');BB.rejouer($('#drawer'),'bascule');
   const g=groupeCourant();
   if(g){panneauVar(g);return}
   $('#dTitre').textContent='Décalcomanie';$('#dQ').placeholder='Rechercher une décalcomanie…';$('#dTous').style.display='none';
@@ -494,7 +626,7 @@ function listeDecals(){
   const q=$('#dQ').value.trim().toLowerCase(),cur=DECAL[panCode]||0,L=$('#declist');
   if(!panDecals.length){majSel('',CARS.find(x=>x.code===panCode)?.etat==='fait'?'Pas de décalcomanie préparée':'Envoie la voiture une fois pour voir ses décalcomanies');L.innerHTML='<div class="empty" style="padding:30px 10px">'+(CARS.find(x=>x.code===panCode)?.etat==='fait'?"Pas de décalcomanies préparées pour cette voiture.":"Envoie cette voiture une fois dans Blender pour avoir la liste de ses décalcomanies.")+'</div>';return}
   const items=[{n:0,nom:'Aucun'}].concat(panDecals.filter(d=>!q||d.nom.toLowerCase().includes(q)));
-  L.innerHTML=items.map(d=>`<div class="dec ${d.n===cur?'on':''}" data-n="${d.n}">`+(d.n?`<img loading="lazy" decoding="async" src="/decalmini?code=${encodeURIComponent(panCode)}&n=${d.n}&w=64" alt="">`:'<div class="aucun">✕</div>')+`<b>${d.nom}</b><i>${d.n?(d.qualite||'—'):'&nbsp;'}</i></div>`).join('');
+  L.innerHTML=items.map((d,i)=>`<div class="dec ${d.n===cur?'on':''}" data-n="${d.n}" style="--i:${Math.min(i,16)}">`+(d.n?`<img loading="lazy" decoding="async" src="/decalmini?code=${encodeURIComponent(panCode)}&n=${d.n}&w=64" alt="">`:'<div class="aucun">✕</div>')+`<b>${d.nom}</b><i>${d.n?(d.qualite||'—'):'&nbsp;'}</i></div>`).join('');
   const dc=panDecals.find(d=>d.n===cur);
   majSel(dc?`/decalmini?code=${encodeURIComponent(panCode)}&n=${dc.n}`:'',dc?dc.nom:'Aucun');
 }
@@ -506,7 +638,7 @@ $('#declist').onclick=async e=>{
   const n=+el.dataset.n;DECAL[panCode]=n;listeDecals();
   const r=await j('/api/decal',{code:panCode,n});
   toast(r.ok?(n?'Décalcomanie appliquée dans Blender':'Décalcomanie retirée'):('Choix enregistré — '+(r.erreur||'')+' (elle sera posée à l\'envoi)'),4000)};
-$('#q').oninput=render;$('#fq').onchange=render;$('#tri').onchange=render;
+$('#q').oninput=render;$('#fq').onchange=$('#tri').onchange=()=>{ANIMG=true;render()};
 /* ===== Lecteur des sons (barre du bas, onglets Sons) =====
    File d'attente : les sons du moteur choisi, ou tous les hymnes affichés dans la grille (dans l'ordre de la grille). */
 const AUD=$('#lAudio');let FILE=[],POS=-1,ALEA=false,REPETER=0,GLISSE=false;
@@ -545,7 +677,7 @@ $('#dSons').onclick=e=>{const b=e.target.closest('.piste');if(!b)return;const f=
   jouer(f,k)};
 document.querySelectorAll('.onglet').forEach(b=>b.addEventListener('click',()=>{if(!estSon(b.dataset.m))AUD.pause()}));   /* le lecteur se tait hors des onglets Sons */
 $('#grid').addEventListener('dblclick',e=>{if(!estSon(MODE))return;const c=e.target.closest('.card');if(!c)return;const f=fileDe(c.dataset.c);jouer(f,Math.max(0,f.findIndex(t=>t.code===c.dataset.c)))});
-$('#fFav').onclick=()=>{FAVONLY=!FAVONLY;$('#fFav').classList.toggle('on',FAVONLY);render()};
+$('#fFav').onclick=()=>{FAVONLY=!FAVONLY;$('#fFav').classList.toggle('on',FAVONLY);ANIMG=true;render()};
 /* taille des vignettes : curseur retenu (les maps, plus larges, suivent la même échelle) */
 function appliquerTaille(){const v=+$('#taille').value;document.documentElement.style.setProperty('--tuile',v+'px');try{localStorage.setItem('rl_taille',v)}catch(e){}}
 try{const t=localStorage.getItem('rl_taille');if(t)$('#taille').value=t}catch(e){}
@@ -555,10 +687,9 @@ function majFavPanneau(){const on=panCode&&FAV.has(MODE+':'+panCode);$('#dFav').
 function majRarPanneau(){const c=CARS.find(x=>x.code===panCode),q=c&&c.qualite,el=$('#dRar');
   el.textContent=q?QLAB[q]||q:'';el.style.display=q?'':'none';el.style.setProperty('--qc',QCOL[q]||'#8d9099');
   $('#drawer .tete img').style.setProperty('--qc',QCOL[q]||'transparent');majFavPanneau()}
-$('#dFav').onclick=()=>{if(!panCode)return;basculerFav(panCode);majFavPanneau();const f=document.querySelector('.card[data-c="'+CSS.escape(panCode)+'"] .fav');if(f){const on=FAV.has(MODE+':'+panCode);f.classList.toggle('on',on);f.textContent=on?'★':'☆'}}
+$('#dFav').onclick=()=>{if(!panCode)return;basculerFav(panCode);majFavPanneau();BB.rejouer($('#dFav'),'bbStar');if(FAV.has(MODE+':'+panCode))BB.gerbe($('#dFav'),10,['#ffd24a','#fff1a8','#ffb000']);const f=document.querySelector('.card[data-c="'+CSS.escape(panCode)+'"] .fav');if(f){const on=FAV.has(MODE+':'+panCode);f.classList.toggle('on',on);f.textContent=on?'★':'☆'}}
 new MutationObserver(()=>{if(document.body.classList.contains('avecpanneau'))majRarPanneau()}).observe($('#dNom'),{childList:true,characterData:true,subtree:true});
-/* transition douce entre les onglets */
-document.querySelectorAll('.onglet').forEach(b=>b.addEventListener('click',()=>{const g=$('main');g.classList.remove('fondu');void g.offsetWidth;g.classList.add('fondu')}));
+/* transition entre les onglets : vague de cartes (ANIMG) + trait d'onglet qui glisse (BB.indic) ; l'ancien fondu de la grille est retiré */
 /* boutons du panneau de droite : envoyer dans Blender (même action que le bas), ou ajouter l'objet à la tenue en cours */
 $('#dEnvoi').onclick=async()=>{
   if(!estSon(MODE))return $('#bSend').click();
@@ -576,7 +707,11 @@ $('#dTenue').onclick=()=>{
   else if(c.variantes&&c.variantes.length>1&&!c.blends){const v=c.variantes.find(x=>x.code===VAR[c.code])||c.variantes[0];TENUE[k]=c.code;TNOM[k]=c.nom+' · '+v.nom;TVAR[k]=v.code}
   else{TENUE[k]=c.code;TNOM[k]=c.nom||c.code;delete TVAR[k]}
   tenueDessin();toast('« '+(c.nom||c.code)+' » ajouté à la tenue (onglet Tenue pour l\'envoyer)',3500)};
-function toast(t,ms=5000){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',ms)}
+function toast(t,ms=5000){const e=$('#toast'),mal=/erreur|échec|impossible|introuvable/i.test(t);clearTimeout(toast.t);clearTimeout(toast.t2);
+  const ic=document.createElement('span'),tx=document.createElement('span'),br=document.createElement('i');
+  ic.className='bb-tico'+(mal?' mal':'');ic.textContent=mal?'!':'✓';tx.textContent=t;br.className='bb-tbar';br.style.animationDuration=ms+'ms';
+  e.replaceChildren(ic,tx,br);e.classList.toggle('mal',mal);e.classList.remove('part');e.style.display='flex';BB.rejouer(e,'vu');
+  toast.t=setTimeout(()=>{e.classList.add('part');toast.t2=setTimeout(()=>{e.style.display='none';e.classList.remove('vu','part')},320)},ms)}
 $('#bSend').onclick=async()=>{
   if(MODE!=='voitures'){const vars={};[...SEL].forEach(k=>{if(VARALL[k])vars[k]='*';else if(VAR[k])vars[k]=VAR[k]});const rb=await j('/api/send_balles',{codes:[...SEL],cat:MODE,variantes:vars});if(!rb.ok){alert(rb.erreur);return}
     const ex=(rb.a_exporter&&rb.a_exporter.length)?(rb.export_lance?rb.a_exporter.length+" à extraire du jeu d'abord : ils partiront tout seuls ensuite (voir le Journal)":'extraction impossible : une tâche est déjà en cours'):'';toast([(rb.envoyees.length?rb.envoyees.length+' élément(s) ajouté(s) à Blender':''),ex,(rb.erreurs.length?'Erreurs : '+rb.erreurs.join(' | '):'')].filter(x=>x).join(' — ')||'Rien envoyé',8000);poll();return}
@@ -630,14 +765,15 @@ $('#kJeu').onchange=async()=>{await j('/api/config',{mode_jeu:$('#kJeu').checked
 $('#kSave').onclick=async()=>{await j('/api/config',{bridge_port:$('#kPort').value,cooked:$('#kCooked').value,blender:$('#kBlender').value,tools:$('#kTools').value,python:$('#kPy').value});await load();majReglages();toast('Réglages avancés enregistrés',4000)};
 
 function chips(){
+  document.body.classList.toggle('bbJeu',!!(STATE.cfg&&STATE.cfg.mode_jeu));
   const pe=$('#cPont');pe.className='chip '+(STATE.pont_ok?'ok':'bad');pe.textContent=STATE.pont_ok?'Blender connecté':'Blender non connecté';
 }
 let MODE='voitures';
 document.querySelectorAll('.onglet').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('.onglet').forEach(x=>x.classList.remove('on'));b.classList.add('on');MODE=b.dataset.m;
+  document.querySelectorAll('.onglet').forEach(x=>x.classList.remove('on'));b.classList.add('on');MODE=b.dataset.m;BB.indic(b);ANIMG=true;
   document.body.classList.toggle('modetenue',MODE==='tenue');document.body.classList.toggle('modeballes',MODE!=='voitures');document.body.classList.toggle('modemaps',MODE==='maps');document.body.classList.toggle('modesons',estSon(MODE));SEL.clear();FILTER='all';
-  document.body.classList.remove('avecpanneau');$('#q').value='';if(MODE==='tenue'){tenueDessin();return}
-  if(!LISTES[MODE]){CARS=[];$('#grid').innerHTML='';$('#empty').style.display='none'}load()});
+  document.body.classList.remove('avecpanneau');$('#q').value='';if(MODE==='tenue'){tenueDessin();BB.cascade($('#slots'),'.slot');return}
+  if(!LISTES[MODE]){CARS=[];$('#grid').innerHTML=BB.squelettes(estSon(MODE)?12:24);$('#empty').style.display='none'}load()});
 /* Listes gardées en mémoire par onglet : affichage immédiat, puis rafraîchies en arrière-plan. Chaque chargement porte un
    numéro : une réponse arrivée trop tard (l'utilisateur a déjà changé d'onglet) est ignorée au lieu d'écraser la grille. */
 const LISTES={};let NUMCHARGE=0;
@@ -645,13 +781,14 @@ const SONS=['moteurs','hymnes','boosts','explosions','musiques','ambiances','eff
 const ICOSON={moteurs:'ic-moteur',hymnes:'ic-hymne',boosts:'ic-boost',explosions:'ic-explosion',musiques:'ic-hymne',ambiances:'ic-ambiance',effets:'ic-effet'},estSon=m=>SONS.includes(m);
 const urlListe=m=>estSon(m)?'/api/sons?cat='+m:(m!=='voitures'?'/api/balles?cat='+m:'/api/cars');
 async function load(){
-  const m=MODE,n=++NUMCHARGE;
-  if(LISTES[m]){CARS=LISTES[m];render()}
+  const m=MODE,n=++NUMCHARGE,avant=LISTES[m];
+  if(avant){CARS=avant;render()}
   j('/api/state').then(st=>{STATE=st;chips()}).catch(()=>{});
   let liste;try{liste=await j(urlListe(m))}catch(e){return}
+  const pareil=avant&&JSON.stringify(avant)===JSON.stringify(liste);
   LISTES[m]=liste;
   if(n!==NUMCHARGE||m!==MODE)return;                    // réponse périmée : un autre onglet est affiché
-  CARS=liste;render();
+  if(!pareil){CARS=liste;render()}                      // liste inchangée : la grille déjà affichée reste (pas de 2e vague)
   if(m!=='voitures'&&!CARS.length)$('#empty').innerHTML="<p>Rien ici pour le moment.</p><p>Ouvre <b>Réglages</b> puis clique sur <b>Mettre à jour le catalogue</b> pour remplir cette liste depuis ton jeu.</p>"}
 /* au lancement, les autres listes se préparent en arrière-plan : changer d'onglet est ensuite instantané */
 function precharger(){['roues','toppers','antennes','balles','bannieres','bordures','moteurs','hymnes','boosts','explosions','musiques','ambiances','effets'].forEach((m,i)=>setTimeout(()=>{if(!LISTES[m])j(urlListe(m)).then(l=>{LISTES[m]=l}).catch(()=>{})},400+i*150))}
@@ -662,6 +799,9 @@ async function poll(){
   $('#jbar').style.width=(JOB.running?pct:(JOB.fin?100:0))+'%';
   $('#jtxt').textContent=JOB.running?`${JOB.nom} — ${JOB.etape?JOB.etape+' — ':''}${JOB.done}/${JOB.total}`:(JOB.fin?`${JOB.nom} : terminé (${JOB.fin})`:'Aucune tâche en cours.');
   $('#bStop').style.display=JOB.running?'':'none';
+  const ft=document.querySelector('footer');ft.classList.toggle('actif',!!JOB.running);ft.classList.toggle('indet',!!JOB.running&&!pct);
+  const et=JOB.running?(JOB.etape||'')+'|'+JOB.done:'';if(et!==poll.et){if(et&&poll.et!==undefined)BB.rejouer($('#jtxt'),'bbEtape');poll.et=et}
+  if(wasRunning&&!JOB.running){if(JOB.fin==='ok'){BB.flash(ft,'fini',1100);BB.gerbe(ft.querySelector('.prog'),24)}else BB.flash(ft,'rate',1600)}
   const l=$('#logbox'),tx=JOB.log.join('\n');if(l.textContent!==tx){l.textContent=tx;l.scrollTop=l.scrollHeight}   /* journal redessiné seulement s'il change */
   if(wasRunning&&!JOB.running){Object.keys(LISTES).forEach(k=>delete LISTES[k]);await load()}
   wasRunning=JOB.running;
@@ -681,6 +821,7 @@ function tenueDessin(){
     if(v&&k==='decal'&&TENUE.voiture)im=`<div class="im"><img src="/decalmini?code=${encodeURIComponent(TENUE.voiture)}&n=${v}"></div>`;
     else if(v&&k!=='decal')im=`<div class="im"><img src="${imgDe(k,{code:v,fichier:TNOM.voiture_f})}"></div>`;
     return `<div class="slot ${v?'':'vide'}" data-k="${k}">${im}<div class="tx"><small>${t}${v?`<span class="rm" data-rm="${k}">Retirer</span>`:''}</small><b>${v?(nom||v):(pas?"Choisis d'abord la voiture":'Choisir')}</b></div></div>`}).join('');
+  const P=tenueDessin.p||{};TDEF.forEach(([k])=>{if(TENUE[k]&&TENUE[k]!==P[k])BB.rejouer(document.querySelector('#slots .slot[data-k="'+k+'"]'),'bbPop')});tenueDessin.p={...TENUE};
   document.body.classList.toggle('avecvoiture',!!TENUE.voiture);peintureDessin();
   $('#bTenue').disabled=!TENUE.voiture;
   $('#tinfo').textContent=TENUE.voiture?'':'Commence par choisir une voiture.';
@@ -715,7 +856,7 @@ async function ouvrirChoix(k){
   if(k==='voiture')PK.items=(await j('/api/cars')).map(c=>({code:c.code,nom:c.nom||'(sans nom)',fichier:c.fichier}));
   else if(k==='decal'){const r=await j('/api/decals?code='+encodeURIComponent(TENUE.voiture));PK.items=[{code:0,nom:'Aucun',aucun:true}].concat((r.decals||[]).map(d=>({code:d.n,nom:d.nom})))}
   else PK.items=(await j('/api/balles?cat='+k)).map(c=>({code:c.code,nom:c.nom||c.code,variantes:c.variantes,blends:c.blends}));
-  choixListe()}
+  choixListe();BB.cascade($('#pGrid'),'.card')}
 function choixListe(){
   const q=$('#pQ').value.trim().toLowerCase(),k=PK.k,g=PK.groupe;
   let L,src;
@@ -761,14 +902,18 @@ $('#bSauve').onclick=async()=>{
 /* image qui ne charge pas (miniature en cours d'écriture, serveur occupé) : un nouvel essai, puis la tuile reste propre avec son nom au lieu d'un vide qui clignote */
 document.addEventListener('error',e=>{const i=e.target;if(!i||i.tagName!=='IMG'||!i.closest('.card'))return;
   if(!i.dataset.r){i.dataset.r='1';setTimeout(()=>{i.src=i.src+(i.src.includes('?')?'&':'?')+'r=1'},1500)}else i.classList.add('ok','ko')},true);
+['#dEnvoi','#bSend','#bTenue'].forEach(s=>{const b=$(s);b.addEventListener('click',()=>{if(b.disabled)return;BB.rejouer(b,'bbSquish');BB.gerbe(b,18)})});
+$('#dImg').addEventListener('load',()=>BB.rejouer($('#dImg'),'bbPop'));
 tenuesListe();
 load();poll();tenueDessin();precharger();
 </script>
 <script>
 /* titre de la vue = nom de l'onglet choisi dans la barre latérale */
-document.querySelectorAll('.onglet').forEach(b=>b.addEventListener('click',()=>{$('#titreVue').textContent=b.textContent.trim();history.replaceState(null,'','#'+b.dataset.m)}));
+document.querySelectorAll('.onglet').forEach(b=>b.addEventListener('click',()=>{$('#titreVue').textContent=b.textContent.trim();BB.rejouer($('#titreVue'),'bbTitre');history.replaceState(null,'','#'+b.dataset.m)}));
 /* rouvre le dernier onglet (#voitures, #maps...) */
 {const m=location.hash.slice(1),b=m&&document.querySelector('.onglet[data-m="'+m+'"]:not([hidden])');if(b)b.click()}
+/* trait d'onglet : posé sans glisser au démarrage, recalé si la fenêtre change de taille */
+BB.indic($('.onglet.on'),true);addEventListener('resize',()=>BB.indic($('.onglet.on'),true));
 </script>
 </body>
 </html>

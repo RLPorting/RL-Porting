@@ -31,7 +31,11 @@ codes = [a for a in args if not a.startswith("--")]
 WORKERS = max(1, int(next((a.split("=", 1)[1] for a in args if a.startswith("--workers=")), os.environ.get("RL_WORKERS", "1")) or 1))
 os.makedirs(DEC, exist_ok=True); os.makedirs(EXP, exist_ok=True); os.makedirs(sortie, exist_ok=True)
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try: import blender_tache          # Blender de travail gardés ouverts par l'appli (2026-12-05) ; absent : un Blender neuf par voiture comme avant
+except ImportError: blender_tache = None
 def run(cmd, env=None, timeout=900):
+    if blender_tache is not None and cmd and cmd[0] == BLENDER: return blender_tache.run(cmd, env=env, timeout=timeout, creationflags=BELOW)
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, creationflags=BELOW, encoding="utf-8", errors="replace")
 
 dispo = {f.lower(): f for f in os.listdir(RL)}

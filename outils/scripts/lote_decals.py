@@ -100,34 +100,57 @@ for r in rows:
                 icones = {}
                 t_pk = [(p, p.replace("_SF.upk", "_T_SF.upk")) for p in pk]
                 t_pk = [(p, dispo[t.lower()]) for p, t in t_pk if t.lower() in dispo]
-                a_dec_t = [t for p, t in t_pk if not os.path.exists(os.path.join(DEC, t))]
-                for i in range(0, len(a_dec_t), 120):
-                    run([PY, "-I", BASE + r"\scripts\unpack_rl.py"] + a_dec_t[i:i + 120], env=dict(os.environ, RL_OUT=DEC, RL_TOOLS=BASE, RL_COOKED=RL))
+                # le paquet déchiffré ne sert qu'à sortir l'icône : déchiffré seulement si l'icône n'est pas déjà en cache, effacé juste après (place disque, 2026-12-05)
+                a_dec_t = [t for p, t in t_pk if not os.path.exists(os.path.join(DEC, t)) and not os.path.isdir(os.path.join(EXP_ICO, os.path.splitext(t)[0]))]
+                # déchiffrement en lots parallèles (paquets indépendants, 2026-12-05) ; un seul à la fois en mode jeu ou si les clés ne sont pas encore téléchargées
+                nb_ = 1 if (os.environ.get("RL_WORKERS") == "1" or not os.path.isfile(BASE + r"\telechargements\keys.txt")) else max(1, min(4, len(a_dec_t) // 30))
+                taille_ = min(120, -(-len(a_dec_t) // nb_)) if a_dec_t else 1
+                import concurrent.futures as _cf
+                with _cf.ThreadPoolExecutor(nb_) as ex_:
+                    list(ex_.map(lambda lot_: run([PY, "-I", BASE + r"\scripts\unpack_rl.py"] + lot_, env=dict(os.environ, RL_OUT=DEC, RL_TOOLS=BASE, RL_COOKED=RL)),
+                                 [a_dec_t[i:i + taille_] for i in range(0, len(a_dec_t), taille_)]))
+                # plusieurs paquets par lancement d'UModel (-pkg=, même export, 2026-12-05) ; s'il plante, ce lot est effacé et refait un par un juste après
+                a_exp = [t for p, t in t_pk if os.path.exists(os.path.join(DEC, t)) and not os.path.isdir(os.path.join(EXP_ICO, os.path.splitext(t)[0]))]
+                for i in range(0, len(a_exp), 100):
+                    lot = a_exp[i:i + 100]
+                    res_ = run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + DEC, "-out=" + EXP_ICO, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap", lot[0]] + ["-pkg=" + x for x in lot[1:]])
+                    if res_.returncode != 0:
+                        import shutil as _shutil
+                        for x in lot: _shutil.rmtree(os.path.join(EXP_ICO, os.path.splitext(x)[0]), ignore_errors=True)
                 for p, t in t_pk:
-                    if not os.path.exists(os.path.join(DEC, t)): continue
                     et = os.path.join(EXP_ICO, os.path.splitext(t)[0])
                     if not os.path.isdir(et):
+                        if not os.path.exists(os.path.join(DEC, t)): continue
                         run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + DEC, "-out=" + EXP_ICO, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap", t])
                     tg = [f for f in (os.listdir(os.path.join(et, "Texture2D")) if os.path.isdir(os.path.join(et, "Texture2D")) else []) if "thumb" in f.lower() and f.lower().endswith(".tga")]
                     tg.sort(key=lambda f: (0 if "tthumbnail" in f.lower() else 1, f.lower()))
                     if tg: icones[os.path.splitext(p)[0]] = os.path.join(et, "Texture2D", tg[0])
+                for p, t in t_pk:                                          # icônes sorties : les paquets déchiffrés ne servent plus
+                    try: os.remove(os.path.join(DEC, t))
+                    except OSError: pass
                 os.makedirs(os.path.join(ddec, "mini"), exist_ok=True)
                 for f_ in os.listdir(ddec):
                     if re.match(r"decal_\d+\.png$", f_): os.remove(os.path.join(ddec, f_))
-                index = []
+                index = []; minis = []
                 for n_, p in enumerate(pk, 1):
                     pq = os.path.splitext(p)[0]
                     info = noms_decal.get(pq.lower().replace("_sf", ""), pq.replace("_SF", ""))
                     nom_aff = info["nom"] if isinstance(info, dict) else info
                     ql = decals_voiture.QUALITE.get(info.get("qualite", ""), info.get("qualite", "")) if isinstance(info, dict) else ""
-                    dest = os.path.join(ddec, "mini", "decal_%04d.png" % n_); ico = icones.get(pq)
-                    ok_ico = False
+                    minis.append((icones.get(pq), os.path.join(ddec, "mini", "decal_%04d.png" % n_)))
+                    index.append({"n": n_, "nom": nom_aff, "qualite": ql, "paquet": pq, "type": "", "icone": False})
+                def _mini(t_):
+                    ico, dest = t_
                     if ico:
-                        try: decals_voiture.icone_vers_mini(ico, dest); ok_ico = True
+                        try: decals_voiture.icone_vers_mini(ico, dest); return True
                         except Exception: pass
-                    if not ok_ico:
-                        decals_voiture.Image.new("RGB", (160, 160), (26, 29, 36)).save(dest)
-                    index.append({"n": n_, "nom": nom_aff, "qualite": ql, "paquet": pq, "type": "", "icone": ok_ico})
+                    decals_voiture.Image.new("RGB", (160, 160), (26, 29, 36)).save(dest); return False
+                # vignettes indépendantes : en parallèle (2026-12-05), la première seule pour que PIL charge ses modules une fois
+                import concurrent.futures as _cf
+                oks = [_mini(minis[0])] if minis else []
+                with _cf.ThreadPoolExecutor(2 if os.environ.get("RL_WORKERS") == "1" else 4) as ex_:
+                    oks += list(ex_.map(_mini, minis[1:]))
+                for e_, ok_ in zip(index, oks): e_["icone"] = ok_
                 json.dump({"code": code, "tier": tier, "taille": 1024, "version": 2, "decals": index, "ignores": []},
                           open(os.path.join(ddec, "decals.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
                 st.update(etat="ok", paquets=len(pk), decals=len(index))

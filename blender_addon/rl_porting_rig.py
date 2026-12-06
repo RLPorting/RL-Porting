@@ -159,7 +159,7 @@ def formes(L, W, H):
 
 def _invisible_au_rendu(ob):
     """La hitbox ne doit jamais apparaître en vue Rendu (Cycles / EEVEE dans la fenêtre ignorent « hide_render ») :
-    aucun rayon ne la voit + matière 100 % transparente par sécurité. Elle reste visible en fil de fer en vue Solide."""
+    aucun rayon ne la voit + matière 100 % transparente par sécurité. Elle est en plus masquée dans la fenêtre 3D (creer_collision)."""
     for a in ("visible_camera", "visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter", "visible_shadow"):
         if hasattr(ob, a):
             setattr(ob, a, False)
@@ -216,6 +216,9 @@ def creer_collision(arm):
     ob.parent = arm; ob.parent_type = "BONE"; ob.parent_bone = "body"
     bone = arm.data.bones["body"]
     ob.matrix_parent_inverse = (bone.matrix_local @ Matrix.Translation((0, bone.length, 0))).inverted()   # coordonnées du mesh = repos du squelette
+    # 2026-12-06 : la fenêtre 3D dessine les objets « fil de fer » même en vue Rendu -> hitbox masquée par défaut (œil de l'Outliner pour la revoir)
+    try: ob.hide_set(True)
+    except RuntimeError: ob.hide_viewport = True
     return ob
 
 
@@ -263,8 +266,11 @@ def construire(arm=None):
     sol = os_("C_Sol", (cx, 0, z0))           # os assistant : reçoit la hauteur / l'inclinaison du terrain (capteurs de sol)
     racine = os_("C_Racine", (cx, 0, z0))
     sol.parent = racine                       # C_Sol (inclinaison du terrain) est ENFANT de C_Racine : il pivote autour de la voiture, dans son repère
-    os_("C_Direction", (mx.x + 0.15, 0, z0 + 0.02))
-    os_("C_Drift", (mn.x - 0.15, 0, z0 + 0.02))
+    # 2026-12-06 (« os de contrôle trop proches de la base ») : direction devant et drift derrière sortis du sol, à mi-hauteur de la voiture et
+    # un peu plus loin d'elle (marge à l'échelle de la voiture) ; avant : 2 cm au-dessus du sol, collés au cadre de C_Racine. Leur place ne change
+    # rien au comportement (seuls le glissement de C_Direction en Y et la rotation de C_Drift en Z sont lus).
+    os_("C_Direction", (mx.x + 0.10 * L, 0, z0 + 0.45 * H))
+    os_("C_Drift", (mn.x - 0.10 * L, 0, z0 + 0.45 * H))
     os_("C_Caisse", (cx, 0, z0 + H + 0.35 * K))
     for lado, nom in (("fr_r", "C_Roue_AVD"), ("fr_l", "C_Roue_AVG"), ("bk_r", "C_Roue_ARD"), ("bk_l", "C_Roue_ARG")):
         h = TETES[lado]
@@ -1091,11 +1097,107 @@ def _separer_freins(corps, lado, pos):
     return freins
 
 
+# ---- calculs numpy qui redonnent AU BIT PRÈS les nombres de mathutils (même méthode que outils\scripts\rl_calcul.py, vérifiée dans Blender 5.2) ----
+# 2026-12-06 : l'envoi d'une voiture passait ~0,4 s dans les boucles Python de _place_ailes (2 fois : montage + changement de roues).
+#   Matrix @ Vector (4x4 @ 3D) : chaque produit en float32, somme en double colonne après colonne (w = 1), résultat arrondi en float32 ;
+#   sum(vecteurs, Vector()) : additions float32 une à une dans l'ordre ; Vector / n : produit par (1.0f / n) en float32 ;
+#   Vector.length : produits float32 additionnés en double du dernier composant au premier, racine en double.
+def _np_co(me):
+    import numpy as np
+    a = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get("co", a); return a.reshape(-1, 3)
+
+
+def _np_mul_mv(M, c):
+    """[M @ v for v in c] (M = Matrix 4x4, c = float32 n x 3) -> float32 n x 3"""
+    import numpy as np
+    A = np.array(M, np.float32); out = np.empty((len(c), 3), np.float32)
+    for r in range(3):
+        acc = np.zeros(len(c), np.float64)
+        for k in range(3): acc += A[r, k] * c[:, k]
+        acc += np.float64(A[r, 3] * np.float32(1.0))
+        out[:, r] = acc.astype(np.float32)
+    return out
+
+
+def _np_moyenne(p):
+    """sum(p, Vector()) / len(p) -> float32 (3,)"""
+    import numpy as np
+    s = np.add.accumulate(np.vstack([np.zeros((1, 3), np.float32), p]), axis=0)[-1]
+    return (s * (np.float32(1.0) / np.float32(len(p)))).astype(np.float32)
+
+
+_CAISSE = ("chassis_jnt", "boostdoor_jnt", "boostdoor_jnt1", "RL_Volet_boost")
+
+
 def _place_ailes(corps, roues, jeu=None, marge=0.002):
     """Place verticale (au repos) entre le haut de chaque roue et la carrosserie juste au-dessus : la plus petite des 4 = jusqu'où
     C_Caisse peut écraser les suspensions avant que les pneus rentrent dans les ailes (2026-11-24). Sur le squelette du jeu, seule
-    la caisse compte (sommets surtout liés à chassis_jnt / volet), pas les pièces de roue fondues dans le même maillage."""
-    CAISSE = ("chassis_jnt", "boostdoor_jnt", "boostdoor_jnt1", "RL_Volet_boost")
+    la caisse compte (sommets surtout liés à chassis_jnt / volet), pas les pièces de roue fondues dans le même maillage.
+    2026-12-06 : en numpy, même résultat au bit près que _place_ailes_boucles (vérifié sur 15 voitures). Les groupes de sommets ne se
+    lisent pas en numpy : on ne les regarde que pour les sommets déjà retenus par la géométrie (le tri par roue ne change pas le minimum)."""
+    try:
+        import numpy as np
+    except ImportError:
+        return _place_ailes_boucles(corps, roues, jeu, marge)
+    try:
+        blocs = [_np_mul_mv(o.matrix_world, _np_co(o.data)) for o in corps]
+        cp = np.concatenate(blocs) if blocs else np.zeros((0, 3), np.float32)
+        quel = np.concatenate([np.full(len(b), i, np.int64) for i, b in enumerate(blocs)]) if blocs else np.zeros(0, np.int64)
+        ou = np.concatenate([np.arange(len(b), dtype=np.int64) for b in blocs]) if blocs else np.zeros(0, np.int64)
+        c64 = cp.astype(np.float64)
+        retenus = []                                     # (n° de l'objet, n° du sommet, écart) : à confirmer par le groupe de sommets
+        for r in roues:
+            pts = _np_mul_mv(r.matrix_world, _np_co(r.data))
+            if not len(pts): continue
+            ctr = _np_moyenne(pts)
+            dx = pts[:, 0] - ctr[0]; dz = pts[:, 2] - ctr[2]
+            d2 = np.zeros(len(pts), np.float64); d2 += dz * dz; d2 += dx * dx
+            R = float(np.sqrt(d2).max())
+            C = max(R * 0.06, 0.002)
+            p64 = pts.astype(np.float64)
+            kx = np.floor_divide(p64[:, 0], C); ky = np.floor_divide(p64[:, 1], C)
+            if max(np.abs(kx).max(), np.abs(ky).max()) >= 2 ** 20: raise ValueError("grille trop grande")
+            cle = (kx.astype(np.int64) + 2 ** 20) * 2 ** 21 + (ky.astype(np.int64) + 2 ** 20)
+            u, inv = np.unique(cle, return_inverse=True)
+            haut = np.full(len(u), -1e9); np.maximum.at(haut, inv.reshape(-1), p64[:, 2])
+            cx, cy, cz = float(ctr[0]), float(ctr[1]), float(ctr[2])
+            m = ~((c64[:, 2] < cz + 0.6 * R) | (np.abs(c64[:, 0] - cx) > R * 1.05) | (np.abs(c64[:, 1] - cy) > R))     # seulement l'aile au-dessus de la roue
+            i = np.nonzero(m)[0]
+            if not len(i): continue
+            qx = np.floor_divide(c64[i, 0], C); qy = np.floor_divide(c64[i, 1], C)
+            if max(np.abs(qx).max(), np.abs(qy).max()) >= 2 ** 20: raise ValueError("grille trop grande")
+            qc = (qx.astype(np.int64) + 2 ** 20) * 2 ** 21 + (qy.astype(np.int64) + 2 ** 20)
+            j = np.minimum(np.searchsorted(u, qc), len(u) - 1)
+            ok = (u[j] == qc)
+            ok &= c64[i, 2] >= np.where(ok, haut[j], np.inf)
+            i = i[ok]
+            retenus.append((quel[i], ou[i], c64[i, 2] - haut[j[ok]]))
+        if not retenus:
+            return None
+        q = np.concatenate([x[0] for x in retenus]); s = np.concatenate([x[1] for x in retenus]); g = np.concatenate([x[2] for x in retenus])
+        if not len(g):
+            return None
+        if jeu is not None:                              # même test que la boucle d'origine, sommet par sommet, mais seulement sur les retenus
+            vus = {}
+            noms = [{vg.index: vg.name for vg in o.vertex_groups} for o in corps]
+            def caisse(a, b):
+                k = (a, b)
+                if k not in vus:
+                    v = corps[a].data.vertices[b]
+                    vus[k] = bool(v.groups) and noms[a].get(max(v.groups, key=lambda x: x.weight).group, "") in _CAISSE
+                return vus[k]
+            garde = np.fromiter((caisse(a, b) for a, b in zip(q.tolist(), s.tolist())), bool, len(q))
+            g = g[garde]
+            if not len(g):
+                return None
+        return max(0.005, float(g.min()) - marge)
+    except Exception:
+        return _place_ailes_boucles(corps, roues, jeu, marge)
+
+
+def _place_ailes_boucles(corps, roues, jeu=None, marge=0.002):
+    """version d'origine (boucles Python) : repli de _place_ailes, et référence des tests"""
+    CAISSE = _CAISSE
     caisse = []
     for o in corps:
         noms = {g.index: g.name for g in o.vertex_groups}
@@ -1116,13 +1218,42 @@ def _place_ailes(corps, roues, jeu=None, marge=0.002):
         for p in pts:
             k = (int(p.x // C), int(p.y // C)); haut[k] = max(haut.get(k, -1e9), p.z)
         for p in caisse:
-            if p.z < ctr.z or abs(p.x - ctr.x) > R * 1.05 or abs(p.y - ctr.y) > R: continue
+            if p.z < ctr.z + 0.6 * R or abs(p.x - ctr.x) > R * 1.05 or abs(p.y - ctr.y) > R: continue      # seulement l'aile au-dessus de la roue (pas les pièces du châssis à hauteur d'essieu, 2026-12-03)
             k = (int(p.x // C), int(p.y // C))
             if k in haut and p.z >= haut[k]:
                 gaps.append(p.z - haut[k])
     if not gaps:
         return None
     return max(0.005, min(gaps) - marge)
+
+
+
+def recalculer_ecrasement(coll):
+    """après un changement de roues (poser_roues) : la place dans les ailes dépend du pneu -> recalcule « Écrasement max » (2026-12-03).
+    Mesure au repos (C_Caisse remis à 0 le temps du calcul). Renvoie la nouvelle valeur (m) ou None."""
+    if isinstance(coll, str): coll = bpy.data.collections.get(coll)
+    if coll is None: return None
+    objs = list(coll.all_objects)
+    cmd = next((o for o in objs if o.type == "ARMATURE" and o.pose and "C_Racine" in o.pose.bones), None)
+    jeu = next((o for o in objs if o.type == "ARMATURE" and "rig_os_du_jeu" in o.keys()), None)
+    if cmd is None or jeu is None: return None
+    corps = [o for o in objs if o.type == "MESH" and o.parent == jeu and o.parent_type == "OBJECT"]
+    roues = [o for o in objs if o.type == "MESH" and o.name.startswith("Roue_")]
+    if not corps or len(roues) != 4: return None
+    cc = cmd.pose.bones.get("C_Caisse"); z0 = cc.location[2] if cc else 0.0
+    if cc: cc.location[2] = 0.0
+    bpy.context.view_layer.update()
+    try: e = _place_ailes(corps, roues, jeu)
+    finally:
+        if cc: cc.location[2] = z0
+    if e is None: return None
+    rac = cmd.pose.bones["C_Racine"]; EC = "Écrasement max"
+    try: mx = rac.id_properties_ui(EC).as_dict().get("max", SUSP_MAX)
+    except Exception: mx = SUSP_MAX
+    cmd["ecrasement_max"] = e; rac[EC] = max(0.0, min(mx, e))
+    for o in (cmd, jeu): o.update_tag()
+    bpy.context.view_layer.update()
+    return rac[EC]
 
 
 def _braquage_max(corps, lado, pos):
@@ -1287,6 +1418,11 @@ def monter_sur_jeu(coll, jeu):
     vl.update()
     # 2) os de l'appli aux positions des roues
     def centre(o):
+        try:                                             # numpy (2026-12-06) : mêmes min / max au bit près, sinon la boucle d'origine
+            p = _np_mul_mv(o.matrix_world, _np_co(o.data)); mn = p.min(0).tolist(); mx = p.max(0).tolist()
+            return Vector(((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2))
+        except Exception:
+            pass
         pts = [o.matrix_world @ v.co for v in o.data.vertices]
         return Vector(((min(p.x for p in pts) + max(p.x for p in pts)) / 2, (min(p.y for p in pts) + max(p.y for p in pts)) / 2, (min(p.z for p in pts) + max(p.z for p in pts)) / 2))
     pos = {o: centre(o) for o in roues}

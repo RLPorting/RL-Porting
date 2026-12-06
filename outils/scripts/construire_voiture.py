@@ -2,10 +2,13 @@
 import bpy, os, sys, json, re
 SC = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + r"\scripts"
 exec(open(os.path.join(SC, "rl_voiture_auto.py"), encoding="utf-8").read())
+RL_RAPIDE = True          # calculs numpy au bit près (rl_calcul.py, 2026-12-05) à la place des boucles Python
 
 args = sys.argv[sys.argv.index("--") + 1:]
 EXP, CODE, NOM, SORTIE = args[0], args[1], args[2], args[3]
 MINIA = args[4] if len(args) > 4 else None
+try: precharger_textures(EXP)              # textures converties sur les autres cœurs pendant le montage du maillage (2026-12-05)
+except Exception as e_: print("préchargement des textures impossible :", e_)
 ECHELLE = float(os.environ.get("RL_ECHELLE", "3.0"))      # taille des voitures par rapport au jeu (1 unité du jeu = 1 cm à l'échelle 1)
 LABEL = re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (NOM, CODE)).replace("[", "(").replace("]", ")")   # meme nettoyage que lote.py : pas de « : » dans les noms de fichier
 os.makedirs(SORTIE, exist_ok=True)
@@ -214,20 +217,31 @@ if len(pos) == 4 and os.path.isdir(WHEEL_EXPORT):
     tx = _tex(nt, uvn, imr, True, -520, 0, "Diffuse jante")
     gj = _group(nt, "RL | Jante", -150, 0); nt.links.new(tx.outputs["Color"], gj.inputs["Diffuse"]); nt.links.new(gj.outputs["BSDF"], out.inputs["Surface"])
     tire = materiau_simple("RL Pneu", "RL | Uni (pneu, plastique)", {"Couleur": (0.012, 0.012, 0.013, 1), "Rugosité": 0.75})
+    mats_roue = {}
     for k, (x, y, z) in pos.items():
         mir = y < 0          # roue du côté +Y (gauche) : modèle retourné pour que sa face extérieure regarde vers +Y
-        wm = bpy.data.meshes.new("Roue_" + k); bm = bmesh.new()
-        vv = [bm.verts.new((px * ECH, (py if mir else -py) * ECH, pz * ECH)) for px, py, pz in Pw]
-        uvl = bm.loops.layers.uv.new("UVMap")
-        for w0, w1, w2, mi, aux, sg in Fw:
-            ws = [Ww[w0], Ww[w1], Ww[w2]] if mir else [Ww[w2], Ww[w1], Ww[w0]]
-            try: f = bm.faces.new([vv[w[0]] for w in ws])
-            except ValueError: continue
-            cx = sum(Pw[w[0]][0] for w in ws) / 3; cz = sum(Pw[w[0]][2] for w in ws) / 3
-            f.material_index = 1 if (cx * cx + cz * cz) ** 0.5 > 0.72 * Rmax else 0
-            for loop, w in zip(f.loops, ws): loop[uvl].uv = (w[2], 1.0 - w[3])
-        bm.to_mesh(wm); bm.free()
-        for p in wm.polygons: p.use_smooth = True
+        if _rapide() is not None:                                # même maillage que la boucle ci-dessous, matériaux calculés une fois par côté
+            if mir not in mats_roue:
+                L_ = []
+                for w0, w1, w2, mi, aux, sg in Fw:
+                    ws = [Ww[w0], Ww[w1], Ww[w2]] if mir else [Ww[w2], Ww[w1], Ww[w0]]
+                    cx = sum(Pw[w[0]][0] for w in ws) / 3; cz = sum(Pw[w[0]][2] for w in ws) / 3
+                    L_.append(1 if (cx * cx + cz * cz) ** 0.5 > 0.72 * Rmax else 0)
+                mats_roue[mir] = L_
+            wm = mesh_depuis_psk("Roue_" + k, Pw, Ww, Fw, 2, miroir=mir, mat_faces=mats_roue[mir])
+        else:
+          wm = bpy.data.meshes.new("Roue_" + k); bm = bmesh.new()
+          vv = [bm.verts.new((px * ECH, (py if mir else -py) * ECH, pz * ECH)) for px, py, pz in Pw]
+          uvl = bm.loops.layers.uv.new("UVMap")
+          for w0, w1, w2, mi, aux, sg in Fw:
+              ws = [Ww[w0], Ww[w1], Ww[w2]] if mir else [Ww[w2], Ww[w1], Ww[w0]]
+              try: f = bm.faces.new([vv[w[0]] for w in ws])
+              except ValueError: continue
+              cx = sum(Pw[w[0]][0] for w in ws) / 3; cz = sum(Pw[w[0]][2] for w in ws) / 3
+              f.material_index = 1 if (cx * cx + cz * cz) ** 0.5 > 0.72 * Rmax else 0
+              for loop, w in zip(f.loops, ws): loop[uvl].uv = (w[2], 1.0 - w[3])
+          bm.to_mesh(wm); bm.free()
+          for p in wm.polygons: p.use_smooth = True
         wm.materials.append(rim); wm.materials.append(tire)
         wo = bpy.data.objects.new("Roue_" + k, wm); coll.objects.link(wo)
         A = axes["avant"] if k.startswith("F") else axes["arriere"]
@@ -290,7 +304,9 @@ try: rapport["volet_boost"] = volets_boost(body, os.path.join(sk_dir, sk + ".psk
 except Exception as e_: rapport["volet_boost"] = "erreur: %s" % e_
 
 # ---------------- reflets : Weighted Normal comme sur ton Octane validé (2026-11-22) — en dernier dans la pile
-for p_ in body.data.polygons: p_.use_smooth = True
+if _rapide() is not None: body.data.polygons.foreach_set("use_smooth", [True] * len(body.data.polygons))
+else:
+    for p_ in body.data.polygons: p_.use_smooth = True
 wn_ = body.modifiers.get("WeightedNormal") or body.modifiers.new("WeightedNormal", "WEIGHTED_NORMAL")
 wn_.show_viewport = False; wn_.show_render = False                     # désactivé de base (performances, sa demande du 2026-11-24) : à cocher si besoin
 wn_.mode = "FACE_AREA"; wn_.weight = 50; wn_.thresh = 0.01; wn_.keep_sharp = True; wn_.use_face_influence = False
@@ -315,7 +331,7 @@ rapport["echelle"] = ECHELLE
 # (rl_porting_rig) réutilise ce squelette au lieu d'en créer un. En cas d'échec, la voiture reste sans squelette (ancien rig à l'import).
 if os.environ.get("RL_RIG_JEU", "1") == "1":
     try:
-        g_rig = {"__name__": "rig_os_du_jeu"}
+        g_rig = {"__name__": "rig_os_du_jeu", "RL_RAPIDE": RL_RAPIDE, "SC_RAPIDE": SC}
         exec(open(os.path.join(SC, "rig_os_du_jeu.py"), encoding="utf-8").read(), g_rig)
         r_rig = g_rig["monter_rig"](body, os.path.join(sk_dir, sk + ".psk"), LABEL + " · squelette")
         arm_ = bpy.data.objects[r_rig["squelette"]]; arm_["rig_os_du_jeu"] = 1
@@ -327,6 +343,7 @@ if os.environ.get("RL_RIG_JEU", "1") == "1":
 
 # ---------------- enregistrement (chemins relatifs) ----------------
 cible = os.path.join(SORTIE, LABEL.replace("/", "-") + ".blend")
+oublier_prechargement()
 bpy.ops.wm.save_as_mainfile(filepath=cible)
 try: bpy.ops.file.make_paths_relative()
 except Exception: pass

@@ -3,6 +3,7 @@ Lancer : python app.py   (ouvre le navigateur sur http://127.0.0.1:8765).  Aucun
 les scripts d'outils (decryptage, export, Blender) se trouvent dans le dossier « outils » (ou celui indique dans les reglages)."""
 import os, sys, re, json, csv, glob, string, threading, subprocess, webbrowser, urllib.parse, time, socket, shutil, hashlib, email.utils, secrets, hmac
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+sys.dont_write_bytecode = True          # pas de dossier __pycache__ à côté de l'exe (rangement du 2026-12-06)
 
 APP = os.path.dirname(os.path.abspath(__file__))
 CFG_PATH = os.path.join(APP, "config.json")
@@ -72,17 +73,38 @@ def nb_workers():
     return 1 if CFG.get("mode_jeu") else max(1, int(CFG.get("workers", 3) or 1))
 
 CFG = load_cfg()
-def save_cfg(): json.dump(CFG, open(CFG_PATH, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
+def ecrire_fichier(chemin, texte):
+    """écrit un fichier de l'appli même s'il est caché (Windows refuse d'écraser un fichier caché ouvert en « w » : on le réécrit sur place)"""
+    try:
+        with open(chemin, "r+", encoding="utf-8") as f: f.write(texte); f.truncate()
+    except FileNotFoundError:
+        with open(chemin, "w", encoding="utf-8") as f: f.write(texte)
+def save_cfg(): ecrire_fichier(CFG_PATH, json.dumps(CFG, indent=2, ensure_ascii=False))
 save_cfg()
 
 # Les Blender lancés en arrière-plan en mode « usine » (--factory-startup) VIDAIENT les bibliothèques des extensions de
 # l'utilisateur (extensions\.local, ex. Higgsfield : 119 paquets) : on leur donne un dossier d'extensions à part.
 EXT_VIDE = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting", "blender_ext_vide")
+SERVICE = [None]          # Blender de travail gardés ouverts tant que l'appli l'est (service_blender.py, 2026-12-05)
 def env_outils(usine=True):
-    e = dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"], RL_BALLES=CFG["balles"], RL_VOITURES=CFG["output"])
+    e = dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"], RL_BALLES=CFG["balles"], RL_VOITURES=CFG["output"], RL_WORKERS=str(nb_workers()))
     if usine:
         os.makedirs(EXT_VIDE, exist_ok=True); e["BLENDER_USER_EXTENSIONS"] = EXT_VIDE
+        if SERVICE[0] is not None: e["RL_BLENDER_SERVICE"] = SERVICE[0].adresse()
     return e
+
+def demarrer_service():
+    """N Blender de travail (N = Blender en parallèle + 1, 1 en mode jeu), relancés si un réglage change ; sans eux, un Blender neuf par objet comme avant.
+    + 1 (2026-12-06) : une tenue lance N + 1 constructions à la fois (voiture + roues + antenne + topper) ; avec N Blender, la dernière (souvent la voiture)
+    trouvait tout occupé et démarrait un Blender neuf (~3 s de plus). Mesuré sur une tenue complète : 5,6 s -> 3,0 s, fichiers identiques."""
+    try:
+        if APP not in sys.path: sys.path.insert(0, APP)
+        import service_blender
+        SERVICE[0] = service_blender.Service(lambda: CFG["blender"], lambda: os.path.join(CFG["tools"], "scripts", "travailleur_blender.py"),
+                                             lambda: env_outils(), lambda: 1 if CFG.get("mode_jeu") else nb_workers() + 1)
+        SERVICE[0].demarrer()
+    except Exception as e:
+        SERVICE[0] = None; print("Blender de travail indisponibles (%s) : un Blender neuf par objet" % e, flush=True)
 
 # ------------------------------------------------------------------ vignettes (réduites + détourées, en cache disque)
 # Les miniatures du jeu sont des PNG sur fond noir (256 px) et certaines vues font 2048 px : la page recevait tout en
@@ -524,7 +546,7 @@ def lire_tenues():
     except Exception: return []
 
 def ecrire_tenues(l):
-    json.dump(l, open(FICHIER_TENUES, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    ecrire_fichier(FICHIER_TENUES, json.dumps(l, ensure_ascii=False, indent=1))
 
 def _tenue_en_lot(b, blend, lb, c):
     """Même tenue que ci-dessous, mais en UN seul message au pont (action « lot », mesuré 1,60 s -> 0,84 s par tenue).
@@ -580,8 +602,16 @@ def envoyer_tenue(b):
         if l and not _accessoire_construit(cat, l):
             cmds.append([CFG["python"], "-I", sc("extraire_objet.py"), cat, CFG[cat], code_de(l)]); a_faire.append(cle)
     if not cmds: return _envoyer_tenue_construite(b)
+    dec = int(b.get("decal") or 0)
+    if dec > 0 and decals_de(code)[0] is not None and not os.path.isfile(os.path.join(CFG["output"], lb, "decals", "decal_%04d.png" % dec)):
+        # la liste des décals existe (le décal a été choisi dedans) : son image se fabrique en même temps que le reste (dossiers à part)
+        cmds.append([CFG["python"], "-I", sc("lote_decals.py"), CFG["output"], "--decal=%d" % dec, code]); a_faire.append("décal")
     NL = chr(10)
-    script = "import subprocess,sys; r = 0" + NL + "for c in " + repr(cmds) + ":" + NL + "    r |= subprocess.run(c).returncode" + NL + "sys.exit(r)"
+    # 2026-12-05 : voiture, roues, antenne, topper et décal sont indépendants (chacun ses dossiers de déchiffrement et d'export) :
+    # construits EN MÊME TEMPS au lieu de l'un après l'autre (chaque Blender coûte déjà 2,5 s rien qu'à démarrer). Mode jeu : un à la fois.
+    script = ("import subprocess,sys,concurrent.futures as cf" + NL + "cmds = " + repr(cmds) + NL +
+              "with cf.ThreadPoolExecutor(%d) as ex: codes = list(ex.map(lambda c: subprocess.run(c).returncode, cmds))" % (1 if CFG.get("mode_jeu") else max(1, min(nb_workers() + 1, len(cmds)))) + NL +
+              "sys.exit(max(codes))")
     def apres():
         r = _envoyer_tenue_construite(b)
         return (r.get("envoye") or [], (r.get("erreurs") or []) + ([r["erreur"]] if r.get("erreur") else []))
@@ -792,7 +822,11 @@ class H(BaseHTTPRequestHandler):
             if isinstance(body.get("mode_jeu"), bool): CFG["mode_jeu"] = body["mode_jeu"]
             if str(body.get("bridge_port", "")).isdigit(): CFG["bridge_port"] = int(body["bridge_port"])
             if str(body.get("workers", "")).isdigit(): CFG["workers"] = max(1, min(8, int(body["workers"])))
-            save_cfg(); ecrire_autorisation_pont(); return self._json({"ok": True})
+            save_cfg(); ecrire_autorisation_pont()
+            if SERVICE[0] is not None:
+                if any(k in body for k in ("tools", "blender")): SERVICE[0].fermer_tout()      # autre Blender / autres outils : on relance
+                threading.Thread(target=SERVICE[0].ajuster, daemon=True).start()
+            return self._json({"ok": True})
         if self.path == "/api/update":
             return self._json({"ok": lancer("Mise à jour du catalogue", [CFG["python"], "-I", sc("maj_tout.py")], 4)})
         if self.path == "/api/send":
@@ -859,6 +893,7 @@ class H(BaseHTTPRequestHandler):
             return self._json(bib_vider(cats, bool(body.get("perimes", True))))
         if self.path == "/api/stop":
             if JOB.get("pid"): subprocess.run(["taskkill", "/F", "/T", "/PID", str(JOB["pid"])], capture_output=True)
+            if SERVICE[0] is not None: SERVICE[0].arreter_taches()          # la construction en cours tourne dans un Blender de travail : il est remplacé
             return self._json({"ok": True})
         if self.path == "/api/open":
             c = next((x for x in cars() if x["code"] == body.get("code")), None)
@@ -919,7 +954,25 @@ def prechauffer():
     except Exception as e:
         print("préchauffage interrompu : %s" % e, flush=True)
 
+# Rangement (2026-12-06, demandé) : à côté de RL Porting.exe on ne voit que l'exe et le LISEZ-MOI ; le reste est caché (rien n'est déplacé).
+INTERNES = ("app.py", "service_blender.py", "preparer_depot.py", "config.json", "tenues.json", "Lancer RL Porting.bat", "outils", "web", "blender_addon",
+            "lanceur", "Catalogue", "jeux", "scripts_blender", "python", "_paquet", "_telechargements", "_sauvegardes", "Audit_2026-11-17")
+def cacher_internes():
+    if os.name != "nt": return
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        for n in INTERNES:
+            p = os.path.join(APP, n); a = k32.GetFileAttributesW(p)
+            if a != 0xFFFFFFFF and not a & 0x2: k32.SetFileAttributesW(p, a | 0x2)        # FILE_ATTRIBUTE_HIDDEN
+    except Exception: pass
+
 def main():
+    cacher_internes()
+    # dossier de travail hors de l'appli : UModel écrit son journal (notify.log) là où on le lance
+    try:
+        d_ = os.path.join(os.environ.get("LOCALAPPDATA") or APP, "RL Porting"); os.makedirs(d_, exist_ok=True); os.chdir(d_)
+    except OSError: pass
     ecrire_autorisation_pont()
     threading.Thread(target=prechauffer, daemon=True).start()
     threading.Thread(target=_veille_pont, daemon=True).start()
@@ -931,7 +984,10 @@ def main():
     url = "http://127.0.0.1:%d" % port
     print("RL Porting : %s  (ferme cette fenetre pour arreter)" % url, flush=True)
     if "--no-browser" not in sys.argv: ouvrir_fenetre(url)
+    demarrer_service()
     try: srv.serve_forever()
     except KeyboardInterrupt: pass
+    finally:
+        if SERVICE[0] is not None: SERVICE[0].fermer_tout()
 
 if __name__ == "__main__": main()

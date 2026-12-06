@@ -14,6 +14,19 @@ from mathutils import Matrix, Quaternion, Vector
 COINS = ("FL", "FR", "BL", "BR")
 
 
+def _rapide():
+    """rl_calcul (numpy, mêmes nombres au bit près) si l'appelant a mis RL_RAPIDE (construire_voiture.py) ; sinon None = boucles d'origine"""
+    if not globals().get("RL_RAPIDE"): return None
+    try:
+        import sys
+        sc = globals().get("SC_RAPIDE")
+        if sc and sc not in sys.path: sys.path.insert(0, sc)
+        import rl_calcul
+        return rl_calcul
+    except Exception as e:
+        print("calcul rapide indisponible :", e); return None
+
+
 def lire_psk(chemin):
     dd = open(chemin, "rb").read(); ps = 0; ch = {}
     while ps + 32 <= len(dd):
@@ -150,7 +163,9 @@ def monter_rig(corps, chemin_psk, nom_squelette=None):
     accroche = {}
     bpy.context.evaluated_depsgraph_get().update()
     for o in roues:
-        mw = o.matrix_world.copy(); c = sum((mw @ v.co for v in o.data.vertices), Vector()) / len(o.data.vertices)
+        mw = o.matrix_world.copy(); rc = _rapide()
+        if rc is not None: c = Vector(rc.centre(rc.mul_mv(mw, rc.co(o.data))).tolist())
+        else: c = sum((mw @ v.co for v in o.data.vertices), Vector()) / len(o.data.vertices)
         cand = [p for p in COINS if p + "_WheelTranslation_jnt" in noms]
         p = min(cand, key=lambda q_: ((arm.matrix_world @ B[q_ + "_WheelTranslation_jnt"].head_local) - c).length)
         os_roue = p + "_Disc_jnt" if p + "_Disc_jnt" in noms else p + "_WheelTranslation_jnt"
@@ -177,8 +192,10 @@ def _bas_roues(arm):
     bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
     out = {}
     for o in [o for o in bpy.data.objects if o.parent == arm and o.parent_type == "BONE" and o.type == "MESH" and o.parent_bone[:2] in COINS]:
-        oe = o.evaluated_get(dg); me = oe.to_mesh()
-        if len(me.vertices): out[o.parent_bone[:2]] = min((oe.matrix_world @ v.co).z for v in me.vertices)
+        oe = o.evaluated_get(dg); me = oe.to_mesh(); rc = _rapide()
+        if len(me.vertices):
+            if rc is not None: out[o.parent_bone[:2]] = float(rc.mul_mv(oe.matrix_world, rc.co(me), (2,)).min())
+            else: out[o.parent_bone[:2]] = min((oe.matrix_world @ v.co).z for v in me.vertices)
         oe.to_mesh_clear()
     return out
 

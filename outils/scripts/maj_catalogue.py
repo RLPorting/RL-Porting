@@ -45,12 +45,18 @@ for tfc in [f for f in os.listdir(COOKED) if f.lower().startswith("textures") an
 
 # ---- 1. decryptage ----
 paquets = sorted(f for f in os.listdir(COOKED) if f.lower().startswith("body_") and f.lower().endswith("_t_sf.upk"))
-nouveaux = [p for p in paquets if not os.path.exists(os.path.join(DEC, p))]
+# le paquet déchiffré ne sert qu'à sortir la miniature : déchiffré seulement si elle manque dans export_icones, effacé juste après (place disque, 2026-12-06)
+nouveaux = [p for p in paquets if not os.path.exists(os.path.join(DEC, p)) and not os.path.isdir(os.path.join(EXP, os.path.splitext(p)[0]))]
 print("[1/4] %d packages d'icones, %d nouveaux a decrypter" % (len(paquets), len(nouveaux)), flush=True)
 env = dict(os.environ, RL_OUT=DEC, RL_TOOLS=BASE, RL_COOKED=COOKED)
 echecs = []
 if nouveaux:
-    res = run([PY, "-I", os.path.join(BASE, "scripts", "unpack_rl.py")] + nouveaux, env=env)
+    # lots indépendants, plusieurs à la fois (2026-12-06, comme lote_decals) ; un seul en mode jeu ou sans liste de clés
+    import concurrent.futures as cf
+    nb = 1 if (os.environ.get("RL_WORKERS") == "1" or not os.path.isfile(os.path.join(BASE, "telechargements", "keys.txt"))) else max(1, min(4, len(nouveaux) // 30))
+    taille = min(120, -(-len(nouveaux) // nb))
+    with cf.ThreadPoolExecutor(nb) as ex:
+        list(ex.map(lambda lot: run([PY, "-I", os.path.join(BASE, "scripts", "unpack_rl.py")] + lot, env=env), [nouveaux[i:i + taille] for i in range(0, len(nouveaux), taille)]))
     echecs = [p for p in nouveaux if not os.path.exists(os.path.join(DEC, p))]
     if echecs:
         print("   %d sans cle -> mise a jour de la liste de cles..." % len(echecs), flush=True)
@@ -62,9 +68,20 @@ if nouveaux:
 # ---- 2. miniatures ----
 a_exporter = [p for p in os.listdir(DEC) if p.lower().endswith(".upk") and not os.path.isdir(os.path.join(EXP, os.path.splitext(p)[0]))]
 print("[2/4] %d miniature(s) a exporter" % len(a_exporter), flush=True)
-for i, p in enumerate(a_exporter, 1):
-    run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap", p])
-    if i % 25 == 0: print("   %d/%d" % (i, len(a_exporter)), flush=True)
+UMODEL = [os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap"]
+# plusieurs paquets par lancement d'UModel (-pkg=, même export, 2026-12-06) ; si un lot plante, il est effacé et refait un par un juste après
+for i in range(0, len(a_exporter), 100):
+    lot = a_exporter[i:i + 100]
+    if run(UMODEL + [lot[0]] + ["-pkg=" + x for x in lot[1:]]).returncode != 0:
+        import shutil
+        for x in lot: shutil.rmtree(os.path.join(EXP, os.path.splitext(x)[0]), ignore_errors=True)
+    print("   %d/%d" % (min(i + 100, len(a_exporter)), len(a_exporter)), flush=True)
+for p in a_exporter:                                                         # repli : un par un, comme avant
+    if not os.path.isdir(os.path.join(EXP, os.path.splitext(p)[0])): run(UMODEL + [p])
+for p in os.listdir(DEC):                                                    # miniatures sorties : les paquets déchiffrés ne servent plus
+    if p.lower().endswith(".upk"):
+        try: os.remove(os.path.join(DEC, p))
+        except OSError: pass
 
 # ---- 3. noms ----
 print("[3/4] liste des noms (items.json)", flush=True)

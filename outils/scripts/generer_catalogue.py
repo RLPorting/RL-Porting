@@ -86,38 +86,59 @@ def etape3(res):
     uniques = sorted({f for _, f in a_faire})
     print("   %d miniatures a fabriquer" % len(a_faire), flush=True)
     os.makedirs(DEC, exist_ok=True)
-    for i in range(0, len(uniques), 40):
-        lot = [f for f in uniques[i:i + 40] if not os.path.isfile(os.path.join(DEC, f))]
-        if lot:
-            subprocess.run([sys.executable, "-I", os.path.join(BASE, "scripts", "unpack_rl.py")] + lot, env=dict(os.environ, RL_OUT=DEC, RL_COOKED=COOKED, RL_TOOLS=BASE),
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW)
-        print("   miniatures : lecture du jeu %d/%d" % (min(i + 40, len(uniques)), len(uniques)), flush=True)
+    import concurrent.futures as cf, shutil, threading
+    jeu = os.environ.get("RL_WORKERS") == "1"                                # mode jeu : un seul travail à la fois
+    # déchiffrement : lots de 40 indépendants, plusieurs à la fois (2026-12-06)
+    lots = [l for l in ([f for f in uniques[i:i + 40] if not os.path.isfile(os.path.join(DEC, f))] for i in range(0, len(uniques), 40)) if l]
+    fait, verrou = [len(uniques) - sum(len(l) for l in lots)], threading.Lock()
+    def dechiffrer(lot):
+        subprocess.run([sys.executable, "-I", os.path.join(BASE, "scripts", "unpack_rl.py")] + lot, env=dict(os.environ, RL_OUT=DEC, RL_COOKED=COOKED, RL_TOOLS=BASE),
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW)
+        with verrou:
+            fait[0] += len(lot); print("   miniatures : lecture du jeu %d/%d" % (fait[0], len(uniques)), flush=True)
+    with cf.ThreadPoolExecutor(1 if jeu else max(1, min(4, len(lots)))) as ex: list(ex.map(dechiffrer, lots))
     umodel = os.path.join(BASE, "umodel", "umodel_64.exe")
-    for i, f in enumerate(uniques):
+    # plusieurs paquets par lancement d'UModel (-pkg=, même export, 2026-12-06) ; si un lot plante, il est effacé et refait un par un juste après
+    a_exp = [f[:-4] for f in uniques if os.path.isfile(os.path.join(DEC, f)) and not os.path.isdir(os.path.join(EXP, f[:-4]))]
+    for i in range(0, len(a_exp), 100):
+        lot = a_exp[i:i + 100]
+        r_ = subprocess.run([umodel, "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", lot[0]] + ["-pkg=" + x for x in lot[1:]],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW)
+        if r_.returncode != 0:
+            for x in lot: shutil.rmtree(os.path.join(EXP, x), ignore_errors=True)
+        print("   miniatures : extraction des images %d/%d" % (min(i + 100, len(a_exp)), len(a_exp)), flush=True)
+    for f in uniques:                                                        # repli : un par un, comme avant, pour ce que les lots n'ont pas sorti
         nom = f[:-4]
-        if not os.path.isdir(os.path.join(EXP, nom)):
+        if os.path.isfile(os.path.join(DEC, f)) and not os.path.isdir(os.path.join(EXP, nom)):
             subprocess.run([umodel, "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", nom], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW)
-        if i % 100 == 0:
-            print("   miniatures : extraction des images %d/%d" % (i, len(uniques)), flush=True)
-    ok = 0
-    for jpg, f in a_faire:
+
+    def convertir(e):
+        jpg, f = e
         td = os.path.join(EXP, f[:-4], "Texture2D")
         if not os.path.isdir(td):
-            continue
+            return 0
         tgas = [x for x in os.listdir(td) if x.lower().endswith(".tga")]
         th = next((x for x in tgas if "thumbnail" in x.lower()), tgas[0] if tgas else None)
         if not th:
-            continue
+            return 0
         try:
             im = Image.open(os.path.join(td, th)).convert("RGBA")
             fond = Image.new("RGBA", im.size, (14, 16, 20, 255)); fond.alpha_composite(im)
             rgb = fond.convert("RGB").resize((160, 160))
             if "thumbnail" not in th.lower() and max(b - a for a, b in rgb.getextrema()) < 24:    # pas de vignette dans le paquet et texture quelconque (unie) : mieux vaut pas d'image qu'une image fausse
-                continue
-            tmp = jpg + ".tmp"; rgb.save(tmp, "JPEG", quality=85); os.replace(tmp, jpg); ok += 1    # écriture atomique : la page ne lit jamais un fichier à moitié écrit
+                return 0
+            tmp = jpg + ".tmp"; rgb.save(tmp, "JPEG", quality=85); os.replace(tmp, jpg); return 1    # écriture atomique : la page ne lit jamais un fichier à moitié écrit
         except Exception:
-            pass
+            return 0
+    with cf.ThreadPoolExecutor(1 if jeu else 4) as ex:                       # conversions indépendantes (une miniature chacune) : plusieurs à la fois (2026-12-06)
+        ok = sum(ex.map(convertir, a_faire))
     print("   miniatures ecrites : %d/%d" % (ok, len(a_faire)), flush=True)
+    # mode léger (2026-12-06) : paquet déchiffré et export ne servent qu'à fabriquer la miniature (.jpg du catalogue) -> effacés (place disque)
+    import shutil
+    for f in uniques:
+        shutil.rmtree(os.path.join(EXP, f[:-4]), ignore_errors=True)
+        try: os.remove(os.path.join(DEC, f))
+        except OSError: pass
 
 
 def main():
