@@ -151,7 +151,7 @@ def formes(L, W, H):
     # flèche au sol (comme sur la référence) : grande flèche vers l'avant + cadre
     src = {"racine": ("root", None), "roue": ("roue", None), "direction": ("steering", None),   # direction : double flèche devant (gauche/droite)
            "drift": ("direction", None), "caisse": ("suspension", None), "frein": ("frein", None),      # drift : arc derrière (dérapage)
-           "ressort": ("ressort", None), "capteur": ("capteur", None)}
+           "capteur": ("capteur", None)}          # 2026-12-09 : plus de ressorts au-dessus des roues (sa demande « supp les suspension »)
     for k, (cle, _) in src.items():                 # tes formes retouchées (FORMES_PERSO) remplacent celles de Rigacar
         F[k] = forme("FORME_" + k, FORMES_PERSO.get(k) or _forme_rigacar(cle, "XY"))
     return F
@@ -279,18 +279,16 @@ def construire(arm=None):
     for lado, nom in (("fr_r", "C_Capteur_AVD"), ("fr_l", "C_Capteur_AVG"), ("bk_r", "C_Capteur_ARD"), ("bk_l", "C_Capteur_ARG")):
         h = TETES[lado]
         os_(nom, (h.x, h.y, z0))
-    Rr = float(arm.get("rayon_roue", 0.35))
-    for lado, sfx in (("fr_r", "AVD"), ("fr_l", "AVG"), ("bk_r", "ARD"), ("bk_l", "ARG")):      # frein (anneau de segments) et ressort : voient la suspension, ne tournent pas
+    for lado, sfx in (("fr_r", "AVD"), ("fr_l", "AVG"), ("bk_r", "ARD"), ("bk_l", "ARG")):      # frein (anneau de segments) : voit la suspension, ne tourne pas
         h = TETES[lado]; side = 1 if h.y > 0 else -1
         os_("C_Frein_" + sfx, (h.x, h.y + side * 0.28 * K, h.z))
-        os_("C_Ressort_" + sfx, (h.x, h.y + side * 0.28 * K, h.z + float(arm.get("rayon_" + lado, Rr)) * 1.35))
     cadre_ = eb.get("frame") or racine          # dérapage : tout ce qui est sur la voiture suit le pivot (2026-11-24)
     for n in ("C_Direction", "C_Drift"):
         eb[n].parent = racine
     for n in ("C_Caisse", "C_Roue_AVD", "C_Roue_AVG", "C_Roue_ARD", "C_Roue_ARG", "C_Capteur_AVD", "C_Capteur_AVG", "C_Capteur_ARD", "C_Capteur_ARG"):
         eb[n].parent = cadre_
     for sfx in ("AVD", "AVG", "ARD", "ARG"):
-        eb["C_Frein_" + sfx].parent = cadre_; eb["C_Ressort_" + sfx].parent = cadre_
+        eb["C_Frein_" + sfx].parent = cadre_
     if "root" in eb:
         eb["root"].parent = sol        # tout le squelette du jeu suit C_Racine
     bpy.ops.object.mode_set(mode="POSE")
@@ -320,7 +318,9 @@ def construire(arm=None):
     deco("C_Direction", F["direction"], (DEMI,) * 3, "THEME09", verrou_loc=(True, False, True))
     c = P["C_Direction"].constraints.new("LIMIT_LOCATION"); c.owner_space = "LOCAL"; c.use_min_y = c.use_max_y = True; c.min_y, c.max_y = -DEMI, DEMI; c.use_transform_limit = True
     deco("C_Drift", F["drift"], (W * 0.5,) * 3, "THEME01", verrou_rot=(True, True, False), lim={"z": (-60, 60)})
-    deco("C_Caisse", F["caisse"], (W * 0.34,) * 3, "THEME03", verrou_rot=(False, False, True), verrou_loc=(True, True, False), lim={"x": (-40, 40), "y": (-40, 40)})
+    # 2026-12-12 : C_Caisse se DÉPLACE (X avant/arrière = tangage, Y côté = roulis, Z = écrasement) au lieu de tourner (sa demande : « location plutôt que rota »)
+    deco("C_Caisse", F["caisse"], (W * 0.34,) * 3, "THEME03", verrou_rot=(True, True, True), verrou_loc=(False, False, False))
+    D_CAISSE = W * 0.30                                  # course du contrôle en X/Y : au bout, la caisse penche de 10° (comme 40° de rotation x 0,25 avant)
     COTE = {"AVD": "fr_r", "AVG": "fr_l", "ARD": "bk_r", "ARG": "bk_l"}
     Rk = lambda sfx: float(arm.get("rayon_" + COTE[sfx], arm.get("rayon_roue", 0.35)))      # rayon de cette roue
     for nom in ("C_Roue_AVD", "C_Roue_AVG", "C_Roue_ARD", "C_Roue_ARG"):
@@ -329,8 +329,7 @@ def construire(arm=None):
         c.use_min_z = c.use_max_z = True; c.min_z, c.max_z = -SUSP_MAX * K, SUSP_MAX * K; c.use_transform_limit = True
     for sfx in ("AVD", "AVG", "ARD", "ARG"):
         deco("C_Frein_" + sfx, F["frein"], (Rk(sfx) * 0.62,) * 3, "THEME04")
-        deco("C_Ressort_" + sfx, F["ressort"], (Rr * 0.3,) * 3, "THEME04")
-        for pref in ("C_Frein_", "C_Ressort_"):          # suit seulement la hauteur de la roue (suspension), pas sa rotation
+        for pref in ("C_Frein_",):          # suit seulement la hauteur de la roue (suspension), pas sa rotation
             c = P[pref + sfx].constraints.new("COPY_LOCATION"); c.target = arm; c.subtarget = "C_Roue_" + sfx
             c.use_x = c.use_y = False; c.use_z = True; c.use_offset = True; c.owner_space = c.target_space = "LOCAL"
     for sfx, lado in (("AVD", "fr_r"), ("AVG", "fr_l")):      # roues avant : cercle et frein pivotent avec le braquage de la roue
@@ -367,8 +366,9 @@ def construire(arm=None):
     for lado, nom in {"fr_r": "C_Roue_AVD", "fr_l": "C_Roue_AVG", "bk_r": "C_Roue_ARD", "bk_l": "C_Roue_ARG"}.items():
         driver(P[f"wheel_disc_{lado}"], 2, "-(r + c)", {"r": pr("Rotation roues AR" if lado.startswith("bk") else "Rotation roues"), "c": rot(nom, 1)})
     driver(P["frame"], 1, "max(-1.0472,min(1.0472,c))*0.35", {"c": rot("C_Drift", 2)})         # dérapage : TOUTE la voiture pivote (caisse + essieux + roues), plus la caisse seule (2026-11-24)
-    driver(P["body"], 0, "r*0.0174533 + max(-0.698132,min(0.698132,c))*0.25", {"r": pr("Roulis"), "c": rot("C_Caisse", 0)})
-    driver(P["body"], 2, "-(t*0.0174533 + max(-0.698132,min(0.698132,c))*0.25)", {"t": pr("Tangage"), "c": rot("C_Caisse", 1)})
+    loc = lambda b, i: f'pose.bones["{b}"].location[{i}]'
+    driver(P["body"], 0, "r*0.0174533 + (%g)*max(-%.6f,min(%.6f,c))/%.6f*0.174533" % (SR_, D_CAISSE, D_CAISSE, D_CAISSE), {"r": pr("Roulis"), "c": loc("C_Caisse", 1)})
+    driver(P["body"], 2, "-(t*0.0174533 + (%g)*max(-%.6f,min(%.6f,c))/%.6f*0.174533)" % (SP_, D_CAISSE, D_CAISSE, D_CAISSE), {"t": pr("Tangage"), "c": loc("C_Caisse", 0)})
     rac["En l'air"] = 0.0; rac["Suspension saut"] = 0.0; rac["Sauts"] = 0.0
     rac.id_properties_ui("Sauts").update(min=0, max=1)
     rac["Capteurs sol"] = 1.0; rac["Sol hauteur"] = 0.0; rac["Sol roulis"] = 0.0; rac["Sol tangage"] = 0.0
@@ -397,6 +397,7 @@ def construire(arm=None):
     cc = P["C_Caisse"]
     c = cc.constraints.new("LIMIT_LOCATION"); c.name = "Course caisse"; c.owner_space = "LOCAL"
     c.use_min_z = c.use_max_z = True; c.min_z, c.max_z = -rac[EC], SUSP_MAX * K; c.use_transform_limit = True
+    c.use_min_x = c.use_max_x = c.use_min_y = c.use_max_y = True; c.min_x, c.max_x = -D_CAISSE, D_CAISSE; c.min_y, c.max_y = -D_CAISSE, D_CAISSE   # 2026-12-12 : course X/Y
     fc = c.driver_add("min_z"); d = fc.driver; d.type = "SCRIPTED"; d.expression = "-e"
     v = d.variables.new(); v.name = "e"; v.type = "SINGLE_PROP"; v.targets[0].id = arm; v.targets[0].data_path = pr(EC)
     bd = P["body"]
@@ -649,6 +650,7 @@ _STOP = [False]
 _DERNIER = {}
 _SOL = {}          # dernières valeurs mesurées (hauteur, roulis, tangage, suspension) même quand la voiture est en l'air
 SUSP_MAX = 0.15
+SR_, SP_ = -1, 1          # 2026-12-12 : sens du roulis / tangage de C_Caisse (déplacement), réglés au banc
 
 
 def capteurs(scene, depsgraph=None):

@@ -638,9 +638,75 @@ def _couleur_jeu(v, *cles):
 def carrosserie_avec_chrome(mic):
     return bool(mic) and "BodyMasks" in mic["tex"]
 
-def groupe_carrosserie_chrome(prefix, D, courbure, biseaux):
-    return groupe_modele(MODELE_CARROSSERIE_CHROME, prefix + " | Carrosserie (paillettes + chrome)",
-                         {"Diffuse": D, "Courbure": courbure, "Biseaux": biseaux, "Décal": decal_vide()}, {"Décal (0/1)": 0})
+def groupe_carrosserie_chrome(prefix, D, courbure, biseaux, mic=None, carbone=None):
+    """2026-12-06 : « Couleur garniture » = TrimColor du MIC quand il en a un (Valhalla 007 : 0,074, presque noir ; la DB5 n'en a pas,
+    elle garde le gris du modèle) ; `carbone` = normale de fibre de carbone du paquet -> tressage + vernis sur la zone garniture"""
+    reg = {"Décal (0/1)": 0}
+    c, _k = _couleur_jeu(mic["vec"], "TrimColor") if mic else (None, 1.0)
+    if c: reg["Couleur garniture"] = c
+    if carbone is not None: reg["Rugosité hors peinture"] = 0.3          # comme le groupe « RL Valhalla | Carbone » validé
+    g = groupe_modele(MODELE_CARROSSERIE_CHROME, prefix + " | Carrosserie (paillettes + chrome)",
+                      {"Diffuse": D, "Courbure": courbure, "Biseaux": biseaux, "Décal": decal_vide()}, reg)
+    if carbone is not None:
+        try: carbone_sur_garniture(g, carbone)
+        except Exception as e: print("carbone non ajouté (%s)" % e)
+    return g
+
+def carbone_du_paquet(export_dir, dossier_tex):
+    """normale de fibre de carbone livrée avec la carrosserie (Valhalla 007 : « CarbonFiber_Heaven_Flipped_N »), sinon None"""
+    td = os.path.join(export_dir, "Texture2D")
+    if not os.path.isdir(td): return None
+    f = next((x[:-4] for x in sorted(os.listdir(td)) if re.search(r"carbon\w*_n\.tga$", x, re.I)), None)
+    return image(export_dir, f, dossier_tex, False) if f else None
+
+def carbone_sur_garniture(g, img):
+    """dans la COPIE du groupe DB5 de cette voiture (le modèle ne change pas) : zone garniture = 1 - peinture - chrome - vitres ;
+    tressage (normale du jeu, coordonnées objet x 4 comme « RL Valhalla | Carbone ») mélangé aux paillettes par ce masque,
+    vernis de la peinture étendu à cette zone, entrée « Force du tressage »"""
+    nt = g; bs = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    sk = lambda socks, ident: next(x for x in socks if x.identifier == ident)      # « A », « B »… existent en plusieurs types : par identifiant
+    gi_sock = {it.name: it.identifier for it in nt.interface.items_tree if it.item_type == "SOCKET" and it.in_out == "INPUT"}
+    def facteur_du_mix(nom_entree):           # Mix couleur dont B vient de l'entrée `nom_entree` -> source de son facteur
+        for n in nt.nodes:
+            if n.type == "MIX" and sk(n.inputs, "B_Color").is_linked:
+                l = sk(n.inputs, "B_Color").links[0]
+                if l.from_node.type == "GROUP_INPUT" and l.from_socket.identifier == gi_sock.get(nom_entree):
+                    return sk(n.inputs, "Factor_Float").links[0].from_socket
+        raise RuntimeError("zone « %s » introuvable" % nom_entree)
+    zc, zv = facteur_du_mix("Couleur chrome"), facteur_du_mix("Couleur vitres")
+    coat = bs.inputs["Coat Weight"].links[0].from_node                     # P x Vernis
+    zp = coat.inputs[0].links[0].from_socket
+    nm_paillettes = bs.inputs["Normal"].links[0].from_socket
+    x0, y0 = bs.location.x - 900, bs.location.y - 700
+    def math(op, a, b, x, y, lab):
+        m = nt.nodes.new("ShaderNodeMath"); m.operation = op; m.location = (x, y); m.label = lab
+        for i, v in enumerate((a, b)):
+            if isinstance(v, (int, float)): m.inputs[i].default_value = v
+            else: nt.links.new(v, m.inputs[i])
+        return m.outputs[0]
+    s1 = math("ADD", zp, zc, x0, y0, "peinture + chrome"); s2 = math("ADD", s1, zv, x0, y0 - 160, "+ vitres")
+    zg = math("SUBTRACT", 1.0, s2, x0 + 180, y0 - 80, "zone garniture (carbone)"); zg.node.use_clamp = True
+    it = nt.interface.new_socket("Force du tressage", in_out="INPUT", socket_type="NodeSocketFloat")
+    it.default_value, it.min_value, it.max_value = 1.0, 0.0, 3.0
+    it.description = "relief du tressage de carbone sur la zone garniture (normale du jeu)"
+    pan = next((p for p in nt.interface.items_tree if p.item_type == "PANEL" and p.name == "Réglages"), None)
+    if pan is not None:
+        try: nt.interface.move_to_parent(it, pan, len(pan.interface_items))
+        except Exception: pass
+    gi = nt.nodes.new("NodeGroupInput"); gi.location = (x0 + 180, y0 - 300); gi.label = "Force du tressage"
+    for o in gi.outputs: o.hide = o.name != "Force du tressage"
+    tc = nt.nodes.new("ShaderNodeTexCoord"); tc.location = (x0 - 400, y0 - 450)
+    mp = nt.nodes.new("ShaderNodeMapping"); mp.location = (x0 - 200, y0 - 450); mp.inputs["Scale"].default_value = (4.0, 4.0, 4.0)
+    tx = nt.nodes.new("ShaderNodeTexImage"); tx.name = "Tressage"; tx.label = "Tressage carbone (normale du jeu)"; tx.location = (x0, y0 - 450)
+    img.colorspace_settings.name = "Non-Color"; tx.image = img
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"]); nt.links.new(mp.outputs["Vector"], tx.inputs["Vector"])
+    nm = nt.nodes.new("ShaderNodeNormalMap"); nm.location = (x0 + 400, y0 - 450); nm.label = "Normale carbone"
+    nt.links.new(tx.outputs["Color"], nm.inputs["Color"])
+    nt.links.new(math("MULTIPLY", zg, gi.outputs["Force du tressage"], x0 + 400, y0 - 250, "force x zone"), nm.inputs["Strength"])
+    mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "VECTOR"; mx.location = (x0 + 620, y0 - 300); mx.label = "Paillettes / carbone"
+    nt.links.new(zg, sk(mx.inputs, "Factor_Float")); nt.links.new(nm_paillettes, sk(mx.inputs, "A_Vector")); nt.links.new(nm.outputs["Normal"], sk(mx.inputs, "B_Vector"))
+    nt.links.new(sk(mx.outputs, "Result_Vector"), bs.inputs["Normal"])
+    nt.links.new(math("ADD", zp, zg, coat.location.x - 200, coat.location.y - 120, "peinture + carbone"), coat.inputs[0])
 
 def carrosserie_battle_bus(mic):
     t = mic["tex"] if mic else {}

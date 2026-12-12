@@ -68,7 +68,7 @@ for blend in liste:
         av = [o for o in roues if bb(o)[0].x > sum(bb(p)[0].x for p in roues) / 4]
         ar = [o for o in roues if o not in av]
         dir_ok = all((pos(o, idx2[o.name]) - u0[o.name]).length > 0.01 for o in av) and all((pos(o, idx2[o.name]) - u0[o.name]).length < 1e-4 for o in ar)
-        ok = ecart < 1e-4 and sol_ok and avance and dir_ok and len(arm.data.bones) == 34 and 1.5 < rac["Empattement"] < 6 and 0.2 < rac["Rayon roue"] < 0.9
+        ok = ecart < 1e-4 and sol_ok and avance and dir_ok and len(arm.data.bones) == 30 and 1.5 < rac["Empattement"] < 6 and 0.2 < rac["Rayon roue"] < 0.9
         bons += ok; mauvais += (not ok)
         print("OK " if ok else "KO ", d, "| ecart %.5f" % ecart, "sol", sol_ok, "avance", avance, "dir", dir_ok, "empatt %.2f rayon %.2f" % (rac["Empattement"], rac["Rayon roue"]), "corps", len(R.corps_de(arm)), flush=True)
     except Exception as e:

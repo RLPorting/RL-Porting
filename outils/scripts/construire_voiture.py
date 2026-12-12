@@ -137,7 +137,9 @@ for i in range(nmat):
         cp_ = mic_c["tex"].get("CurvaturePack") if mic_c else None
         courb_ = image(EXP, cp_, TEX, False) if cp_ else None
         if carrosserie_avec_chrome(mic_c):                           # avec BodyMasks : groupe de la DB5 (zone chrome en plus)
-            g = groupe_carrosserie_chrome(prefix + suf, D_c, courb_, biseaux_du_paquet(EXP, TEX)); rapport.setdefault("modeles", []).append("carrosserie chrome")
+            # 2026-12-06 : TrimColor du jeu + carbone du paquet sur la zone garniture (Valhalla 007), sauf si la voiture a sa propre matière carbone
+            carb_ = None if any("carbon" in (r_ or "").lower() for _, r_ in mats_sk) else carbone_du_paquet(EXP, TEX)
+            g = groupe_carrosserie_chrome(prefix + suf, D_c, courb_, biseaux_du_paquet(EXP, TEX), mic_c, carb_); rapport.setdefault("modeles", []).append("carrosserie chrome" + (" + carbone" if carb_ else ""))
             m = un_panneau("RL Carrosserie (peinture)" + suf, g, "Carrosserie (paillettes + chrome)")
         else:
             g = groupe_carrosserie_modele(prefix + suf, D_c, courb_, biseaux_du_paquet(EXP, TEX)); rapport.setdefault("modeles", []).append("carrosserie")

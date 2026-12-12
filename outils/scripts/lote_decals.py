@@ -151,6 +151,9 @@ for r in rows:
                 with _cf.ThreadPoolExecutor(2 if os.environ.get("RL_WORKERS") == "1" else 4) as ex_:
                     oks += list(ex_.map(_mini, minis[1:]))
                 for e_, ok_ in zip(index, oks): e_["icone"] = ok_
+                try:                                                    # 2026-12-06 : jamais sortis / animés masqués, noms de code rendus lisibles
+                    import decals_sans_cle; decals_sans_cle.marquer(index, None, code)
+                except Exception as e_tri: print("tri des décals impossible :", e_tri, flush=True)
                 json.dump({"code": code, "tier": tier, "taille": 1024, "version": 2, "decals": index, "ignores": []},
                           open(os.path.join(ddec, "decals.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
                 st.update(etat="ok", paquets=len(pk), decals=len(index))

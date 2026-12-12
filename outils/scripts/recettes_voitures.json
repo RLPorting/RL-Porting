@@ -54,62 +54,6 @@
       "Rugosité max": 0.7
      }
     },
-    "1": {
-     "mic": "MIC_Enspier_Body_Tier_01",
-     "materiau": "RL Carrosserie (peinture)",
-     "groupe": "RL Enspier_Tier1 | Carrosserie",
-     "label": "Carrosserie (à valider)",
-     "images": {
-      "Diffuse": {
-       "tex": "Enspier_Body_D_Tier_01",
-       "racine": null,
-       "espace": "sRGB"
-      },
-      "Masque": {
-       "tex": "Enspier_Body_Tier_01_BlankSkin",
-       "racine": null,
-       "espace": "Non-Color"
-      },
-      "Courbure": {
-       "tex": "Enspier_Body_Curv_Tier_01",
-       "racine": null,
-       "espace": "Non-Color"
-      },
-      "Décal": null,
-      "Biseaux": {
-       "tex": "Body_Enspier_FXMasks_Tier_02",
-       "racine": null,
-       "espace": "Non-Color"
-      }
-     },
-     "valeurs": {
-      "Décal (0/1)": 0,
-      "Couleur peinture": [
-       0.6,
-       0.6,
-       0.6,
-       1.0
-      ],
-      "Couleur garniture": [
-       0.08,
-       0.08,
-       0.08,
-       1.0
-      ],
-      "Couleur décal": [
-       1.0,
-       1.0,
-       1.0,
-       1.0
-      ],
-      "Métal peinture": 0.5,
-      "Rugosité peinture": 0.3,
-      "Rugosité hors peinture": 0.55,
-      "Vernis": 0.6,
-      "Force courbure": 0.15,
-      "Taille des paillettes": 500.0
-     }
-    },
     "2": {
      "mic": "MAT_PlasticLens_VertColor",
      "materiau": "RL Vitres",

@@ -1,5 +1,5 @@
 """Écriture PNG rapide et sans perte pour les textures de RL Porting (2026-12-05).
-Même résultat au pixel près que Image.save() de Blender (filtre PNG « Up », zlib niveau 7 : fichiers un peu plus petits que ceux de Blender).
+Même résultat au pixel près que Image.save() de Blender (filtre PNG « Up »). 2026-12-09 : zlib niveau 5 au lieu de 7 (son accord) : compression ×2 plus rapide, PNG ~3,6 % plus gros, pixels identiques.
     ecrire(chemin, pixels, w, h, nc)   pixels = float32 lus dans Blender (lignes de bas en haut), nc = 4 (RGBA) ou 3 (RGB) ;
                                        l'image est découpée en bandes compressées sur plusieurs cœurs
     tga_en_png(chemin_tga)             -> (octets du PNG, w, h, nc) ou None : lecture OpenImageIO (alpha non associé = mêmes octets que Blender,
@@ -73,13 +73,13 @@ def ecrire_octets(chemin, data):
     os.replace(tmp, chemin)
     return len(data)
 
-def ecrire(chemin, pixels, w, h, nc, niveau=7):
+def ecrire(chemin, pixels, w, h, nc, niveau=5):
     n = max(1, min(h, nb_bandes() * 2))
     bornes = [h * i // n for i in range(n + 1)]
     fs = [pool().submit(_bande, pixels, w, h, nc, bornes[i], bornes[i + 1], niveau, i == n - 1) for i in range(n)]
     return ecrire_octets(chemin, _assembler([f.result() for f in fs], w, h, nc))
 
-def tga_en_png(chemin, niveau=7):
+def tga_en_png(chemin, niveau=5):
     """TGA d'UModel -> PNG en mémoire, sans bpy. None = cas non couvert (l'appelant garde le chemin de Blender)."""
     hdr = open(chemin, "rb").read(18)
     if len(hdr) < 18 or hdr[1] != 0 or hdr[2] not in (2, 10) or hdr[16] not in (24, 32) or hdr[17] & 0x30: return None   # seuls cas vérifiés

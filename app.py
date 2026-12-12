@@ -124,7 +124,12 @@ def pil():
     return _PIL[0]
 
 _FONDU = bytes(0 if v <= 22 else (int(255 * (v - 22) / 26) if v <= 48 else 0) for v in range(256))
-def detourer(im):
+# 2026-12-12 : roues : le côté du pneu dans l'ombre est presque noir et touche le bord -> avec 22/48 il partait avec le fond (minia coupée à gauche)
+_FONDU_ROUES = bytes(0 if v <= 5 else (int(255 * (v - 5) / 7) if v <= 12 else 0) for v in range(256))
+def _est_roue(path):
+    p = os.path.normcase(os.path.abspath(path))
+    return any(os.path.normcase(os.path.abspath(r)) + os.sep in p for r in (CFG.get("roues") or "", os.path.join(APP, "Catalogue", "roues")) if r)
+def detourer(im, strict=False):
     """noir relié aux bords -> transparent (fondu de 22 à 48 sur le canal le plus clair), comme le faisait la page.
     Même algorithme qu'avant, mais sur des tableaux d'octets : 2,2x plus rapide, résultat identique au pixel près (audit 2026-11-17)."""
     from PIL import ImageChops
@@ -133,13 +138,14 @@ def detourer(im):
     al = bytearray(a.tobytes()); vu = bytearray(w * h)
     pile = list(range(w)) + list(range((h - 1) * w, h * w)) + list(range(0, h * w, w)) + list(range(w - 1, h * w, w))
     pop, push, fin = pile.pop, pile.append, (h - 1) * w
+    F, bas, haut = (_FONDU_ROUES, 5, 12) if strict else (_FONDU, 22, 48)
     while pile:
         i = pop()
         if vu[i]: continue
         v = m[i]
-        if v > 48: continue
-        vu[i] = 1; al[i] = _FONDU[v]
-        if v > 22: continue
+        if v > haut: continue
+        vu[i] = 1; al[i] = F[v]
+        if v > bas: continue
         x = i % w
         if x > 0: push(i - 1)
         if x < w - 1: push(i + 1)
@@ -153,13 +159,14 @@ def vignette(path, largeur=0, detour=False):
     Image = pil()
     if not Image or not os.path.isfile(path) or (not largeur and not detour): return path
     st = os.stat(path)
-    cle = "%s_%x_%s_%d_%d" % (hashlib.md5(os.path.normcase(path).encode("utf-8")).hexdigest()[:12], int(st.st_mtime), st.st_size, largeur, 1 if detour else 0)   # md5 : stable d'un lancement à l'autre
+    strict = bool(detour) and _est_roue(path)
+    cle = "%s_%x_%s_%d_%d" % (hashlib.md5(os.path.normcase(path).encode("utf-8")).hexdigest()[:12], int(st.st_mtime), st.st_size, largeur, (2 if strict else 1) if detour else 0)   # md5 : stable d'un lancement à l'autre
     out = os.path.join(VIGN, cle + ".png")
     if os.path.isfile(out): return out
     try:
         im = Image.open(path)
         if largeur and im.width > largeur: im = im.resize((largeur, max(1, round(im.height * largeur / im.width))), Image.LANCZOS)
-        if detour: im = detourer(im)
+        if detour: im = detourer(im, strict)
         os.makedirs(VIGN, exist_ok=True)
         tmp = out + ".%d.tmp" % threading.get_ident()
         im.save(tmp, "PNG", optimize=False); os.replace(tmp, out)
@@ -281,7 +288,7 @@ def nb_decals(j):
     try: m = os.path.getmtime(j)
     except OSError: return 0
     if _NBDEC.get(j, (None,))[0] != m:
-        try: _NBDEC[j] = (m, len(json.load(open(j, encoding="utf-8")).get("decals", [])))
+        try: _NBDEC[j] = (m, len([x for x in json.load(open(j, encoding="utf-8")).get("decals", []) if not (x.get("jamais_sorti") or x.get("non_reproductible") or x.get("rien_a_poser"))]))
         except Exception: _NBDEC[j] = (m, 0)
     return _NBDEC[j][1]
 
@@ -290,11 +297,24 @@ def cars():
     if time.time() - _CARS["t"] < 3.0: return _CARS["v"]
     _CARS["v"] = _cars(); _CARS["t"] = time.time(); return _CARS["v"]
 
+_JEU = {"m": None, "v": set()}
+def paquets_jeu():
+    """noms (minuscules) des paquets du jeu, relus seulement quand le dossier du jeu change ; vide si le jeu est introuvable"""
+    try: m = os.path.getmtime(CFG["cooked"])
+    except (OSError, KeyError): return set()
+    if _JEU["m"] != m:
+        try: _JEU["v"] = {f.lower() for f in os.listdir(CFG["cooked"])}; _JEU["m"] = m
+        except OSError: return set()
+    return _JEU["v"]
+
 def _cars():
     idx = os.path.join(CFG["miniatures"], "Index des voitures.csv")
     if not os.path.exists(idx): return []
-    rap = etats_rapport(); res = []
+    rap = etats_rapport(); res = []; jeu = paquets_jeu()
     for r in csv.DictReader(open(idx, encoding="utf-8-sig")):
+        # 2026-12-06 : vignette en double rangée dans le paquet d'icônes d'une vraie voiture (dub_t1_02, enspier_tier1_02, Lemonade_Tier2…) :
+        # sans nom et sans carrosserie dans le jeu (body_<code>_SF absent, lote.py dit « pas de package ») -> jamais envoyable, pas montrée
+        if not r["Nom"] and jeu and ("body_%s_sf.upk" % r["Code"].lower()) not in jeu: continue
         lb = label(r["Nom"], r["Code"]); d = os.path.join(CFG["output"], lb)
         fait = os.path.exists(os.path.join(d, lb + ".blend"))
         etat = "fait" if fait else ("cle" if "cle" in rap.get(r["Code"], "") else ("erreur" if rap.get(r["Code"], "ok") not in ("ok", "deja fait", "?") else "afaire"))
@@ -482,6 +502,22 @@ def decals_de(code):
     try: return json.load(open(j, encoding="utf-8")), d
     except Exception: return None, d
 
+# 2026-12-06 : raison d'un décal impossible, lue dans la sortie de lote_decals (« label -> etat (0.7s) »), pour la dire dans l'appli
+# au lieu d'un échec muet (envoi, tenue) ou d'un « elle sera posée à l'envoi » qui n'arrivait jamais
+RAISON_DECAL = {}
+RAISONS_DECAL = (("pas de parametre de skin", "ce skin est un effet calculé par le jeu (animé ou procédural) : pas reproductible en décalcomanie"),
+                 ("finition chrome", "ce skin ne change que la finition (chrome de la couleur d'équipe) : baisse « Rugosité peinture » dans Blender pour l'imiter"),
+                 ("export impossible", "paquet du jeu illisible (pas de clé : skin pas encore sorti ?)"),
+                 ("repeint vide", "ce skin ne peint aucune zone de la carrosserie"),
+                 ("apparence de base", "ce skin est l'apparence d'origine de la voiture (identique sans décalcomanie) : rien à poser"),
+                 ("paquet absent du jeu", "paquet absent du jeu"))
+
+def raison_decal(code, n):
+    e = RAISON_DECAL.get((code, int(n or 0)), "")
+    for k, v in RAISONS_DECAL:
+        if k in e: return v
+    return "ce skin n'a pas de dessin utilisable comme décalcomanie" + (" (%s)" % e if e else "")
+
 def preparer_decal(code, n):
     """mode léger (2026-11-24) : seul le décal demandé est fabriqué, au moment de l'envoi (export d'un seul skin) -> chemin du .png ou None"""
     c, lb, blend = blend_de(code)
@@ -490,10 +526,24 @@ def preparer_decal(code, n):
     if not os.path.isfile(png):
         JOB["etape"] = "Décalcomanie" if JOB.get("running") else JOB.get("etape", "")
         try:
-            subprocess.run([CFG["python"], "-I", sc("lote_decals.py"), CFG["output"], "--decal=%d" % int(n), code], capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", env=env_outils(), creationflags=BELOW, timeout=900)
+            p_ = subprocess.run([CFG["python"], "-I", sc("lote_decals.py"), CFG["output"], "--decal=%d" % int(n), code], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", env=env_outils(), creationflags=BELOW, timeout=900)
+            for l_ in (p_.stdout or "").splitlines():
+                if " -> " in l_: RAISON_DECAL[(code, int(n))] = l_.split(" -> ", 1)[1].rsplit("(", 1)[0].strip()
         except Exception: pass
     return png if os.path.isfile(png) else None
+
+def masquer_si_vide(code, n):
+    """2026-12-06 : un skin qui n'a rien à poser (apparence d'origine, repeint vide) sort de la liste dès le premier essai (« rien_a_poser » dans decals.json)"""
+    e = RAISON_DECAL.get((code, int(n or 0)), "")
+    if "apparence de base" not in e and "repeint vide" not in e: return False
+    try:
+        dj, d = decals_de(code); j = os.path.join(d, "decals.json")
+        for x in (dj or {}).get("decals", []):
+            if x.get("n") == int(n): x["rien_a_poser"] = True
+        json.dump(dj, open(j + ".tmp", "w", encoding="utf-8"), ensure_ascii=False, indent=1); os.replace(j + ".tmp", j)
+        return True
+    except Exception: return False
 
 def poser_decal(code, n, collection=None):
     """n = 0 : retire la decalcomanie ; sinon fabrique (si besoin) puis pose decal_000n.png sur la voiture dans Blender."""
@@ -502,7 +552,7 @@ def poser_decal(code, n, collection=None):
     png = ""
     if int(n) > 0:
         png = preparer_decal(code, n)
-        if not png: return {"ok": False, "erreur": "ce skin n'a pas de dessin utilisable comme décalcomanie"}
+        if not png: return {"ok": False, "erreur": raison_decal(code, n), "definitif": True, "masque": masquer_si_vide(code, n)}
     r = pont({"action": "decal", "collection": collection or lb, "png": png})
     return r if r is not None else {"ok": False, "erreur": "Blender ne répond pas"}
 
@@ -553,12 +603,12 @@ def _tenue_en_lot(b, blend, lb, c):
     Renvoie None si l'addon installé est trop ancien pour connaître « lot »."""
     if "lot" not in ((PONT_ETAT.get("r") or {}).get("capacites") or []):
         if "lot" not in ((pont({"action": "ping"}, 2.0) or {}).get("capacites") or []): return None
-    actions, etiq, manque = [{"action": "importer", "blend": blend, "collection": lb}], ["voiture"], []
+    actions, etiq, manque, avert = [{"action": "importer", "blend": blend, "collection": lb}], ["voiture"], [], []
     dec = int(b.get("decal") or 0)
     if dec > 0:
         png_ = preparer_decal(b.get("voiture"), dec)
         if png_: actions.append({"action": "decal", "collection": "$collection", "png": png_}); etiq.append("décal")
-        else: manque.append("décal")
+        else: avert.append("décal : " + raison_decal(b.get("voiture"), dec))      # avant : « manquants », jamais affiché après une construction
     pe = b.get("peinture")
     if isinstance(pe, dict) and (pe.get("c") or pe.get("metal") is not None or pe.get("vernis") is not None):
         actions.append({"action": "peinture", "collection": "$collection", "peinture": pe}); etiq.append("peinture")
@@ -581,7 +631,7 @@ def _tenue_en_lot(b, blend, lb, c):
     vu, err = [], []
     for e, x in zip(etiq, reps):
         (vu if x.get("ok") else err).append(e if x.get("ok") else "%s : %s" % (e, x.get("erreur")))
-    return {"ok": True, "envoye": vu, "manquants": manque, "erreurs": err}
+    return {"ok": True, "envoye": vu, "manquants": manque, "erreurs": avert + err}
 
 ACCESSOIRES = (("roues", "roues"), ("antennes", "antennes"), ("toppers", "toppers"))
 
@@ -693,6 +743,7 @@ def lancer(nom, cmd, total, apres=None, apres_decals=None, apres_fn=None):
                 JOB["etape"] = "Envoi dans Blender et nettoyage"
                 for code in JOB["apres"]:
                     r = envoyer(code, (JOB.get("apres_decals") or {}).get(code, 0)); JOB["log"].append("[envoi] %s : %s" % (code, "ok" if r.get("ok") else r.get("erreur")))
+                    if r.get("ok") and isinstance(r.get("decal"), dict) and not r["decal"].get("ok"): JOB["log"].append("[envoi] %s : décalcomanie non posée — %s" % (code, r["decal"].get("erreur")))
         except Exception as e:
             JOB["log"].append("ERREUR : %s" % e); JOB["fin"] = "erreur"
         JOB["etape"] = ""; JOB["running"] = False; _CARS["t"] = 0.0          # fin de tâche : la liste des voitures « faites » change
@@ -799,7 +850,7 @@ class H(BaseHTTPRequestHandler):
             return self._file(w, "audio/wav") if w else self._json({"erreur": "son introuvable"}, 404)
         if u.path == "/api/decals":
             dj, d = decals_de(q.get("code", [""])[0])
-            return self._json({"ok": bool(dj), "decals": [{"n": x["n"], "nom": x["nom"].split(": ", 1)[-1], "type": x.get("type", ""), "qualite": x.get("qualite", "")} for x in (dj or {}).get("decals", [])]})
+            return self._json({"ok": bool(dj), "decals": [{"n": x["n"], "nom": x["nom"].split(": ", 1)[-1], "type": x.get("type", ""), "qualite": x.get("qualite", "")} for x in (dj or {}).get("decals", []) if not (x.get("jamais_sorti") or x.get("non_reproductible") or x.get("rien_a_poser"))]})   # 2026-12-06 : skins jamais sortis + animés/procéduraux masqués (decals_sans_cle.py)
         if u.path == "/decalmini":
             dj, d = decals_de(q.get("code", [""])[0])
             if d: return self._file(os.path.join(d, "mini", "decal_%04d.png" % int(q.get("n", ["0"])[0])), "image/png")
@@ -838,6 +889,7 @@ class H(BaseHTTPRequestHandler):
             dec = {k: int(v) for k, v in (body.get("decals") or {}).items() if str(v).isdigit()}
             for c in faits:
                 r = envoyer(c, dec.get(c, 0)); (envoyees if r.get("ok") else erreurs).append(c if r.get("ok") else "%s : %s" % (c, r.get("erreur")))
+                if r.get("ok") and isinstance(r.get("decal"), dict) and not r["decal"].get("ok"): erreurs.append("%s : décalcomanie non posée — %s" % (c, r["decal"].get("erreur")))
             lance = False
             if manquants:
                 # plus d'aperçu rendu : la miniature officielle suffit (2026-11-22). Les codes DOIVENT suivre : sans eux, lote.py construit TOUTES les voitures

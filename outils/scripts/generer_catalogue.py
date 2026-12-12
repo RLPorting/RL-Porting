@@ -118,7 +118,11 @@ def etape3(res):
         if not os.path.isdir(td):
             return 0
         tgas = [x for x in os.listdir(td) if x.lower().endswith(".tga")]
-        th = next((x for x in tgas if "thumbnail" in x.lower()), tgas[0] if tgas else None)
+        # 2026-12-12 : la vignette officielle est « <paquet>_Thumbnail » ; « PaintedThumbnail » (vide), « Product_Thumbnail_ColorMask » et
+        # « ColorMaskBackground » sont des calques de peinture -> avant, l'ordre alphabétique prenait PaintedThumbnail (72 roues sans vraie minia)
+        base_ = f[:-4].lower().replace("_t_sf", "")
+        bons = [x for x in tgas if "thumbnail" in x.lower() and not any(k in x.lower() for k in ("painted", "colormask", "background"))]
+        th = next((x for x in bons if x.lower().startswith(base_ + "_thumbnail")), bons[0] if bons else (tgas[0] if tgas else None))
         if not th:
             return 0
         try:

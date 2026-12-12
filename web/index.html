@@ -38,7 +38,7 @@ body.modemaps .card img{aspect-ratio:2/1;object-fit:cover}
 body.modemaps .grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}.card .n{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .c{color:var(--mut);font-size:12px}
 .dot{position:absolute;top:8px;right:8px;font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(10,12,16,.78);backdrop-filter:blur(4px)}
-.dot.fait{color:var(--ok)}.dot.afaire{color:var(--mut)}.dot.cle,.dot.erreur{color:var(--bad)}
+.dot.fait{color:var(--ok)}.dot.afaire{color:var(--mut)}.dot:empty{display:none}   /* 2026-12-09 : plus d'étiquette « à faire » (mode léger : tout est « à faire ») */.dot.cle,.dot.erreur{color:var(--bad)}
 .tick{position:absolute;top:8px;left:8px;width:20px;height:20px;border-radius:6px;border:2px solid rgba(255,255,255,.6);background:rgba(10,12,16,.5);display:grid;place-items:center;font-size:13px;color:transparent}
 .card.sel .tick{background:var(--acc);border-color:var(--acc);color:#06121f}
 .empty{padding:60px 20px;text-align:center;color:var(--mut)}
@@ -328,7 +328,8 @@ body:not(.avecpanneau) #dVide{animation:bbMonte .45s cubic-bezier(.22,1,.36,1) b
 .bbSquish{animation:bbSquish .5s cubic-bezier(.34,1.56,.64,1)}
 @keyframes bbSquish{0%{transform:scale(1)}25%{transform:scale(.9,.84)}60%{transform:scale(1.06,1.05)}100%{transform:scale(1)}}
 .bb-onde{position:absolute;border-radius:50%;pointer-events:none;z-index:3;background:var(--oc,rgba(255,140,25,.32));transform:scale(0);animation:bbOnde .6s ease-out forwards}
-.card>.bb-onde{--oc:color-mix(in srgb,var(--q) 55%,transparent)}.pri>.bb-onde,.lb.grand>.bb-onde{--oc:rgba(255,255,255,.5)}
+bb-ondes{position:absolute;inset:0;display:block;overflow:hidden;border-radius:inherit;pointer-events:none;z-index:3}
+.card>bb-ondes>.bb-onde{--oc:color-mix(in srgb,var(--q) 55%,transparent)}.pri>bb-ondes>.bb-onde,.lb.grand>bb-ondes>.bb-onde{--oc:rgba(255,255,255,.5)}
 @keyframes bbOnde{from{transform:scale(0);opacity:.85}to{transform:scale(1);opacity:0}}
 .bb-part{position:fixed;z-index:50;pointer-events:none}
 /* barre de tâche : rayures qui défilent, va-et-vient quand on ne connaît pas encore le %, éclat à la fin */
@@ -360,6 +361,37 @@ footer.rate .prog{animation:bbSecoueX .45s}footer.rate .prog i{background:#e5483
 /* pastille « Blender connecté » qui respire */
 .chip.ok::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px;animation:bbRespire 1.8s ease-in-out infinite}
 @keyframes bbRespire{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 65%,transparent)}70%,100%{box-shadow:0 0 0 5px transparent}}
+/* 2026-12-12 : panneau Voitures : couleur (Équipe bleue par défaut) + roues, comme le « Wheels » de FortnitePorting MP */
+#vOpt{display:none}body.vopt #vOpt{display:block}#drawer.ouvert #vOpt{display:none}
+#vOpt h3 .nc{float:right;text-transform:none;letter-spacing:0;font-weight:500;color:var(--txt)}
+#vCoul{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;margin:0 16px 6px}
+#vCoul .sw2{width:100%;aspect-ratio:1;height:auto}
+#vCoul .libre{border-radius:50%;border:2px dashed #4a4e58;display:grid;place-items:center;color:var(--mut);font-size:15px;background-color:transparent;cursor:pointer;padding:0;position:relative;overflow:hidden;aspect-ratio:1}
+#vCoul .libre.on{border-style:solid;border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 40%,transparent);color:#fff}
+#vCoul .libre input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;border:0;padding:0}
+#vAcc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 16px 10px}
+#vAcc .ac{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px 7px;border-radius:8px;background:#1a1c21;border:1px solid var(--line);cursor:pointer;color:var(--txt);min-width:0;font:inherit}
+#vAcc .ac:hover{border-color:#3a3d45}#vAcc .ac.ouv{border-color:var(--acc)}
+#vAcc .ac i{font-style:normal;font-size:10.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
+#vAcc .ac img,#vAcc .ac .aucun,#rL .r .aucun{width:54px;height:54px;border-radius:7px;object-fit:cover;background:#0b0c0f;display:grid;place-items:center;font-size:18px;color:#6b7080;flex:none}
+#rL .r .aucun{width:30px;height:30px;border-radius:5px;font-size:13px}
+#vAcc .ac b{font-weight:500;font-size:11.5px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rPop{position:fixed;z-index:70;display:none;background:#17181c;border:1px solid var(--acc);border-radius:9px;box-shadow:0 18px 50px rgba(0,0,0,.6);padding:6px}
+#rPop.vu{display:block}
+#rQ{width:100%;margin:0 0 6px;padding:7px 10px;border-radius:6px;background:#1a1c21;border:1px solid var(--line);color:var(--txt)}
+#rL{max-height:300px;overflow:auto}
+#rL .r{display:flex;align-items:center;gap:10px;padding:5px 8px;border-radius:5px;font-size:12.5px;cursor:pointer}
+#rL .r img{width:30px;height:30px;border-radius:5px;object-fit:cover;background:#0b0c0f;flex:none}
+#rL .r.on{background:#2a2420;box-shadow:inset 3px 0 0 var(--acc)}#rL .r:hover{background:#22242a}
+#rL .vide{padding:18px 8px;color:var(--mut);font-size:12px;text-align:center}
+/* 2026-12-12 : tuiles « cadre » (proposition 1 validée) : la minia dans un cadre, fond de la rareté DANS le cadre, bas de tuile sobre */
+.card{background:#131417;border:1px solid color-mix(in srgb,var(--q) 30%,#26282e)}
+.card:hover{background:#17181c;border-color:color-mix(in srgb,var(--q) 70%,transparent)}
+.card.sel{background:#17181c;border-color:#fff;box-shadow:0 0 0 1px #fff}
+.card img{width:calc(100% - 12px);margin:6px 6px 0;border-radius:8px;border:1px solid color-mix(in srgb,var(--q) 45%,transparent);
+  background:radial-gradient(120% 95% at 50% 38%,color-mix(in srgb,var(--q) 58%,#15161a) 0%,color-mix(in srgb,var(--q) 26%,#0e0f12) 58%,#0b0c0f 100%)}
+.card:hover img{border-color:color-mix(in srgb,var(--q) 80%,transparent)}
+.card::before{left:7px;right:7px;top:7px}
 /* mode jeu : plus rien ne tourne en boucle (GPU libre) ; les animations au clic restent */
 body.bbJeu .chip.ok::before,body.bbJeu footer.actif .prog i,body.bbJeu .card.bb-sq,body.bbJeu .card::before{animation:none!important}
 </style>
@@ -420,10 +452,11 @@ body.bbJeu .chip.ok::before,body.bbJeu footer.actif .prog i,body.bbJeu .card.bb-
   <input type="search" id="dQ" placeholder="Rechercher une décalcomanie…">
   <label class="sw" id="dTous" style="display:none;margin:0 16px 10px"><input type="checkbox" id="dTousCk"> Envoyer toutes les variantes (une matière par variante)</label>
   <div id="declist"></div>
+  <div id="vOpt"><h3>Couleur <span class="nc" id="vCoulNom"></span></h3><div id="vCoul"></div><div id="vAcc"><button class="ac" type="button" data-k="roues"></button><button class="ac" type="button" data-k="toppers"></button><button class="ac" type="button" data-k="antennes"></button></div></div>
   <div id="dSons"></div>
   <div class="dact"><button class="pri" id="dEnvoi" type="button">Envoyer dans Blender</button><button id="dTenue" type="button" title="Ajoute cet objet à la tenue en cours (onglet Tenue)">+ Tenue</button><button id="dOuvrir" type="button" title="Ouvrir son fichier .blend dans une nouvelle fenêtre Blender">Ouvrir</button></div>
 </aside>
-<div class="logbox" id="logbox"></div><div id="toast"></div>
+<div class="logbox" id="logbox"></div><div id="toast"></div><div id="rPop"><input type="search" id="rQ" placeholder="Rechercher une roue…"><div id="rL"></div></div>
 <footer>
   <span id="sel">0 sélectionné</span>
   <button class="pri" id="bSend" disabled title="Ajoute le choix à la scène de Blender ouverte (extrait du jeu d'abord si besoin)">Envoyer vers Blender</button>
@@ -485,10 +518,13 @@ BB.cascade=(g,sel)=>{if(!g)return;const L=g.querySelectorAll(sel);if(!L.length)r
   const cols=Math.max(1,getComputedStyle(g).gridTemplateColumns.split(' ').length);
   for(let i=0;i<L.length&&i<160;i++)L[i].style.setProperty('--d',Math.min(720,((i%cols)+Math.floor(i/cols))*38)+'ms');
   BB.flash(g,'entree',1500)};
-/* onde qui part du point cliqué */
-BB.onde=(el,e)=>{const r=el.getBoundingClientRect(),d=Math.max(r.width,r.height)*2.2,o=document.createElement('i');o.className='bb-onde';
+/* onde qui part du point cliqué. 2026-12-06 : elle est découpée par sa propre couche (balise bb-ondes), l'élément cliqué n'est plus touché.
+   Avant, overflow:hidden posé sur lui le laissait rétrécir dans une liste qui déborde (ligne de décal 40 -> 10 px dès l'appui) :
+   le relâchement tombait sur la ligne voisine et le clic était perdu (« je clique 1 fois, il ne se passe rien »).
+   Balises à part (pas <i>) : « .lb i », « .dec i »... ne s'y appliquent pas. */
+BB.onde=(el,e)=>{const r=el.getBoundingClientRect(),d=Math.max(r.width,r.height)*2.2,b=document.createElement('bb-ondes'),o=document.createElement('bb-onde');o.className='bb-onde';
   o.style.cssText='width:'+d+'px;height:'+d+'px;left:'+(e.clientX-r.left-d/2)+'px;top:'+(e.clientY-r.top-d/2)+'px';
-  el.appendChild(o);o.addEventListener('animationend',()=>o.remove())};
+  b.appendChild(o);el.appendChild(b);o.addEventListener('animationend',()=>b.remove())};
 /* gerbe de confettis depuis un élément (bouton Envoyer, barre de tâche finie, favori) */
 BB.gerbe=(el,n,cols)=>{if(!el||document.body.classList.contains('bbJeu'))return;const r=el.getBoundingClientRect();if(!r.width)return;
   const cx=r.left+r.width/2,cy=r.top+r.height/2;cols=cols||['#ff8c19','#ffd24a','#ffffff','#ffb057','#ff6a3d'];
@@ -507,14 +543,14 @@ BB.squelettes=n=>'<div class="card bb-sq"><div class="bb-sqim"></div><div class=
 /* ondes sur tout ce qui se clique */
 document.addEventListener('pointerdown',e=>{if(e.button!==0)return;
   const el=e.target.closest('.card:not(.bb-sq),.slot,.dec,.piste,button:not(:disabled):not(.kX):not(.dfav)');if(!el)return;
-  if(getComputedStyle(el).position==='static')el.style.position='relative';el.style.overflow='hidden';BB.onde(el,e)},true);
+  if(getComputedStyle(el).position==='static')el.style.position='relative';BB.onde(el,e)},true);
 </script>
 <script>
 const $=s=>document.querySelector(s);
 let CARS=[],SEL=new Set(),FILTER='all',STATE={},JOB={};
 const JETON='__RL_JETON__';
 const j=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json','X-RL-Jeton':JETON},body:JSON.stringify(b)}:{});return r.json()};
-const LAB={fait:'faite',afaire:'à faire',cle:'sans clé',erreur:'erreur'};
+const LAB={fait:'faite',afaire:'',cle:'sans clé',erreur:'erreur'};
 const QLAB={Common:'Commun',Uncommon:'Peu commun',Rare:'Rare',VeryRare:'Très rare',Import:'Import',Exotic:'Exotique',BlackMarket:'Marché noir',Limited:'Limité',Premium:'Premium',Legacy:'Héritage'};
 
 /* Vignettes : le serveur les réduit à la taille affichée et détoure le fond noir une fois pour toutes (cache disque),
@@ -566,7 +602,7 @@ $('#grid').onclick=e=>{const c=e.target.closest('.card');if(!c)return;const k=c.
   const f=e.target.closest('.fav');if(f){basculerFav(k);const on=FAV.has(MODE+':'+k);f.classList.toggle('on',on);f.textContent=on?'★':'☆';BB.rejouer(f,'bbStar');if(on)BB.gerbe(f,10,['#ffd24a','#fff1a8','#ffb000']);if(panCode===k)majFavPanneau();if(FAVONLY&&!on)render();return}
   if(e.ctrlKey||e.metaKey){SEL.has(k)?SEL.delete(k):SEL.add(k)}else{SEL=new Set([k])}
   marquer();footer();panneau();BB.rejouer(c,'bbClic')};
-let panCode=null,panDecals=[];
+let panCode=null,panDecals=[],panLu=false;     /* panLu : la liste existe (même si tout y est masqué) */
 const VAR={},VARALL={};
 function groupeCourant(){return MODE!=='voitures'&&SEL.size===1?CARS.find(x=>x.code===[...SEL][0]&&x.variantes):null}
 function panneauVar(c){
@@ -589,6 +625,7 @@ $('#dSel').onclick=()=>{const d=$('#drawer');d.classList.toggle('ouvert');if(d.c
 $('#dTousCk').onchange=e=>{const c=groupeCourant();if(c)VARALL[c.code]=e.target.checked};
 async function panneau(){
   $('#drawer').classList.remove('ouvert');BB.rejouer($('#drawer'),'bascule');
+  document.body.classList.remove('vopt');rFermer();
   const g=groupeCourant();
   if(g){panneauVar(g);return}
   $('#dTitre').textContent='Décalcomanie';$('#dQ').placeholder='Rechercher une décalcomanie…';$('#dTous').style.display='none';
@@ -610,20 +647,24 @@ async function panneau(){
   if(MODE!=='voitures'&&SEL.size===1){          // objet sans options (roue, topper, balle...) : image, nom et boutons seulement
     const c=CARS.find(x=>x.code===[...SEL][0]);if(!c)return;
     document.body.classList.add('avecpanneau');panCode=c.code;$('#drawer').classList.add('sansoptions');
-    $('#dNom').textContent=c.nom||c.code;$('#dCode').textContent=(QLAB[c.qualite]?QLAB[c.qualite]+' · ':'')+LAB[c.etat];
+    $('#dNom').textContent=c.nom||c.code;$('#dCode').textContent=[QLAB[c.qualite],LAB[c.etat]].filter(Boolean).join(' · ');
     $('#dImg').src='/balleimg?cat='+MODE+'&l='+encodeURIComponent(c.code);return}
   if(MODE!=='voitures'||SEL.size!==1){document.body.classList.remove('avecpanneau');panCode=null;return}
   const code=[...SEL][0],c=CARS.find(x=>x.code===code);if(!c)return;
-  document.body.classList.add('avecpanneau');panCode=code;
-  $('#dNom').textContent=c.nom||'(sans nom)';$('#dCode').textContent=c.code+' · '+LAB[c.etat];
+  document.body.classList.add('avecpanneau','vopt');panCode=code;vOptDessin();
+  $('#dNom').textContent=c.nom||'(sans nom)';$('#dCode').textContent=[c.code,LAB[c.etat]].filter(Boolean).join(' · ');
   $('#dImg').src='/thumb?f='+encodeURIComponent(c.fichier);      // miniature officielle du jeu (plus d'aperçus rendus depuis le 2026-11-22)
   $('#dQ').value='';
+  /* 2026-12-06 : la liste de la voiture précédente ne reste plus affichée pendant la lecture (un choix fait là partait avec son numéro sur la nouvelle voiture) */
+  panDecals=[];panLu=false;majSel('','Lecture des décalcomanies…');$('#declist').innerHTML='<div class="empty" style="padding:30px 10px">Lecture des décalcomanies…</div>';
   const r=await j('/api/decals?code='+encodeURIComponent(code));panDecals=r.ok?r.decals:[];
   if(panCode!==code)return;
+  panLu=!!r.ok;
   listeDecals();
 }
 function listeDecals(){
   const q=$('#dQ').value.trim().toLowerCase(),cur=DECAL[panCode]||0,L=$('#declist');
+  if(!panDecals.length&&panLu){majSel('','Aucune décalcomanie utilisable');L.innerHTML='<div class="empty" style="padding:30px 10px">Aucune décalcomanie utilisable pour cette voiture : ses skins sont animés, jamais sortis ou identiques à la voiture d’origine.</div>';return}     /* 2026-12-06 : tout masqué ≠ liste pas encore faite */
   if(!panDecals.length){majSel('',CARS.find(x=>x.code===panCode)?.etat==='fait'?'Pas de décalcomanie préparée':'Envoie la voiture une fois pour voir ses décalcomanies');L.innerHTML='<div class="empty" style="padding:30px 10px">'+(CARS.find(x=>x.code===panCode)?.etat==='fait'?"Pas de décalcomanies préparées pour cette voiture.":"Envoie cette voiture une fois dans Blender pour avoir la liste de ses décalcomanies.")+'</div>';return}
   const items=[{n:0,nom:'Aucun'}].concat(panDecals.filter(d=>!q||d.nom.toLowerCase().includes(q)));
   L.innerHTML=items.map((d,i)=>`<div class="dec ${d.n===cur?'on':''}" data-n="${d.n}" style="--i:${Math.min(i,16)}">`+(d.n?`<img loading="lazy" decoding="async" src="/decalmini?code=${encodeURIComponent(panCode)}&n=${d.n}&w=64" alt="">`:'<div class="aucun">✕</div>')+`<b>${d.nom}</b><i>${d.n?(d.qualite||'—'):'&nbsp;'}</i></div>`).join('');
@@ -635,9 +676,10 @@ $('#declist').onclick=async e=>{
   const el=e.target.closest('.dec');if(!el)return;
   $('#drawer').classList.remove('ouvert');$('#dQ').value='';
   if(groupeCourant()){VAR[panCode]=el.dataset.v;VARALL[panCode]=false;$('#dTousCk').checked=false;listeVar();return}
-  const n=+el.dataset.n;DECAL[panCode]=n;listeDecals();
-  const r=await j('/api/decal',{code:panCode,n});
-  toast(r.ok?(n?'Décalcomanie appliquée dans Blender':'Décalcomanie retirée'):('Choix enregistré — '+(r.erreur||'')+' (elle sera posée à l\'envoi)'),4000)};
+  const n=+el.dataset.n,code=panCode,avant=DECAL[code]||0;DECAL[code]=n;listeDecals();
+  const r=await j('/api/decal',{code,n});
+  if(!r.ok&&r.definitif){DECAL[code]=avant;if(r.masque&&panCode===code)panDecals=panDecals.filter(d=>d.n!==n);if(panCode===code)listeDecals()}     /* décal impossible (2026-12-06) : le choix précédent revient ; s'il n'a rien à poser, il sort de la liste */
+  toast(r.ok?(n?'Décalcomanie appliquée dans Blender':'Décalcomanie retirée'):r.definitif?'Décalcomanie impossible — '+r.erreur+(r.masque?' (retirée de la liste)':''):('Choix enregistré — '+(r.erreur||'')+' (elle sera posée à l\'envoi)'),r.definitif?7000:4000)};
 $('#q').oninput=render;$('#fq').onchange=$('#tri').onchange=()=>{ANIMG=true;render()};
 /* ===== Lecteur des sons (barre du bas, onglets Sons) =====
    File d'attente : les sons du moteur choisi, ou tous les hymnes affichés dans la grille (dans l'ordre de la grille). */
@@ -703,7 +745,8 @@ $('#dTenue').onclick=()=>{
   const c=CARS.find(x=>x.code===panCode);if(!c)return;
   const k=MODE==='voitures'?'voiture':MODE;
   if(k==='voiture'){TENUE.voiture=c.code;TNOM.voiture=c.nom||c.code;TNOM.voiture_f=c.fichier;delete TVAR.voiture;
-    const n=DECAL[c.code]||0,dc=panDecals.find(d=>d.n===n);TENUE.decal=dc?n:0;if(dc)TNOM.decal=dc.nom;else delete TNOM.decal}
+    const n=DECAL[c.code]||0,dc=panDecals.find(d=>d.n===n);TENUE.decal=dc?n:0;if(dc)TNOM.decal=dc.nom;else delete TNOM.decal;
+    TENUE.peinture=Object.assign({},TENUE.peinture||{},{c:vCouleur()});['roues','toppers','antennes'].forEach(k=>{const a=VACC[k];if(a.code){TENUE[k]=a.code;TNOM[k]=a.nom;delete TVAR[k]}})}
   else if(c.variantes&&c.variantes.length>1&&!c.blends){const v=c.variantes.find(x=>x.code===VAR[c.code])||c.variantes[0];TENUE[k]=c.code;TNOM[k]=c.nom+' · '+v.nom;TVAR[k]=v.code}
   else{TENUE[k]=c.code;TNOM[k]=c.nom||c.code;delete TVAR[k]}
   tenueDessin();toast('« '+(c.nom||c.code)+' » ajouté à la tenue (onglet Tenue pour l\'envoyer)',3500)};
@@ -715,6 +758,7 @@ function toast(t,ms=5000){const e=$('#toast'),mal=/erreur|échec|impossible|intr
 $('#bSend').onclick=async()=>{
   if(MODE!=='voitures'){const vars={};[...SEL].forEach(k=>{if(VARALL[k])vars[k]='*';else if(VAR[k])vars[k]=VAR[k]});const rb=await j('/api/send_balles',{codes:[...SEL],cat:MODE,variantes:vars});if(!rb.ok){alert(rb.erreur);return}
     const ex=(rb.a_exporter&&rb.a_exporter.length)?(rb.export_lance?rb.a_exporter.length+" à extraire du jeu d'abord : ils partiront tout seuls ensuite (voir le Journal)":'extraction impossible : une tâche est déjà en cours'):'';toast([(rb.envoyees.length?rb.envoyees.length+' élément(s) ajouté(s) à Blender':''),ex,(rb.erreurs.length?'Erreurs : '+rb.erreurs.join(' | '):'')].filter(x=>x).join(' — ')||'Rien envoyé',8000);poll();return}
+  if(SEL.size===1&&panCode===[...SEL][0])return envoiVoiturePanneau();     /* 2026-12-12 : une voiture -> avec la couleur et les roues du panneau */
   const r=await j('/api/send',{codes:[...SEL],decals:DECAL});
   if(!r.ok){alert(r.erreur);return}
   const p=[];if(r.envoyees.length)p.push(r.envoyees.length+' voiture(s) ajoutée(s) à Blender');
@@ -904,6 +948,54 @@ document.addEventListener('error',e=>{const i=e.target;if(!i||i.tagName!=='IMG'|
   if(!i.dataset.r){i.dataset.r='1';setTimeout(()=>{i.src=i.src+(i.src.includes('?')?'&':'?')+'r=1'},1500)}else i.classList.add('ok','ko')},true);
 ['#dEnvoi','#bSend','#bTenue'].forEach(s=>{const b=$(s);b.addEventListener('click',()=>{if(b.disabled)return;BB.rejouer(b,'bbSquish');BB.gerbe(b,18)})});
 $('#dImg').addEventListener('load',()=>BB.rejouer($('#dImg'),'bbPop'));
+/* 2026-12-12 : panneau Voitures : couleur + roues, topper, antenne (maquettes validées). Les choix restent d'une voiture à l'autre. */
+const VCOUL={i:0,hex:'#1973ff'};
+/* choix des accessoires (null = rien / roue d'origine) ; listes lues une fois par catégorie */
+const ACC_DEF={roues:{nom:"D'origine (OEM+)",lab:'Roues'},toppers:{nom:'Aucun',lab:'Topper'},antennes:{nom:'Aucune',lab:'Antenne'}};
+const VACC={roues:{code:null,nom:ACC_DEF.roues.nom},toppers:{code:null,nom:ACC_DEF.toppers.nom},antennes:{code:null,nom:ACC_DEF.antennes.nom}};
+const ALISTE={};let ACAT=null;
+const OEM='OEM+ (wheel_oemplus_SF)',aImg=(k,code)=>'/balleimg?cat='+k+'&l='+encodeURIComponent(code);
+const aVig=(k,code,cl)=>code||k==='roues'?`<img ${cl||''} src="${aImg(k,code||OEM)}" alt="">`:'<span class="aucun">✕</span>';
+function vCouleur(){if(VCOUL.i>=0)return PALETTE[VCOUL.i][1].map(lin);const h=VCOUL.hex;return [1,3,5].map(i=>lin(parseInt(h.substr(i,2),16)/255))}
+function vOptDessin(){
+  $('#vCoul').innerHTML=PALETTE.map(([n,q],i)=>`<button class="sw2 ${VCOUL.i===i?'on':''}" type="button" data-vc="${i}" title="${n}" style="background:${hexS(q)}"></button>`).join('')+
+    `<label class="libre ${VCOUL.i<0?'on':''}" title="Couleur libre" style="${VCOUL.i<0?'background-color:'+VCOUL.hex:''}"><span>${VCOUL.i<0?'':'+'}</span><input type="color" id="vLibre" value="${VCOUL.hex}"></label>`;
+  $('#vCoulNom').textContent=VCOUL.i>=0?PALETTE[VCOUL.i][0]:'Couleur libre';
+  document.querySelectorAll('#vAcc .ac').forEach(e=>{const k=e.dataset.k,a=VACC[k];e.title=ACC_DEF[k].lab+' : '+a.nom;
+    e.innerHTML=`<i>${ACC_DEF[k].lab}</i>${aVig(k,a.code)}<b>${a.nom.replace(/</g,'&lt;')}</b>`})}
+$('#vCoul').onclick=e=>{const b=e.target.closest('[data-vc]');if(!b)return;VCOUL.i=+b.dataset.vc;vOptDessin()};
+$('#vCoul').oninput=e=>{if(e.target.id!=='vLibre')return;VCOUL.i=-1;VCOUL.hex=e.target.value;const l=e.target.closest('.libre');l.classList.add('on');l.style.backgroundColor=VCOUL.hex;l.querySelector('span').textContent='';
+  $('#vCoulNom').textContent='Couleur libre';document.querySelectorAll('#vCoul .sw2').forEach(x=>x.classList.remove('on'))};
+function rListe(){const k=ACAT;if(!k)return;const q=$('#rQ').value.trim().toLowerCase(),L=$('#rL'),cur=VACC[k].code;
+  if(!ALISTE[k]){L.innerHTML='<div class="vide">Lecture de la liste…</div>';return}
+  const it=[{code:null,nom:ACC_DEF[k].nom}].concat(ALISTE[k]).filter(x=>!q||x.nom.toLowerCase().includes(q));
+  L.innerHTML=it.length?it.map(x=>`<div class="r ${x.code===cur?'on':''}" data-r="${x.code?encodeURIComponent(x.code):''}">${aVig(k,x.code,'loading="lazy" decoding="async"')}<span>${x.nom.replace(/</g,'&lt;')}</span></div>`).join(''):'<div class="vide">Rien ne correspond.</div>'}
+function caseAcc(){return ACAT&&document.querySelector('#vAcc .ac[data-k="'+ACAT+'"]')}
+function rFermer(){$('#rPop').classList.remove('vu');document.querySelectorAll('#vAcc .ac').forEach(e=>e.classList.remove('ouv'))}
+/* au-dessus des cases s'il y a la place (la liste peut grandir une fois chargée : replacée après) ; aussi large que les 3 cases */
+function rPlacer(){const P=$('#rPop'),b=$('#vAcc').getBoundingClientRect(),H=P.offsetHeight;P.style.left=b.left+'px';P.style.width=b.width+'px';
+  P.style.top=(b.top-H-6>8?b.top-H-6:Math.max(8,Math.min(b.bottom+6,innerHeight-H-8)))+'px'}
+$('#vAcc').onclick=async e=>{const c=e.target.closest('.ac');if(!c)return;const k=c.dataset.k,P=$('#rPop');
+  if(P.classList.contains('vu')&&ACAT===k)return rFermer();
+  rFermer();ACAT=k;$('#rQ').value='';$('#rQ').placeholder={roues:'Rechercher une roue…',toppers:'Rechercher un topper…',antennes:'Rechercher une antenne…'}[k];rListe();
+  P.classList.add('vu');c.classList.add('ouv');rPlacer();$('#rQ').focus();
+  if(!ALISTE[k]){const l=await j('/api/balles?cat='+k);ALISTE[k]=(l||[]).filter(x=>x.code!==OEM).map(x=>({code:x.code,nom:x.nom||x.code})).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));if(ACAT===k){rListe();rPlacer()}}};
+$('#rQ').oninput=rListe;
+$('#rL').onclick=e=>{const r=e.target.closest('[data-r]');if(!r||!ACAT)return;const k=ACAT,code=r.dataset.r?decodeURIComponent(r.dataset.r):null;
+  VACC[k].code=code;VACC[k].nom=code?((ALISTE[k]||[]).find(x=>x.code===code)||{nom:code}).nom:ACC_DEF[k].nom;const cs=caseAcc();rFermer();vOptDessin();if(cs)BB.rejouer(document.querySelector('#vAcc .ac[data-k="'+k+'"]'),'bbSquish')};
+addEventListener('mousedown',e=>{if($('#rPop').classList.contains('vu')&&!e.target.closest('#rPop,#vAcc'))rFermer()});
+addEventListener('keydown',e=>{if(e.key==='Escape')rFermer()});
+['resize','blur'].forEach(t=>addEventListener(t,rFermer));
+async function envoiVoiturePanneau(){
+  const code=panCode,n=DECAL[code]||0,dc=panDecals.find(d=>d.n===n);
+  const r=await j('/api/send_tenue',{voiture:code,roues:VACC.roues.code,toppers:VACC.toppers.code,antennes:VACC.antennes.code,decal:dc?n:0,peinture:{c:vCouleur()},variantes:{}});
+  if(!r.ok){toast(r.erreur||'Échec',8000);return}
+  if(r.export_lance){toast('Construction ('+r.a_exporter.join(', ')+') : tout partira seul dans Blender (voir le Journal)',9000);poll();return}
+  if(r.a_exporter&&r.a_exporter.length){toast('Impossible maintenant : une tâche est déjà en cours',7000);return}
+  const p=['Envoyé dans Blender : '+(r.envoye||[]).join(', ')];
+  if(r.manquants&&r.manquants.length)p.push('pas encore extrait du jeu : '+r.manquants.join(', '));
+  if(r.erreurs&&r.erreurs.length)p.push('erreurs : '+r.erreurs.join(' | '));
+  toast(p.join(' — '),9000)}
 tenuesListe();
 load();poll();tenueDessin();precharger();
 </script>
