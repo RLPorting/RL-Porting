@@ -73,6 +73,12 @@ def vignette(code, paquets):
 
 def etape3(res):
     from PIL import Image
+    def _vide(jpg):
+        """miniature unie (vide) : faite par une ancienne version qui prenait « PaintedThumbnail » -> à refaire (2026-12-12)"""
+        try:
+            with Image.open(jpg) as im: return max(b - a for a, b in im.convert("RGB").getextrema()) < 24
+        except Exception:
+            return True
     print("[3/3] Miniatures...", flush=True)
     paquets = {f.lower(): f for f in os.listdir(COOKED) if f.lower().endswith(".upk")}
     a_faire = []
@@ -81,7 +87,7 @@ def etape3(res):
             stem = re.sub(r'[<>:"/\\|?*]', "", e["code"])
             jpg = os.path.join(APP, "Catalogue", cat, stem + ".jpg")
             f = vignette(e["code"], paquets)
-            if f and not os.path.isfile(jpg):
+            if f and (not os.path.isfile(jpg) or _vide(jpg)):
                 a_faire.append((jpg, f))
     uniques = sorted({f for _, f in a_faire})
     print("   %d miniatures a fabriquer" % len(a_faire), flush=True)
