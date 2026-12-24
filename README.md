@@ -1,5 +1,9 @@
 # RL Porting (bêta)
 
+![Lamborghini Huracán STO de Rocket League, rendue dans Blender](docs/images/rendu_sto.jpg)
+
+*Lamborghini Huracán STO envoyée par RL Porting, rendue avec Cycles.*
+
 Envoie des voitures, roues, antennes et toppers de **Rocket League** dans **Blender**, déjà prêts à rendre :
 chaque voiture arrive avec son rig (braquage, roues, suspension, freins), les **shaders du jeu** traduits en nœuds Blender et réglables (peinture, phares,
 décalcomanies) et, si tu veux, sa roue dédiée, une antenne et un topper posés au bon endroit. Un onglet **Tenue** assemble tout et l'envoie en un clic. Un onglet **Sons** fait écouter
@@ -42,6 +46,10 @@ Après l'envoi, clique sur la voiture et ouvre le panneau **Voiture** (touche `N
 - **Conduite** : bouton **Conduire** pour piloter la voiture à la manette ou aux flèches du clavier (drift, boost, marche arrière), et *Enregistrer en animation* pour en garder les images clés.
   Avec une courbe dans **Suivre**, la voiture reste sur la route : il ne reste que les gaz et le frein.
 - **Rig** : braquage, rotation des roues, roulis, tangage, capteurs de sol.
+
+![Voiture en plein drift dans Blender, avec fumée et traces de pneus](docs/images/conduite_drift.jpg)
+
+*Conduite en direct dans la vue de Blender, avec la fumée et les traces de pneus (circuit non fourni).*
 
 ## Bêta : signaler un problème
 
