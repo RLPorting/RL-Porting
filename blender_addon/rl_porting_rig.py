@@ -5,7 +5,8 @@
 #       Direction (-1 gauche .. 1 droite), Angle braquage (°), Rotation roues (rad), Roulis (°), Tangage (°)
 #   - des drivers qui font braquer les roues avant, tourner les 4 roues, rouler/tanguer la caisse
 #   - un panneau « Voiture » (N > Voiture) : conduire à la manette (pygame : PS4/PS5/Xbox), enregistrer en animation, remettre à zéro
-# Manette : stick gauche = direction, R2 = accélérer, L2 = freiner / marche arrière, Échap = arrêter.
+# Manette : stick gauche = direction, R2 = accélérer, L2 = freiner puis reculer, Carré tenu = drift, Croix = boost,
+#   Triangle = retour au départ, Rond ou Échap = arrêter. Sans manette : flèches du clavier, Espace, Maj.
 import bpy, math, os, sys, time
 from mathutils import Vector, Matrix
 
@@ -343,10 +344,7 @@ def construire(arm=None):
         deco(nom, F["capteur"], (float(arm.get("rayon_roue", 0.35)) * 0.3,) * 3, "THEME01")
     rac = P["C_Racine"]
     rac["Direction"] = 0.0; rac["Angle braquage"] = float(arm.get("braquage_max", 38.0)); rac["Rotation roues"] = 0.0; rac["Rotation roues AR"] = 0.0; rac["Roulis"] = 0.0; rac["Tangage"] = 0.0
-    rac["Adhérence"] = 1.5; rac["Puissance (kW)"] = 330.0; rac["Aide au drift"] = 0.8; rac["Contrôle de traction"] = 0.8; rac["Stabilité"] = 0.7; rac["Mode arcade"] = 1.0
-    rac.id_properties_ui("Mode arcade").update(min=0, max=1)
-    for k, (lo, hi) in {"Adhérence": (0.4, 2.0), "Puissance (kW)": (50, 1000), "Aide au drift": (0, 1), "Contrôle de traction": (0, 1), "Stabilité": (0, 1)}.items():
-        rac.id_properties_ui(k).update(min=lo, max=hi)
+    poser_reglages(rac)
     rac["Rayon roue"] = float(arm.get("rayon_roue", 0.35 * K)) / K; rac["Empattement"] = float(fr.x - bk.x) / K; rac["Échelle"] = K; rac["Sol z0"] = z0
     for k, (lo, hi) in {"Direction": (-1, 1), "Angle braquage": (0, 60), "Roulis": (-15, 15), "Tangage": (-15, 15)}.items():
         rac.id_properties_ui(k).update(min=lo, max=hi)
@@ -414,237 +412,280 @@ def construire(arm=None):
 
 
 # ----------------------------------------------------------------------------------------------------------------------
-# Conduite à la manette (modèle « bicyclette » simple, sans collisions)
+# Conduite (refaite le 2026-12-23) : manette ou clavier, sans collisions
 # ----------------------------------------------------------------------------------------------------------------------
-# ---- dynamique de la voiture (voir dynamique_voiture.py) ----
+G_ = 9.81
+TIENT = 22.0                    # accélération de côté que la voiture tient en virage (m/s²), pour une adhérence de 1,5
 
 
-def _sat(x, b=9.0, c=1.45):
-    """Courbe de pneu (Pacejka simplifiée) : force normalisée (-1..1) selon le glissement x."""
-    return math.sin(c * math.atan(b * x))
+def _doux(a, b, x):
+    """0 sous a, 1 au-dessus de b, courbe en S entre les deux."""
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
 
 
-class DynamiqueVoiture:
-    def __init__(self, empattement=2.9, rayon_roue=0.35):
-        self.L = empattement
-        self.R = rayon_roue
-        self.m = 1500.0          # masse (kg)
-        self.cg_av = 0.46        # position du centre de gravité (part de l'empattement depuis l'avant)
-        self.h = 0.5             # hauteur du centre de gravité (m)
-        self.Iz = 2600.0         # inertie de lacet
-        self.Iw = 3.2            # inertie des roues motrices (arrière)
-        self.appui = 0.0007      # appui aérodynamique : l'adhérence augmente avec le carré de la vitesse (tient mieux les virages rapides)
-        self.t_max = 3300.0      # couple max aux roues (N·m) ; majoré de 40 % à très basse vitesse (patinage au départ, burnout, donut)
-        self.frein_max = 17000.0  # force de freinage totale (N)
-        self.repart_av = 0.70    # part du freinage à l'avant
-        self.couple_frein_main = 7000.0
-        self.mu = 1.5            # adhérence
-        self.puissance = 330000.0  # W
-        self.controle_traction = 0.8   # 0 = coupé, 1 = anti-patinage fort (sans effet à basse vitesse : burnout et donuts restent possibles)
-        self.u = self.v = self.r = 0.0
-        self.w = 0.0             # vitesse de rotation des roues arrière (rad/s)
-        self.psi = 0.0
-        self.x = self.y = 0.0
-        self.dir = 0.0           # braquage lissé (-1..1, + = droite)
-        self.hb = 0.0            # frein à main lissé (0..1)
-        self.ax = self.ay = 0.0
-        self.t_arret = 0.0
-        self.recul_ok = False
-        self.spin_av = 0.0       # rotation cumulée des roues avant (rad)
-        self.spin_ar = 0.0       # rotation cumulée des roues arrière (rad)
-        self.braquage_max = math.radians(32)
-        self.stabilite = 0.7       # contrôle de stabilité : ramène le nez vers la trajectoire quand l'arrière glisse (0 = drift libre)
-        self.aide_derapage = 0.8   # 0 = aucune aide, 1 = contre-braquage automatique fort (le stick reste prioritaire)
+def _borne(x, m):
+    return max(-m, min(m, x))
 
-    # -------------------------------------------------------------------------------------------------------------
-    def pas(self, dt, gaz, frein, stick, frein_main, au_sol=True):
-        m, g, L, R, h = self.m, 9.81, self.L, self.R, self.h
-        a = self.cg_av * L
-        b = L - a
-        self.hb += ((1.0 if frein_main else 0.0) - self.hb) * min(1.0, 14 * dt)
-        self.t_derapage = 1.6 if self.hb > 0.3 else max(0.0, getattr(self, 't_derapage', 0.0) - dt)   # le contrôle de stabilité se met en pause après un coup de frein à main
-        self.dir += (stick - self.dir) * min(1.0, 9 * dt)
 
-        # marche arrière : relâcher le frein une fois arrêté, puis le réappuyer à fond
-        if frein < 0.05 and abs(self.u) < 0.6:
-            self.recul_ok = True
-        elif self.u > 1.5:
-            self.recul_ok = False
-        self.t_arret = self.t_arret + dt if (frein > 0.05 and abs(self.u) < 0.6) else 0.0
-        recul = self.recul_ok and self.u < 0.6 and frein > 0.6 and gaz < 0.1 and (self.t_arret > 0.15 or self.u < -0.1)
-        gaz_eff = -0.5 * frein if recul else gaz
-        frein_eff = 0.0 if recul else min(1.0, frein + 0.25 * self.hb)     # le frein à main freine aussi un peu l'avant
+class Conduite:
+    """Conduite d'arcade, en mètres et secondes. Deux choses séparées : la ROUTE de la voiture (chi, sa direction de déplacement, et k, la courbure du virage)
+    et le NEZ (beta, l'angle entre le nez et la route). Hors drift, le stick commande la courbure. Drift = bouton TENU : le stick règle l'angle de la glisse,
+    le gaz l'entretient, le frein la resserre, et la route tourne d'autant plus que la voiture est en travers ; bouton lâché, les pneus remordent.
+    (x, y) = milieu des deux essieux, V = vitesse, psi = cap de la caisse."""
 
-        dt = min(dt, 0.05)
-        n = max(4, int(math.ceil(dt / 0.004)))                 # sous-pas ≤ 4 ms : stable même si Blender rame
-        h_ = dt / n
+    def __init__(s, empattement=2.9, rayon_av=0.35, rayon_ar=None, braquage=math.radians(32)):
+        s.L, s.Rav, s.Rar, s.bmax = empattement, rayon_av, rayon_ar or rayon_av, braquage
+        s.accroche, s.drift, s.puissance, s.vmax, s.douceur, s.poids_volant, s.vif, s.courbe = 1.0, 0.6, 1.0, 220 / 3.6, 0.5, 0.6, 1.0, 1.0
+        s.guide = None                                  # courbe à suivre (Trajet) : la voiture tourne toute seule
+        s.mordant, s.retour = 1.8, 4.6                    # fin du drift : force avec laquelle les pneus remordent (la route rejoint le nez), vitesse à laquelle le nez revient
+        s.x = s.y = s.psi = s.pente = s.spin_av = s.spin_ar = 0.0
+        s.arreter()
+
+    def arreter(s):
+        """Voiture immobile, commandes relâchées."""
+        s.V = s.k = s.beta = s.vbeta = s.dir = s.vdir = s.glisse = s.sens = s.trace = s.pouce = s.main = s.age = s.oppose = s.r = s.w = 0.0
+        s.gaz = s.frein = s.hb = s.boost = s.ax = s.ay = s.delta = s.u = s.v = 0.0
+        s.roulis = s.tangage = s.vroulis = s.vtangage = 0.0
+        s.arret, s.recul, s.chi, s.libre, s.arme = 0.0, False, s.psi, False, True
+
+    def pas(s, dt, gaz, frein, stick, frein_main=False, boost=False, au_sol=True):
+        """gaz, frein : 0..1 (gâchettes) ; stick : -1 gauche .. 1 droite."""
+        n = max(1, math.ceil(min(dt, 0.1) * 240)); h = min(dt, 0.1) / n           # petits pas de calcul : même conduite à 15 ou 120 images par seconde
+        q = s.douceur
+        g = max(0.0, min(1.0, gaz)) ** (1.1 + 0.9 * q); f = max(0.0, min(1.0, frein)) ** (1.05 + 0.8 * q)      # gâchettes : fines au début de la course
+        d = min(1.0, max(0.0, abs(stick) - 0.08) / 0.92)
+        s.main, s.gl_, s.fl_ = -math.copysign(d, stick), max(0.0, min(1.0, gaz)), max(0.0, min(1.0, frein))      # positions brutes : elles règlent le drift
+        d = -math.copysign(d ** (1.10 + 0.5 * s.poids_volant), stick)               # + = gauche ; précis au centre, plein virage au bout
+        if s.V == 0.0 and s.k == 0.0 and s.beta == 0.0:
+            s.chi = s.psi
+        guide = s.guide
+        if guide is not None:                                                      # sur une courbe : stick franchement tourné = reprise en main ; pendant un drift, il règle l'angle
+            if s.libre and abs(stick) <= 0.40:
+                s.libre = False; guide.reprendre(s.x, s.y)
+            elif not s.libre and (frein_main or s.glisse > 0.15):
+                s.arme = False
+            elif not s.libre and abs(stick) > 0.40 and s.arme:
+                s.libre = True
+            elif abs(stick) < 0.35:
+                s.arme = True
+            if s.libre: s.guide = None
         for _ in range(n):
-            u, v, r = self.u, self.v, self.r
-            sg = 1.0 if u >= -0.2 else -1.0
-            amax = self.braquage_max / (1.0 + (abs(u) / 17.0) ** 1.4)      # braquage réduit avec la vitesse (manette : moins nerveux)
-            delta = -self.dir * amax
-            self.dir_visuel = self.dir * amax / self.braquage_max
-            if abs(u) > 3.0 and self.aide_derapage > 0:
-                glis = math.atan2(v, abs(u)) * (1 if u > 0 else -1)
-                delta += self.aide_derapage * max(-0.6, min(0.6, glis)) * (1.0 - 0.7 * min(1.0, abs(self.dir)))
-            appui = 1.0 + self.appui * u * u
-            Fzf = max(0.15 * m * g, m * g * b / L - m * self.ax * h / L) * appui
-            Fzr = max(0.15 * m * g, m * g * a / L + m * self.ax * h / L) * appui
-            ue = max(abs(u), 2.0)
-            # --- avant : adhérence latérale + freinage
-            alf = math.atan2(v + a * r, ue) - delta * sg
-            vit_lat = min(1.0, abs(u) / 2.5)                   # sans vitesse, un pneu ne pousse pas de côté
-            fy_n = -_sat(alf) * vit_lat
-            fx_n = -sg * (self.repart_av * frein_eff * self.frein_max) / (self.mu * Fzf)
-            nrm = math.hypot(fx_n, fy_n)
-            if nrm > 1.0:
-                fx_n, fy_n = fx_n / nrm, fy_n / nrm
-            Fxf, Fyf = fx_n * self.mu * Fzf, fy_n * self.mu * Fzf
-            # --- arrière : roue motrice (glissement) + adhérence latérale
-            alr = math.atan2(v - b * r, ue)
-            kap = max(-1.5, min(1.5, (self.w * R - u) / max(abs(u), 2.0)))
-            fxr_n = _sat(kap, 10.0, 1.28)
-            fyr_n = -_sat(alr) * vit_lat
-            nrm = math.hypot((1.0 + 0.1 * min(1.0, abs(fyr_n) * 3.0)) * fxr_n, fyr_n)   # patinage + virage : l'adhérence latérale s'effondre (queue qui part)
-            if nrm > 1.0:
-                fxr_n, fyr_n = fxr_n / nrm, fyr_n / nrm
-            mu_r = self.mu * 1.15 * (1.0 - 0.45 * self.hb)             # frein à main : l'arrière perd de l'adhérence -> dérapage
-            Fxr, Fyr = fxr_n * mu_r * Fzr, fyr_n * mu_r * Fzr
-            if not au_sol:                       # en l'air : plus aucune force de pneu, les roues tournent librement
-                Fxf = Fyf = Fxr = Fyr = 0.0
-            # --- roues arrière : couple moteur, freins, frein à main
-            couple = min(self.t_max * (1.0 + 0.40 * math.exp(-abs(u) / 5.0)), self.puissance / max(abs(self.w), 12.0)) * gaz_eff
-            if self.controle_traction > 0 and kap > 0.10 and gaz_eff > 0 and self.hb < 0.2:
-                actif = min(1.0, max(0.0, (abs(u) - 6.0) / 6.0))      # nul sous 6 m/s (départ, burnout, donut), plein au-dessus de 12 m/s
-                if abs(self.dir) > 0.85 and abs(u) < 25.0:
-                    actif = 0.0                                          # plein braquage à vitesse modérée : donut, pas d'anti-patinage
-                couple *= max(0.0, 1.0 - self.controle_traction * actif * (kap - 0.10) * 8)
-            couple -= 20.0 * math.tanh(self.w / 5.0) * (1.0 if gaz_eff < 0.05 else 0.0) * 6   # frein moteur
-            dw = (couple - Fxr * R) / self.Iw * h_
-            self.w += dw
-            ligne_bloquee = gaz_eff > 0.5 and frein_eff > 0.3 and abs(u) < 6.0      # burnout : l'avant freine, l'arrière patine
-            frein_ar = 0.0 if ligne_bloquee else (1 - self.repart_av) * frein_eff * self.frein_max * R
-            tb = (frein_ar + self.hb * self.couple_frein_main) / self.Iw * h_
-            self.w = math.copysign(max(0.0, abs(self.w) - tb), self.w)
-            # --- carrosserie
-            cd, sd = math.cos(delta), math.sin(delta)
-            trainee = 0.9 * u * abs(u) + 150.0 * math.tanh(u / 0.5)
-            Fx = Fxf * cd - Fyf * sd + Fxr - trainee
-            Fy = Fyf * cd + Fxf * sd + Fyr
-            du = Fx / m + v * r
-            dv = Fy / m - u * r
-            dr = (a * (Fyf * cd + Fxf * sd) - b * Fyr) / self.Iz
-            if abs(u) > 4.0 and self.stabilite > 0 and self.hb < 0.3 and self.t_derapage < 0.8:
-                beta = math.atan2(v, abs(u)) * (1 if u > 0 else -1)
-                ex = max(0.0, abs(beta) - 0.12)
-                dr += self.stabilite * (1.0 - self.t_derapage / 0.8) * 14.0 * ex * math.copysign(1.0, beta)
-            if abs(u) > 3.0 and self.aide_derapage > 0:      # aide : amortit la rotation quand on dérape sans braquer
-                dr -= self.aide_derapage * (1.0 - min(1.0, abs(self.dir))) * min(1.0, abs(math.atan2(v, abs(u))) * 2.0) * 2.0 * r
-            self.u += du * h_
-            self.v += dv * h_
-            self.r += dr * h_
-            self.ax, self.ay = Fx / m, Fy / m
-            # stabilisation à l'arrêt (sans gaz ni frein à main) : plus de dérive lente
-            if abs(self.u) < 0.25 and gaz_eff == 0.0 and abs(self.w * R) < 0.5:
-                self.u *= math.exp(-6 * h_); self.v *= math.exp(-6 * h_); self.r *= math.exp(-6 * h_)
-        if abs(self.u) < 0.3 and frein_eff > 0.05 and gaz_eff <= 0.05 and not recul:
-            self.u = 0.0                         # le frein tient la voiture à l'arrêt
-        self.psi += self.r * dt
-        c, s = math.cos(self.psi), math.sin(self.psi)
-        self.x += (self.u * c - self.v * s) * dt
-        self.y += (self.u * s + self.v * c) * dt
-        self.spin_av += self.u * dt / R
-        self.spin_ar += self.w * dt
-        return self
+            s._pas(h, g, f, d, 1.0 if frein_main else 0.0, 1.0 if boost else 0.0, au_sol)
+        s.guide = guide
+        return s
+
+    def _pas(s, h, g, f, d, hb, boost, au_sol):
+        q, lourd = s.douceur, s.poids_volant
+        vers = lambda x, c, t: x + (c - x) * (1 - math.exp(-h / t))
+        s.gaz = vers(s.gaz, g, 0.04 + 0.14 * q if g > s.gaz else 0.05 + 0.03 * q)
+        s.frein = vers(s.frein, f, 0.03 + 0.10 * q if f > s.frein else 0.05)
+        s.hb, s.boost = vers(s.hb, hb, 0.04 if hb > s.hb else 0.10), vers(s.boost, boost, 0.10 if boost > s.boost else 0.20)
+        V, vu, L = s.V, abs(s.V), s.L
+        b = L / 2
+        tient = TIENT * s.accroche                                                 # adhérence de côté
+        kgeo = math.tan(s.bmax) / L                                               # virage le plus serré que permettent les roues avant
+        kmax = (kgeo ** -4 + (tient / max(vu * vu, 1.0)) ** -4) ** -0.25           # petite vitesse : les roues ; grande vitesse : l'adhérence
+        # marche arrière, comme dans les jeux : gâchette de frein tenue, la voiture freine, marque l'arrêt puis recule
+        s.arret = s.arret + h if vu < 0.3 and f > 0.10 and g < 0.05 else 0.0
+        if s.arret > 0.25: s.recul = True
+        if g > 0.05 or f < 0.02 or V > 1.0: s.recul = False
+        # --- volant : ressort amorti, sans dépassement ; « Direction lourde » règle sa vivacité
+        if s.guide is not None and au_sol:
+            kg = s.guide.commande(s.x, s.y, s.chi, V, 0.075)
+            d = _borne(kg / max(kmax, 1e-4), 1.0); s.dir, s.vdir = d, 0.0
+        else:
+            kg = None; w = 2.0 / (0.045 + 0.085 * lourd) * s.vif * (1.0 if abs(d) >= abs(s.dir) else 1.25)
+            s.vdir += (w * w * (d - s.dir) - 2 * w * s.vdir) * h; s.dir = _borne(s.dir + s.vdir * h, 1.0)
+        # --- drift : bouton TENU avec le stick tourné = elle part en glisse et y reste ; bouton lâché = les pneus remordent (un peu plus tard si on garde gaz et stick)
+        s.pouce = vers(s.pouce, s.main, 0.045 / s.vif)
+        roule, tenu, gl0 = _doux(2.5, 6.0, V) if au_sol else 0.0, hb > 0.5, s.glisse
+        if kg is None: cote = s.pouce
+        else: cote = _borne(1.4 * s.guide.devant(V, 0.34) * vu * vu / tient, 1.0)         # sur une courbe : le côté du virage qui arrive
+        if tenu and roule > 0.0 and abs(cote) > 0.10 and (s.age == 0.0 or not s.sens): s.sens = math.copysign(1.0, cote)      # le côté se choisit au moment où on appuie
+        part = tenu and roule > 0.0 and s.sens != 0.0
+        A, D = s.sens * s.beta, s.sens * s.pouce                                   # angle de la glisse ; stick : + vers l'intérieur du virage, - à l'opposé
+        s.oppose = s.oppose + h if part and A < math.radians(10) and s.sens * cote < (-0.80 if kg is None else -0.12) else 0.0
+        if s.oppose > (0.35 if kg is None else 0.0): s.sens, A, D, s.oppose = -s.sens, -A, -D, 0.0      # stick gardé à fond de l'autre côté : l'arrière finit par y passer
+        s.glisse = vers(s.glisse, roule if part else 0.0, 0.06 if part else 0.20 + 0.20 * s.gl_ * max(0.0, D)); s.trace = max(s.glisse, vers(s.trace, 0.0, 0.45))
+        s.age = s.age + h if part else 0.0
+        if s.glisse < 0.01 and not part: s.sens = 0.0
+        gl = s.glisse
+        # --- virage : la courbure voulue, atteinte vite et en douceur
+        usage = s.dir * kmax * vu * vu / tient                                     # part de l'adhérence demandée (-1..1)
+        if kg is not None:
+            usage = _borne(kg * vu * vu / tient, 3.0); kt = _borne(kg, min(1.25 * kgeo, 2.3 * tient / max(vu * vu, 1.0)))
+        else:
+            serre = min(1.35 * kgeo, 1.18 * s.courbe * tient / max(vu * vu, 1.0))
+            tourne = s.sens * (0.20 + (0.50 if D > 0 else 0.20) * D) * gl + _borne(s.beta / math.radians(48), 1.4) * s.trace * (0.40 * gl + s.mordant * (1 - gl))      # le stick agit tout de suite, l'angle de la glisse fait le reste
+            kt = _borne(s.dir * kmax * (1 - gl) + serre * tourne, max(1.25 * serre, abs(s.dir) * kmax))
+        kav = s.k; s.k = vers(s.k, kt if au_sol else 0.0, 0.06 + 0.03 * lourd if kg is None else 0.05)
+        # --- nez : un peu vers l'intérieur à la limite, plus à pleins gaz, et franchement en drift
+        nez = math.radians(5.0) * _borne(usage, 1.3)
+        nez += math.copysign(math.radians(20 * max(0.0, s.drift - 0.25)), usage) * _doux(0.55, 1.0, abs(usage)) * _doux(0.55, 0.95, s.gaz) * _doux(7.0, 14.0, V)
+        if kg is not None:                                                         # sur une courbe : plus on arrive vite, plus elle glisse, mais elle reste sur la route
+            nez += math.copysign(math.radians(26 * s.drift), usage) * _doux(0.85, 1.6, abs(usage))
+        droite = nez * _doux(2.5, 7.0, V); cible = droite
+        if gl > 0.0:
+            if kg is None: ouvre = 34 + 25 * D if D > 0 else 34 * max(0.0, 1 + D) ** 0.6                 # stick à fond dedans 59°, au centre 34°, à moitié à l'opposé 22°, à fond à l'opposé 0°
+            else: ouvre = (42 * min(1.0, abs(cote)) ** 0.7 if s.sens * cote >= 0 else 0.0) + 16 * D
+            ouvre *= (0.25 + 1.25 * s.drift) * (0.74 + 0.26 * _doux(0.05, 0.60, s.gl_) + 0.10 * s.gl_)       # le gaz pousse l'arrière dehors
+            ouvre += 14 * s.fl_ * max(0.0, min(1.0, 0.5 + D)) if ouvre > 0 else 0.0                      # le frein charge l'avant, l'arrière s'allège : elle se met plus en travers
+            cible = droite * (1 - gl) + s.sens * math.radians(max(0.0, min(68.0, ouvre))) * gl
+        bv, tr = s.beta, s.trace
+        if au_sol:
+            w = 8.0 + tr * ((7.2 if 0.0 < s.age < 0.35 else 5.4 if part else s.retour) - 8.0); am = 0.86 - 0.14 * tr
+            s.vbeta += (w * w * (cible - s.beta) * (1 - tr * (1 - _doux(0.8, 4.0, vu))) - 2 * am * w * s.vbeta) * h; s.beta += s.vbeta * h
+            lache = s.beta * tr * (1 - _doux(1.5, 5.0, vu)) * (1 - math.exp(-h / 0.20)); s.beta -= lache; s.chi += lache       # presque à l'arrêt, elle reste en travers : c'est sa route qui rejoint le nez
+        else:
+            s.vbeta *= math.exp(-h / (0.9 if abs(s.beta) < 1.1 or s.beta * s.vbeta < 0 else 0.10)); s.beta += s.vbeta * h      # en l'air, elle continue de tourner sur elle-même (sans se retourner)
+        # --- gaz : doser la gâchette, c'est choisir une vitesse ET une poussée
+        fusee = 10.0 * s.boost * max(0.0, min(1.0, (s.vmax * 1.45 - V) / 10.0))      # boost : une fusée
+        vm = s.vmax * (1 + 0.45 * s.boost); vg = vm * (0.04 + 1.05 * s.gaz ** 1.1) if s.gaz > 0.01 else 0.0
+        a = 0.0
+        if s.recul:
+            a = -6.0 * (0.25 + 0.75 * s.frein) * min(1.0, max(0.0, (1.0 + 9.0 * s.frein + V) / 1.5))
+        elif vg:
+            a = min(10.5 * math.sqrt(s.puissance), 240.0 * s.puissance / max(vu, 1.0)) * (0.20 + 0.80 * s.gaz) * max(0.0, min(1.0, (vg - V) / (1.5 + 0.14 * vg)))
+            a = min(a, 15.0 * s.accroche) * (1 - 0.55 * gl * _doux(11.0, 19.0, vu))         # en glisse, les gaz tiennent la vitesse plus qu'ils ne l'augmentent
+        pousse = a
+        moteur = 0.0 if s.recul else 1.7 * min(1.0, max(0.0, vu - vg) / (1.0 + 0.10 * vg)) * math.tanh(V / 1.5)
+        fr = 0.0 if s.recul else min(14.0 * min(1.15, math.sqrt(s.accroche)) * s.frein * (0.40 + 0.60 * min(1.0, vu / 1.6)), 16.0 * s.accroche)
+        fm = s.hb * 6.2 * (1 - gl) * (1 - min(1.0, 2 * abs(s.pouce)) * min(1.0, 2 * s.gl_)) if kg is None else 0.0      # même bouton sans tourner : frein à main
+        frotte = 0.9 * min(1.5, abs(s.k) * vu * vu / tient) ** 2 * (1 - gl) + gl * (0.6 + 6.0 * math.sin(s.beta) ** 2) * min(1.0, vu / 12.0)      # un virage serré mange un peu de vitesse
+        if kg is not None: frotte += 15.0 * _doux(1.15, 2.4, abs(usage))                  # trop vite pour ce virage : la glisse mange la vitesse, elle se recale sur la courbe
+        if not au_sol: a = fr = fm = moteur = frotte = 0.0
+        a += fusee - (fr + fm + frotte) * math.tanh(V / 0.12) - moteur - 0.12 * math.tanh(V / 0.4) - 0.00042 * V * vu - (G_ * math.sin(s.pente) if au_sol else 0.0)
+        s.V += a * h
+        repos = not s.recul and s.gaz < 0.004 and s.boost < 0.05
+        if repos and abs(s.V) < 0.06: s.V *= math.exp(-25 * h)
+        if repos and abs(s.V) < 0.05 and (fr + fm > G_ * abs(math.sin(s.pente)) or abs(s.pente) < 0.10): s.V = 0.0      # à l'arrêt, elle reste où elle est (au frein, même en pente)
+        # --- la route tourne ; à petite vitesse la voiture pivote autour de son essieu ARRIÈRE (ce sont les roues avant qui l'emmènent)
+        lent = 1 - _doux(5.0, 13.0, vu)
+        s.chi += s.V * s.k * h + lent * (1 - gl) * (math.atan(b * s.k) - math.atan(b * kav)) - lent * (gl - gl0) * math.atan(b * kav)
+        psi = s.chi - lent * (1 - gl) * math.atan(b * s.k) + s.beta
+        dehors = 0.36 * L * (s.beta - bv) * tr; s.x += dehors * math.sin(s.psi); s.y -= dehors * math.cos(s.psi)      # en glisse elle pivote autour de l'avant : c'est l'arrière qui sort
+        s.r = (psi - s.psi) / h; s.psi = psi
+        s.x += s.V * math.cos(s.chi) * h; s.y += s.V * math.sin(s.chi) * h
+        e = s.chi - s.psi; s.u, s.v = s.V * math.cos(e), s.V * math.sin(e)
+        # --- à l'image : roues avant (dans le virage, ou en contre-braquage pendant la glisse), roues arrière qui patinent
+        droit = math.atan(L * s.k) + 0.10 * _borne(usage, 1.0)
+        s.delta = vers(s.delta, _borne(droit * (1 - gl) + (0.35 * math.atan(L * s.k) - 0.85 * s.beta + 0.26 * s.pouce) * gl - 0.35 * (s.beta - nez) * (1 - gl), s.bmax), 0.035)
+        s.spin_av += s.V * math.cos(s.delta - e) / s.Rav * h
+        patine = s.V + (max(0.0, s.gaz - 0.35) * (3.0 + 9.0 * gl) * _doux(0.4, 1.0, pousse / 9.0) if pousse > 0 else 0.0)
+        s.w += ((0.0 if s.hb > 0.5 and vu > 0.5 and s.gl_ < 0.15 else patine / s.Rar) - s.w) * (1 - math.exp(-h / 0.06)); s.spin_ar += s.w * h
+        # --- caisse sur ses ressorts : elle penche, plonge, et revient avec un léger rebond (degrés)
+        e = 1 - math.exp(-h / 0.05); s.ax += (a - s.ax) * e; s.ay += (s.V * s.V * s.k - s.ay) * e
+        for nom, vn, c in (("roulis", "vroulis", 6.0 * math.tanh(0.30 * s.ay / 6.0)), ("tangage", "vtangage", -4.0 * math.tanh(0.24 * s.ax / 4.0))):
+            p, vp = getattr(s, nom), getattr(s, vn)
+            vp += (110.0 * (c - p) - 13.0 * vp) * h
+            setattr(s, vn, vp); setattr(s, nom, p + vp * h)
 
     @property
-    def vitesse(self):
-        return math.hypot(self.u, self.v)
+    def vitesse(s):
+        return abs(s.V)
 
     @property
-    def derapage_deg(self):
-        return math.degrees(math.atan2(self.v, max(abs(self.u), 0.01))) if self.vitesse > 1.0 else 0.0
+    def derapage_deg(s):
+        return math.degrees(math.atan2(s.v, max(abs(s.u), 0.01))) if s.vitesse > 1.0 else 0.0
 
 
-class ArcadeVoiture:
-    """Mode arcade (le premier modèle, direct et fun) : modèle bicyclette avec vitesse vectorielle ; l'adhérence latérale s'effondre au frein à main,
-    ce qui fait glisser la voiture. Même interface que DynamiqueVoiture."""
+class Trajet:
+    """Une courbe à suivre : points en mètres, un tous les 50 cm. Donne à chaque instant le virage à prendre pour la rejoindre et y rester."""
 
-    def __init__(self, empattement=2.9, rayon_roue=0.35):
-        self.L, self.R = empattement, rayon_roue
-        self.x = self.y = self.psi = 0.0
-        self.vx = self.vy = 0.0                 # vitesse réelle dans le monde
-        self.dir = 0.0
-        self.hb = 0.0
-        self.ax = self.ay = 0.0
-        self.t_arret = 0.0
-        self.recul_ok = False
-        self.spin_av = self.spin_ar = 0.0
-        self.braquage_max = math.radians(38)
-        self.u = self.v = self.r = self.w = 0.0
-        # réglages ignorés par ce mode (gardés pour une interface commune)
-        self.mu = self.puissance = self.aide_derapage = self.controle_traction = self.stabilite = 0.0
+    def __init__(t, points, ferme):
+        """points : (x, y) ou (x, y, hauteur)"""
+        plat = lambda p, q: math.hypot(p[0] - q[0], p[1] - q[1])
+        points = [(p[0], p[1], p[2] if len(p) > 2 else 0.0) for p in points]; P = [points[0]]
+        for p in points[1:]:
+            if plat(p, P[-1]) > 1e-4: P.append(p)
+        if ferme and len(P) > 2 and plat(P[0], P[-1]) < 1e-3: P.pop()
+        t.ferme = ferme and len(P) > 2
+        Q = P + [P[0]] if t.ferme else P
+        S = [0.0]
+        for p, q in zip(Q, Q[1:]): S.append(S[-1] + plat(p, q))
+        t.long = S[-1]; n = max(4, int(t.long / 0.5)); t.pas = t.long / n; t.n = n if t.ferme else n + 1
+        t.P, t.Z, j = [], [], 0
+        for i in range(t.n):
+            s = i * t.pas
+            while j < len(S) - 2 and S[j + 1] < s: j += 1
+            f = (s - S[j]) / max(S[j + 1] - S[j], 1e-9); A, B = Q[j], Q[j + 1]; t.P.append((A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f)); t.Z.append(A[2] + (B[2] - A[2]) * f)
+        t.P = t._lisse(t.P, 2, 2)                                                   # les angles d'une ligne brisée deviennent des virages
+        C = [math.atan2(b[1] - a[1], b[0] - a[0]) for a, b in ((t._p(i - 1), t._p(i + 1)) for i in range(t.n))]
+        for i in range(1, t.n): C[i] = C[i - 1] + (C[i] - C[i - 1] + math.pi) % math.tau - math.pi
+        t.C = C; t.tour = 0.0 if not t.ferme else C[-1] + (C[0] - C[-1] + math.pi) % math.tau - math.pi - C[0]
+        K = [(t._c(i + 2) - t._c(i - 2)) / (4 * t.pas) if t.ferme or 2 <= i < t.n - 2 else 0.0 for i in range(t.n)]
+        t.K = [sum(t._k(K, i + d) for d in range(-3, 4)) / 7 for i in range(t.n)]
+        t.i, t.sens = None, 1
 
-    def pas(self, dt, gaz, frein, stick, frein_main, au_sol=True):
-        dt = min(dt, 0.05)
-        L, R = self.L, self.R
-        self.hb += ((1.0 if frein_main else 0.0) - self.hb) * min(1.0, 14 * dt)
-        self.dir += (stick - self.dir) * min(1.0, 4.5 * dt)          # direction qui se met en place en douceur
-        braque = min(1.0, abs(self.dir) / 0.25)
-        f = (math.cos(self.psi), math.sin(self.psi))
-        g = (-math.sin(self.psi), math.cos(self.psi))
-        vf = self.vx * f[0] + self.vy * f[1]
-        vl = self.vx * g[0] + self.vy * g[1]
-        acc = 14.0 * gaz - (22.0 * frein if vf > 0.2 else -10.0 * frein) - 0.35 * vf - 0.004 * vf * abs(vf)
-        if frein < 0.05 and abs(vf) < 0.6:
-            self.recul_ok = True
-        elif vf > 1.5:
-            self.recul_ok = False
-        self.t_arret = self.t_arret + dt if (frein > 0.05 and abs(vf) < 0.6) else 0.0
-        recul = self.recul_ok and vf < 0.6 and frein > 0.6 and gaz < 0.1 and (self.t_arret > 0.15 or vf < -0.1)
-        if frein > 0.05 and vf <= 0.2:
-            acc = (-9.0 * frein) if recul else 0.0               # à l'arrêt le frein tient ; relâcher puis réappuyer pour reculer
-        if self.hb > 0.05 and abs(vf) > 0.3:
-            acc -= math.copysign((4.0 + 7.0 * (1 - braque)) * self.hb, vf)   # frein à main : fort tout droit, plus doux en dérapant
-        vf_old = vf
-        vf = max(-8.0, min(38.0, vf + acc * dt))
-        if gaz < 0.03 and (frein > 0.05 or self.hb > 0.3) and abs(vf) < 0.4 and abs(vl) < 0.4 and not recul:
-            vf, vl = 0.0, 0.0
-        elif gaz < 0.03 and frein < 0.03 and abs(vf) < 0.15 and abs(vl) < 0.15:
-            vf = 0.0
-        grip = 9.0 * (1 - self.hb) + (6.0 + (2.5 - 6.0) * braque) * self.hb      # adhérence latérale : faible au frein à main en virage = dérapage
-        vl *= math.exp(-grip * dt)
-        vit = math.hypot(vf, vl)
-        amax = self.braquage_max / (1 + (vit / 17.0) ** 1.2)       # braquage réel : réduit avec la vitesse (les roues affichées suivent cette valeur)
-        delta = -self.dir * amax
-        self.dir_visuel = -delta / self.braquage_max
-        rate_cible = vf / L * math.tan(delta) * (1 + 0.6 * self.hb)
-        self.rate = getattr(self, "rate", 0.0)
-        self.rate += (rate_cible - self.rate) * min(1.0, 5.0 * dt)  # inertie de la voiture : elle entre en virage progressivement
-        rate = self.rate
-        self.vx, self.vy = f[0] * vf + g[0] * vl, f[1] * vf + g[1] * vl
-        self.psi += rate * dt
-        self.x += self.vx * dt
-        self.y += self.vy * dt
-        self.u, self.v, self.r = vf, vl, rate
-        self.ax = (vf - vf_old) / max(dt, 1e-4)
-        self.ay = vf * rate
-        self.spin_av += vf * dt / R
-        self.spin_ar += (vf * dt / R) * (1.0 if self.hb < 0.6 else 0.0)        # roues arrière bloquées au frein à main
-        self.w = vf / R
-        return self
+    def _p(t, i): return t.P[i % t.n] if t.ferme else t.P[max(0, min(t.n - 1, i))]
+    def _c(t, i): return t.C[i % t.n] + t.tour * (i // t.n) if t.ferme else t.C[max(0, min(t.n - 1, i))]
+    def _k(t, K, i): return K[i % t.n] if t.ferme else (K[i] if 0 <= i < t.n else 0.0)
 
-    @property
-    def vitesse(self):
-        return math.hypot(self.vx, self.vy)
+    def _lisse(t, P, r, fois):
+        for _ in range(fois):
+            q = lambda i: P[i % t.n] if t.ferme else P[max(0, min(t.n - 1, i))]
+            P = [P[i] if not t.ferme and i in (0, t.n - 1) else (sum(q(i + d)[0] for d in range(-r, r + 1)) / (2 * r + 1), sum(q(i + d)[1] for d in range(-r, r + 1)) / (2 * r + 1)) for i in range(t.n)]
+        return P
 
-    @property
-    def derapage_deg(self):
-        return math.degrees(math.atan2(self.v, max(abs(self.u), 0.01))) if self.vitesse > 1.0 else 0.0
+    def proche(t, x, y):
+        """numéro du point le plus proche, et sa distance"""
+        i = min(range(t.n), key=lambda i: (t.P[i][0] - x) ** 2 + (t.P[i][1] - y) ** 2)
+        return i, math.hypot(t.P[i][0] - x, t.P[i][1] - y)
+
+    def commencer(t, x, y, cap):
+        """cale la voiture sur la courbe, dans le sens où elle regarde"""
+        t.i, d = t.proche(x, y); t.sens = 1 if math.cos(cap - t._c(t.i)) >= 0 else -1; t.fini = False
+        return d
+
+    def hauteur(t, x, y):
+        """hauteur de la courbe sous la voiture, et sa pente (radians) dans le sens de la marche"""
+        z = lambda i: t.Z[i % t.n] if t.ferme else t.Z[max(0, min(t.n - 1, i))]
+        i = t.i or 0; c = t._c(i); f = ((x - t._p(i)[0]) * math.cos(c) + (y - t._p(i)[1]) * math.sin(c)) / t.pas; f = max(-1.0, min(1.0, f)); a = i if f >= 0 else i - 1; w = f if f >= 0 else 1 + f
+        pente = lambda j: (z(j + 3) - z(j - 3)) / (6 * t.pas)
+        return z(a) * (1 - w) + z(a + 1) * w, math.atan(pente(a) * (1 - w) + pente(a + 1) * w) * t.sens
+
+    def reprendre(t, x, y):
+        """retour sur la courbe après être passé en manuel (même sens)"""
+        t.i = t.proche(x, y)[0]
+
+    def devant(t, V, avance):
+        """virage qui arrive dans `avance` secondes (+ = à gauche)"""
+        i = (t.i or 0) + round(t.sens * abs(V) * avance / t.pas)
+        return t.sens * sum(t._k(t.K, i + d) for d in range(-4, 5)) / 9
+
+    def depart(t):
+        """place et cap au début de la courbe"""
+        return (*t.P[0], t.C[0])
+
+    def commande(t, x, y, chi, V, avance):
+        """courbure à prendre maintenant. avance : temps de réponse du volant, à anticiper (s)"""
+        if t.i is None: t.commencer(x, y, chi)
+        sens = t.sens; d = lambda i: (t._p(i)[0] - x) ** 2 + (t._p(i)[1] - y) ** 2
+        i, m = t.i, d(t.i)
+        while True:                                                                # le point le plus proche avance avec la voiture : pas de saut d'un bout à l'autre quand la courbe se croise
+            a, b_ = d(i + 1), d(i - 1)
+            if a < m and (t.ferme or i + 1 < t.n): i, m = i + 1, a
+            elif b_ < m and (t.ferme or i > 0): i, m = i - 1, b_
+            else: break
+        t.i = i % t.n if t.ferme else i
+        c = t._c(i); px, py = t._p(i); fx = (x - px) * math.cos(c) + (y - py) * math.sin(c)      # position fine entre deux points
+        bout = not t.ferme and (i >= t.n - 1 and fx > 0 or i <= 0 and fx < 0)
+        t.fini = bout and (fx * sens > 0)
+        j = i + (fx + sens * abs(V) * avance * (1 if V >= 0 else -1)) / t.pas; a = math.floor(j); w = j - a
+        k = (t._k(t.K, a) * (1 - w) + t._k(t.K, a + 1) * w)
+        cap = c + (0.0 if bout else t._k(t.K, i) * fx)
+        e = -(x - px) * math.sin(c) + (y - py) * math.cos(c)                         # écart de côté (+ = à gauche)
+        if sens < 0: k, cap, e = -k, cap + math.pi, -e
+        th = (chi - cap + math.pi) % math.tau - math.pi
+        l = max(4.5, 0.42 * abs(V)); av = 1.0 if V >= -0.05 else -1.0
+        ec = _borne(e / l, 1.0)                                                       # loin de la courbe : elle s'en approche en biais, sans foncer dessus de travers
+        return k - (2 * av * math.sin(_borne(th, 1.4)) + ec) / l
 
 
 _EN_COURS = [False]
 _STOP = [False]
+_PILOTE = [None, 0.0, None]    # voiture conduite (nom de son armature), sa hauteur, copie rapide du sol : pendant la conduite, les capteurs suivent CETTE voiture, quoi qu'on sélectionne
 
 
 _DERNIER = {}
@@ -653,12 +694,37 @@ SUSP_MAX = 0.15
 SR_, SP_ = -1, 1          # 2026-12-12 : sens du roulis / tangage de C_Caisse (déplacement), réglés au banc
 
 
+_TRAJET = [None, None, None]          # courbe en cours de conduite ; dernière courbe lue à l'arrêt et ce qui la décrit
+
+
+def hauteur_courbe(scene, arm, pb, K):
+    """(hauteur, pente) de la courbe suivie, sous la voiture ; None s'il n'y en a pas. Loin de la courbe, la voiture reste à plat."""
+    ob = getattr(scene, "voiture_courbe", None)
+    if ob is None or ob.type != "CURVE":
+        return None
+    c = pb.rotation_euler.z; rp = recul_essieux(arm, K); x, y = pb.location.x / K + rp * math.cos(c), pb.location.y / K + rp * math.sin(c)
+    t = _TRAJET[0] if _PILOTE[0] == arm.name else None
+    if t is None:
+        cle = (ob.name, K, tuple(round(v, 4) for l in ob.matrix_world for v in l), tuple(round(v, 4) for l in arm.matrix_world for v in l),
+               tuple((s.type, s.use_cyclic_u, tuple(round(v, 3) for q in (s.bezier_points if s.type == "BEZIER" else s.points) for v in ((*q.co, *q.handle_left, *q.handle_right) if s.type == "BEZIER" else q.co))) for s in ob.data.splines))
+        if _TRAJET[2] != cle:
+            _TRAJET[1], _TRAJET[2] = trajet_de(ob, arm, K), cle
+        t = _TRAJET[1]
+        if t is None:
+            return None
+        t.commencer(x, y, c)
+    if max(t.Z) - min(t.Z) < 0.05 and abs(t.Z[0]) < 1.0:
+        return None                                           # courbe simplement tracée à plat : elle guide la direction, pas la hauteur
+    z, p = t.hauteur(x, y); a, b = t._p(t.i); m = 1 - _doux(4.0, 12.0, math.hypot(a - x, b - y))
+    return z * m, p * m
+
+
 def capteurs(scene, depsgraph=None):
     """4 rayons vers le bas (un par roue) sur l'objet « sol » : plan moyen -> hauteur, roulis, tangage de la voiture (os C_Sol) ;
     écart de chaque roue au plan -> suspension de CETTE roue (±15 cm), pour qu'elle touche le sol même sur une bosse."""
     if _EN_COURS[0]:
         return
-    arm = armature()
+    arm = (bpy.data.objects.get(_PILOTE[0]) if _PILOTE[0] else None) or armature()
     if not arm or "C_Racine" not in arm.pose.bones or "C_Sol" not in arm.pose.bones:
         return
     pb = arm.pose.bones["C_Racine"]
@@ -667,6 +733,10 @@ def capteurs(scene, depsgraph=None):
     cible = {"Sol hauteur": 0.0, "Sol roulis": 0.0, "Sol tangage": 0.0}
     cible.update({f"Sol susp {n}": 0.0 for n in noms})
     sol = getattr(scene, "voiture_sol", None)
+    if not (pb.get("Capteurs sol", 0.0) > 0.5 and sol is not None and sol.type == "MESH"):
+        h = hauteur_courbe(scene, arm, pb, K)                 # pas de sol choisi : la courbe suivie donne la hauteur et la pente de la route
+        if h:
+            cible["Sol hauteur"], cible["Sol tangage"] = h[0] - z0, -math.degrees(h[1])
     if pb.get("Capteurs sol", 0.0) > 0.5 and sol is not None and sol.type == "MESH":
         ab = arm.data.bones
         tete = ab["C_Racine"].head_local
@@ -674,11 +744,21 @@ def capteurs(scene, depsgraph=None):
         inv = sol.matrix_world.inverted()
         dr = inv.to_3x3() @ Vector((0, 0, -1))
         pts = []
+        if _PILOTE[2] and _PILOTE[2][0] == sol.name:        # en conduite : copie rapide du sol (Object.ray_cast recalculerait toute la scène à chaque appel)
+            def tir(o, d):
+                r = _PILOTE[2][1].ray_cast(o, d)
+                return r[0] is not None, r[0]
+        else:
+            def tir(o, d):
+                return sol.ray_cast(o, d)[:2]
         for lado, n in (("fr_r", "AVD"), ("fr_l", "AVG"), ("bk_r", "ARD"), ("bk_l", "ARG")):
             h = ab[f"wheel_disc_{lado}"].head_local
             w = arm.matrix_world @ (M @ Vector((h.x, h.y, 0.0)))
-            o = inv @ Vector((w.x, w.y, w.z + 50.0))
-            ok, loc, nor, idx = sol.ray_cast(o, dr)
+            ok = False
+            if _PILOTE[0] and _PILOTE[1] is not None:       # en conduite : juste au-dessus de la voiture, pour passer sous un pont sans monter dessus
+                ok, loc = tir(inv @ Vector((w.x, w.y, w.z + z0 + _PILOTE[1] + 1.5 * K)), dr)
+            if not ok:
+                ok, loc = tir(inv @ Vector((w.x, w.y, w.z + 50.0)), dr)
             if ok:
                 zg = (sol.matrix_world @ loc).z
                 _DERNIER[n] = zg
@@ -714,18 +794,342 @@ def capteurs(scene, depsgraph=None):
             _EN_COURS[0] = False
 
 
+@bpy.app.handlers.persistent
 def _h_frame(scene, *a):
-    capteurs(scene)
+    if not _PILOTE[0]:
+        capteurs(scene)
 
 
+@bpy.app.handlers.persistent
 def _h_depsgraph(scene, depsgraph=None):
-    capteurs(scene)
+    if not _PILOTE[0]:                                      # pendant la conduite, c'est elle qui appelle les capteurs
+        capteurs(scene)
+
+
+REGLAGES = (                   # réglages de la conduite, sur l'os C_Racine : nom, valeur, minimum, maximum, explication
+    ("Adhérence", 1.5, 0.4, 2.5, "Prise des pneus : plus bas = sol glissant, plus haut = voiture sur des rails"),
+    ("Drift", 0.6, 0.0, 1.0, "Angle du drift : 0 = la voiture reste presque droite, 1 = très en travers"),
+    ("Courbe du drift", 1.0, 0.3, 2.0, "Pendant le drift, la voiture tourne plus ou moins serré : 0,5 = large, 2 = très serré"),
+    ("Puissance (kW)", 330.0, 50.0, 1000.0, "Force de l'accélération"),
+    ("Vitesse max (km/h)", 220.0, 30.0, 400.0, "Vitesse gâchette à fond"),
+    ("Direction lourde", 0.6, 0.0, 1.0, "0 = volant vif et nerveux, 1 = volant lourd et posé"),
+    ("Douceur gâchettes", 0.5, 0.0, 1.0, "0 = réponse directe, 1 = accélérateur et frein très progressifs"),
+)
+
+
+def points_courbe(ob):
+    """Points (dans le monde) du plus long tracé d'un objet Courbe, et s'il est fermé. L'épaisseur de la courbe est ignorée."""
+    cu = ob.data.copy(); o = None
+    try:
+        cu.dimensions = "3D"; cu.bevel_depth = cu.extrude = cu.offset = 0.0; cu.bevel_object = cu.taper_object = None
+        for sp in cu.splines:
+            sp.resolution_u = max(sp.resolution_u, 24)
+        o = bpy.data.objects.new("_trajet", cu); me = o.to_mesh()
+        V = [v.co.copy() for v in me.vertices]; voisins = [[] for _ in V]
+        for e in me.edges:
+            a, b = e.vertices; voisins[a].append(b); voisins[b].append(a)
+        o.to_mesh_clear()
+    finally:
+        if o is not None:
+            bpy.data.objects.remove(o)
+        bpy.data.curves.remove(cu)
+    vus, mieux = set(), (0.0, [], False)
+    for debut in [i for i, v in enumerate(voisins) if len(v) == 1] + [i for i, v in enumerate(voisins) if len(v) == 2]:      # les bouts d'abord, puis les boucles
+        if debut in vus:
+            continue
+        L, i, avant = [debut], debut, None
+        vus.add(debut)
+        while True:
+            s = next((j for j in sorted(voisins[i]) if j != avant and j not in vus), None)
+            if s is None:
+                break
+            L.append(s); vus.add(s); avant, i = i, s
+        P = [ob.matrix_world @ V[k] for k in L]; long = sum((b - a).length for a, b in zip(P, P[1:]))
+        if long > mieux[0]:
+            mieux = (long, P, len(voisins[debut]) == 2)
+    return mieux[1], mieux[2]
+
+
+def trajet_de(ob, arm, K):
+    """La courbe vue par la conduite : en mètres, dans le repère de la voiture."""
+    P, ferme = points_courbe(ob)
+    if len(P) < 2:
+        return None
+    M, t = arm.matrix_world.inverted(), arm.data.bones["C_Racine"].head_local
+    return Trajet([((q.x - t.x) / K, (q.y - t.y) / K, p.z) for p, q in ((p, M @ p) for p in P)], ferme)
+
+
+def recul_essieux(arm, K):
+    """C_Racine est au milieu de la caisse, la conduite au milieu des ESSIEUX : distance entre les deux (m)."""
+    ab = arm.data.bones
+    xav, xar = ((ab[f"wheel_disc_{c}_r"].head_local.x + ab[f"wheel_disc_{c}_l"].head_local.x) / 2 for c in ("fr", "bk"))
+    return ((xav + xar) / 2 - ab["C_Racine"].head_local.x) / K
+
+
+TOUCHES = {"UP_ARROW": "gaz", "DOWN_ARROW": "frein", "LEFT_ARROW": "gauche", "RIGHT_ARROW": "droite", "SPACE": "main", "LEFT_SHIFT": "boost", "BACK_SPACE": "retour"}
+BOUTONS = {"ps": {"main": (2, 9), "boost": (0, 10), "retour": (3,), "arret": (1, 5, 6)},          # Carré ou L1, Croix ou R1, Triangle ; Rond, PS ou Options
+           "xbox": {"main": (2, 4), "boost": (0, 5), "retour": (3,), "arret": (1, 6, 7)}}          # X ou LB, A ou RB, Y ; B, Affichage ou Menu
+AIDE = {"ps": "R2 accélérer   L2 freiner puis reculer   Carré ou L1 TENU : drift (stick = angle, lâche pour ressortir)   Croix boost   Stick droit regarder   Triangle retour au départ   Rond ou Échap arrêter",
+        "xbox": "RT accélérer   LT freiner puis reculer   X ou LB TENU : drift (stick = angle, lâche pour ressortir)   A boost   Stick droit regarder   Y retour au départ   B ou Échap arrêter",
+        None: "Flèches rouler et tourner   Espace TENU : drift (lâche pour ressortir)   Maj boost   Retour arrière : retour au départ   Échap arrêter"}
+AIDE_COURBE = {"ps": "R2 accélérer   L2 freiner   Carré ou L1 TENU : drift   Croix boost   (la voiture tourne toute seule ; stick à fond : reprendre la main)   Rond ou Échap arrêter",
+               "xbox": "RT accélérer   LT freiner   X ou LB TENU : drift   A boost   (la voiture tourne toute seule ; stick à fond : reprendre la main)   B ou Échap arrêter",
+               None: "Flèches haut et bas : accélérer, freiner   Espace TENU : drift   Maj boost   (la voiture tourne toute seule ; gauche et droite : reprendre la main)   Échap arrêter"}
+SUPERPOSITIONS = ("show_overlays", "show_bones", "show_outline_selected", "show_relationship_lines", "show_annotation", "show_axis_x", "show_axis_y", "show_axis_z", "show_camera_guides",
+                  "show_camera_passepartout", "show_cursor", "show_extras", "show_face_orientation", "show_fade_inactive", "show_floor", "show_light_colors", "show_look_dev", "show_motion_paths",
+                  "show_object_origins", "show_object_origins_all", "show_onion_skins", "show_ortho_grid", "show_performance", "show_stats", "show_text", "show_viewer_attribute", "show_viewer_text",
+                  "show_wireframes", "show_xray_bone")
+CLES = ("Direction", "Rotation roues", "Rotation roues AR", "Roulis", "Tangage", "En l'air", "Suspension saut", "Frein", "Boost",
+        "Sol hauteur", "Sol roulis", "Sol tangage", "Sol susp AVD", "Sol susp AVG", "Sol susp ARD", "Sol susp ARG")
+
+
+def poser_reglages(r):
+    """Réglages de conduite sur C_Racine (ajoutés aussi aux voitures montées avant la nouvelle conduite)."""
+    for nom, val, mini, maxi, desc in REGLAGES:
+        if nom not in r.keys():
+            r[nom] = val
+        r.id_properties_ui(nom).update(min=mini, max=maxi, soft_min=mini, soft_max=maxi, default=val, description=desc)
+
+
+def _courbe(ob, chemin, i, image):
+    """Courbe d'animation de `chemin`[i] sur l'objet (créée par une première clé si besoin)."""
+    def cherche():
+        ad = ob.animation_data
+        if not ad or not ad.action:
+            return None
+        if hasattr(ad.action, "fcurves"):
+            return ad.action.fcurves.find(chemin, index=i)
+        from bpy_extras import anim_utils
+        cb = anim_utils.action_get_channelbag_for_slot(ad.action, ad.action_slot) if ad.action_slot else None
+        return cb.fcurves.find(chemin, index=i) if cb else None
+    fc = cherche()
+    if fc is None:
+        tableau = chemin.endswith(("location", "rotation_euler"))
+        ob.keyframe_insert(chemin, index=i if tableau else -1, frame=image, group="C_Racine" if "pose.bones" in chemin else "Object Transforms")
+        fc = cherche()
+    return fc
+
+
+def ecrire_prise(ob, canaux, debut, valeurs):
+    """Pose d'un coup la prise enregistrée : une clé par image à partir de `debut`. Elle remplace les clés de ce passage, et la suite de la prise
+    précédente si on repart de son milieu ; les autres clés (posées à la main) sont gardées."""
+    fin = efface = debut + len(valeurs) - 1
+    avant = ob.get("prise_conduite")
+    if avant and avant[0] <= fin and debut <= avant[1]:
+        efface = max(fin, avant[1])
+    for k, (chemin, i) in enumerate(canaux):
+        fc = _courbe(ob, chemin, i, debut)
+        if fc is None:
+            continue
+        kp = fc.keyframe_points
+        for j in range(len(kp) - 1, -1, -1):
+            if debut - 0.5 <= kp[j].co.x <= efface + 0.5:
+                kp.remove(kp[j], fast=True)
+        n = len(kp); kp.add(len(valeurs))
+        for j, v in enumerate(valeurs):
+            p = kp[n + j]; p.co = (debut + j, v[k]); p.interpolation = "LINEAR"
+        fc.update()
+    ob["prise_conduite"] = [min(debut, avant[0]) if efface > fin or (avant and avant[0] <= debut <= avant[1]) else debut, fin]
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Effets de la conduite (2026-12-23) : traces de pneus et fumée, DESSINÉES par-dessus la vue 3D pendant qu'on conduit.
+# Aucun objet créé, rien d'enregistré dans le fichier, absent des rendus ; tout disparaît quand on arrête de conduire.
+# ----------------------------------------------------------------------------------------------------------------------
+_BRUIT = """
+float alea(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float bruit(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(alea(i), alea(i + vec2(1.0, 0.0)), f.x), mix(alea(i + vec2(0.0, 1.0)), alea(i + vec2(1.0, 1.0)), f.x), f.y); }
+"""
+
+
+class Effets:
+    """Traces et fumée d'une voiture conduite. avance() une fois par image ; _dessine() est appelé par Blender quand il affiche une vue 3D."""
+    POINTS, TRAITS, BOUFFEES = 120, 120, 260                          # points par morceau de trace, morceaux gardés (les plus vieux s'effacent), bouffées en même temps
+
+    def __init__(s, arm, dyn, K, siens=()):
+        import numpy as np
+        import random
+        s.np, s.hasard, s.arm, s.d, s.K = np, random.Random(7), arm, dyn, K
+        ab = arm.data.bones; s.tete = ab["C_Racine"].head_local.copy()
+        P = {c: ab[f"wheel_disc_{c}"].head_local for c in ("fr_r", "fr_l", "bk_r", "bk_l")}
+        milieu = (P["fr_r"].x + P["fr_l"].x + P["bk_r"].x + P["bk_l"].x) / 4
+        s.roues = []
+        for c, h in P.items():
+            av = c[0] == "f"; R = (dyn.Rav if av else dyn.Rar) * K
+            o = next((o for o in siens if o.name.startswith("Roue_" + ("F" if av else "B") + c[-1].upper())), None)
+            larg = min(o.dimensions) if o is not None and min(o.dimensions) > 0.05 * K else 0.75 * R
+            s.roues.append(dict(x=h.x, y=h.y, lx=(h.x - milieu) / K, ly=h.y / K, av=av, larg=min(larg, 1.3 * R), pose=0.5 * R, f=0.0, avant=None, trait=None, reste=0.0))
+        s.traits, s.P, s.lots, s.shaders, s.image, s.pret = [], np.zeros((0, 14), np.float32), None, None, 0, -1
+        s.sol = None
+        if _PILOTE[2]:
+            m = bpy.data.objects[_PILOTE[2][0]].matrix_world.copy(); i = m.inverted(); s.sol = (_PILOTE[2][1], m, i, i.to_3x3() @ Vector((0, 0, -1)))
+        s.jour = s._clarte(bpy.context.scene)
+        s.poignee = bpy.types.SpaceView3D.draw_handler_add(s._dessine, (), "WINDOW", "POST_VIEW")
+
+    def fin(s):
+        if s.poignee is not None:
+            bpy.types.SpaceView3D.draw_handler_remove(s.poignee, "WINDOW"); s.poignee = None
+        s.traits, s.lots, s.shaders = [], None, None
+
+    @staticmethod
+    def _clarte(scene):
+        """1 en plein jour, plus sombre la nuit : la fumée n'a pas d'éclairage à elle, elle ne doit pas briller dans le noir"""
+        try:
+            gris = lambda c: 0.3 * c[0] + 0.6 * c[1] + 0.1 * c[2]; l = 0.0; w = scene.world
+            for n in (w.node_tree.nodes if w and w.node_tree else ()):
+                if n.type == "BACKGROUND":
+                    c, f = n.inputs["Color"], n.inputs["Strength"]; l += 0.6 * (1.0 if f.is_linked else f.default_value) * (0.5 if c.is_linked else gris(c.default_value))
+            for o in scene.objects:
+                if o.type == "LIGHT" and o.data.type == "SUN" and o.visible_get():
+                    l += o.data.energy * gris(o.data.color) / math.pi
+            return max(0.03, min(1.0, (l * 2 ** scene.view_settings.exposure) ** 0.8))
+        except Exception:
+            return 1.0
+
+    def _z(s, x, y, z):
+        """hauteur exacte du sol sous ce point (z : hauteur estimée)"""
+        if s.sol:
+            r = s.sol[0].ray_cast(s.sol[2] @ Vector((x, y, z + 0.6 * s.K)), s.sol[3])
+            if r[0] is not None:
+                h = (s.sol[1] @ r[0]).z
+                if abs(h - z) < 0.5 * s.K:
+                    return h
+        return z
+
+    def avance(s, dt, air):
+        """La glisse de chaque pneu à cette image : il marque la route et il fume."""
+        d, K, np = s.d, s.K, s.np
+        pb = s.arm.pose.bones["C_Racine"]; mw = s.arm.matrix_world
+        M = mw @ Matrix.Translation(s.tete) @ pb.matrix_basis @ Matrix.Translation(-s.tete); z0 = pb.get("Sol z0", 0.0)
+        c0, b0, a0 = _SOL.get("Sol hauteur", 0.0), math.tan(math.radians(_SOL.get("Sol roulis", 0.0))), math.tan(math.radians(_SOL.get("Sol tangage", 0.0)))
+        e = d.chi - d.psi; u, v, r = d.V * math.cos(e), d.V * math.sin(e), max(-8.0, min(8.0, d.r)); neuves = []
+        for w in s.roues:
+            p = M @ Vector((w["x"], w["y"], 0.0)); z = p.z + z0 + c0 + b0 * (w["y"] - s.tete.y) - a0 * (w["x"] - s.tete.x)
+            vx, vy = u - r * w["ly"], v + r * w["lx"]; a = d.delta if w["av"] else 0.0
+            long_, cote = vx * math.cos(a) + vy * math.sin(a), vy * math.cos(a) - vx * math.sin(a)
+            glisse = math.hypot(0.0 if w["av"] else 0.6 * (long_ - d.w * d.Rar), cote)      # le pneu ripe : de côté, ou en tournant plus vite (ou moins vite) que la route
+            f = 0.0 if air else _doux(2.2, 9.0, glisse) * _doux(0.5, 3.0, math.hypot(vx, vy))
+            w["f"] += (f - w["f"]) * (1 - math.exp(-dt / 0.05)); f = w["f"]
+            av = w["avant"]; w["avant"] = (p.x, p.y, z)
+            if av is None or math.hypot(p.x - av[0], p.y - av[1]) > 3.0 * K:                    # première image, ou retour au départ : pas de trait entre les deux endroits
+                w["trait"] = None; continue
+            dx, dy = p.x - av[0], p.y - av[1]; n = math.hypot(dx, dy)
+            if f > 0.04 and not air:
+                if n > 1e-4:
+                    hy = math.hypot(long_, cote) + 1e-6; demi = 0.5 * (w["larg"] * abs(long_) / hy + w["pose"] * abs(cote) / hy); nx, ny = -dy / n * demi, dx / n * demi
+                    bout = (p.x + nx, p.y + ny, s._z(p.x + nx, p.y + ny, z), p.x - nx, p.y - ny, s._z(p.x - nx, p.y - ny, z), f)
+                    t = w["trait"]
+                    if t is None:
+                        t = w["trait"] = dict(pts=[bout[:6] + (0.0,)], bout=bout, lot=None, fige=False, long=s.hasard.random() * 50); s.traits.append(t)
+                    q = t["pts"][-1]
+                    if math.hypot((bout[0] + bout[3] - q[0] - q[3]) / 2, (bout[1] + bout[4] - q[1] - q[4]) / 2) > 0.25 * K:
+                        t["pts"].append(bout)
+                        if len(t["pts"]) >= s.POINTS:                                           # morceau plein : il ne bougera plus, un autre prend la suite
+                            t["fige"] = True; w["trait"] = dict(pts=[bout], bout=bout, lot=None, fige=False, long=t["long"] + 0.25 * K * s.POINTS); s.traits.append(w["trait"])
+                    t["bout"] = bout
+                w["reste"] += f * (16.0 if w["av"] else 46.0) * dt
+                while w["reste"] >= 1.0:
+                    w["reste"] -= 1.0; h = s.hasard.random; k = h(); ex, ey = dx / dt, dy / dt; g = 0.42 + 0.16 * h()      # la fumée est d'abord entraînée par la voiture, puis elle reste sur place
+                    neuves.append((av[0] + dx * k + (h() - .5) * .2 * K, av[1] + dy * k + (h() - .5) * .2 * K, z + (.06 + .10 * h()) * K, ex * g + (h() - .5) * 1.6 * K, ey * g + (h() - .5) * 1.6 * K, (.35 + .75 * h()) * K,
+                                   0.0, 1.0 + 0.9 * h(), (.16 + .10 * h()) * K, (1.10 + .90 * h()) * K * (0.55 + 0.45 * f), h(), h() * 6.28, f ** 0.7, z))
+            elif w["trait"] is not None:
+                t = w["trait"]; t["bout"] = t["bout"][:6] + (0.0,); t["fige"] = True; w["trait"] = None
+        P = s.P
+        if len(P):
+            P[:, 6] += dt; P = P[P[:, 6] < P[:, 7]]; P[:, :3] += P[:, 3:6] * dt; P[:, 3:5] *= math.exp(-dt / 0.42); P[:, 5] *= math.exp(-dt / 1.4)
+        if neuves:
+            P = np.concatenate((P, np.array(neuves, np.float32)))[-s.BOUFFEES:]
+        s.P = P; s.image += 1
+        if len(s.traits) > s.TRAITS:
+            del s.traits[:len(s.traits) - s.TRAITS]
+
+    # --- dessin -------------------------------------------------------------------------------------------------------
+    def _compiler(s):
+        import gpu
+        def faire(nom, attributs, passe, constantes, sommet, pixel):
+            i = gpu.types.GPUShaderCreateInfo(); io = gpu.types.GPUStageInterfaceInfo("rl_" + nom)
+            for t, n in passe:
+                io.smooth(t, n)
+            for t, n in constantes:
+                i.push_constant(t, n)
+            for k, (t, n) in enumerate(attributs):
+                i.vertex_in(k, t, n)
+            i.vertex_out(io); i.fragment_out(0, "VEC4", "couleur"); i.vertex_source(sommet); i.fragment_source(_BRUIT + pixel)
+            f = gpu.types.GPUVertFormat()
+            for t, n in attributs:
+                f.attr_add(id=n, comp_type="F32", len=int(t[-1]), fetch_mode="FLOAT")
+            return gpu.shader.create_from_info(i), f
+        trace = faire("trace", (("VEC3", "pos"), ("VEC3", "info")), (("VEC3", "vi"),), (("MAT4", "vp"), ("VEC4", "oeil")),
+                      "void main() { vi = info; vec3 v = oeil.xyz - pos; float l = length(v); gl_Position = vp * vec4(pos + v * (0.035 * oeil.w / l + 0.003), 1.0); }",      # à peine rapprochée de l'oeil : posée SUR la route, sans clignoter avec elle
+                      "void main() { float bord = 1.0 - smoothstep(0.62, 1.0, abs(vi.x)); float g = bruit(vec2(vi.x * 5.0, vi.z * 9.0)) * 0.5 + bruit(vec2(vi.x * 14.0, vi.z * 2.0)) * 0.5;"
+                      " couleur = vec4(vec3(0.008), 0.88 * sqrt(vi.y) * bord * (0.55 + 0.60 * g)); }")
+        fumee = faire("fumee", (("VEC3", "centre"), ("VEC4", "coin"), ("VEC3", "info")), (("VEC4", "vc"), ("VEC3", "vi"), ("FLOAT", "jour")), (("MAT4", "vp"), ("VEC4", "droite"), ("VEC4", "haut")),
+                      "void main() { vec3 p = centre + droite.xyz * coin.x * coin.z + haut.xyz * coin.y * coin.z; float c = cos(coin.w), s = sin(coin.w); jour = droite.w;"
+                      " vc = vec4(coin.xy, c * coin.x - s * coin.y, s * coin.x + c * coin.y); vi = vec3(info.x, info.y, (p.z - info.z) / max(coin.z, 0.01)); gl_Position = vp * vec4(p, 1.0); }",
+                      "void main() { vec2 q = vc.zw * 1.7 + vi.y * 40.0; float n = 0.52 * bruit(q) + 0.30 * bruit(q * 2.3 + 7.0) + 0.18 * bruit(q * 5.1 + 3.0); float l = length(vc.xy), a = (1.0 - smoothstep(0.15, 0.95, l + (n - 0.45) * 0.9)) * (1.0 - smoothstep(0.55, 0.98, l));"
+                      " a *= vi.x * smoothstep(0.0, 0.45, vi.z); couleur = vec4(jour * mix(vec3(0.44, 0.44, 0.45), vec3(0.76, 0.76, 0.77), smoothstep(-0.7, 0.8, vc.y + (n - 0.5))), a); }")
+        s.shaders = dict(trace=trace, fumee=fumee)
+
+    def _lot(s, genre, forme, **colonnes):
+        import gpu
+        n = len(next(iter(colonnes.values()))); b = gpu.types.GPUVertBuf(s.shaders[genre][1], n)
+        for k, v in colonnes.items():
+            b.attr_fill(k, s.np.ascontiguousarray(v, s.np.float32))
+        return gpu.types.GPUBatch(type=forme, buf=b)
+
+    def _lot_trace(s, t):
+        np = s.np; T = np.array(t["pts"] + [t["bout"]], np.float32); n = len(T); V = np.empty((2 * n, 3), np.float32); I = np.empty((2 * n, 3), np.float32)
+        V[0::2], V[1::2] = T[:, :3], T[:, 3:6]; I[0::2, 0], I[1::2, 0] = -1.0, 1.0; I[:, 1] = np.repeat(T[:, 6], 2)
+        m = (T[:, :2] + T[:, 3:5]) / 2; d = np.concatenate(([0.0], np.cumsum(np.hypot(*(m[1:] - m[:-1]).T)))) + t["long"]; I[:, 2] = np.repeat(d, 2)
+        return s._lot("trace", "TRI_STRIP", pos=V, info=I)
+
+    def _lot_fumee(s, oeil):
+        np, P = s.np, s.P; age = P[:, 6]; x = age / P[:, 7]
+        taille = P[:, 8] + (P[:, 9] - P[:, 8]) * (1 - np.exp(-age / 0.40)); C = P[:, :3].copy(); C[:, 2] = np.maximum(C[:, 2], P[:, 13] + 0.45 * taille)
+        loin = np.sqrt(((C - oeil) ** 2).sum(1)); pres = np.clip((loin - 1.6 * s.K) / (4.2 * s.K), 0, 1)                # la caméra traverse la fumée : celle qui est tout près s'efface
+        a = 0.20 * P[:, 12] * np.minimum(1, age / 0.06) * (1 - x) ** 1.3 * pres * pres; o = np.argsort(-loin); n = len(P)
+        coins = np.array(((-1, -1), (1, -1), (1, 1), (-1, -1), (1, 1), (-1, 1)), np.float32); Q = np.empty((n, 6, 4), np.float32); Q[:, :, :2] = coins; Q[:, :, 2] = taille[o, None]; Q[:, :, 3] = (P[o, 11] + 0.5 * age[o])[:, None]
+        I = np.empty((n, 6, 3), np.float32); I[:, :, 0], I[:, :, 1], I[:, :, 2] = a[o, None], P[o, 10][:, None], P[o, 13][:, None]
+        return s._lot("fumee", "TRIS", centre=np.repeat(C[o], 6, 0), coin=Q.reshape(-1, 4), info=I.reshape(-1, 3))
+
+    def _dessine(s):
+        try:
+            import gpu
+            rv = bpy.context.region_data
+            if s.poignee is None or rv is None or not (s.traits or len(s.P)):
+                return
+            if s.shaders is None:
+                s._compiler()
+            vue = rv.view_matrix; oeil = vue.inverted().translation; vp = rv.perspective_matrix
+            gpu.state.blend_set("ALPHA"); gpu.state.depth_test_set("LESS_EQUAL"); gpu.state.depth_mask_set(False)
+            sh = s.shaders["trace"][0]; sh.bind(); sh.uniform_float("vp", vp); sh.uniform_float("oeil", (*oeil, s.K))
+            for t in s.traits:
+                if t["lot"] is None or not t["fige"] and t.get("image") != s.image:
+                    t["lot"] = s._lot_trace(t); t["image"] = s.image
+                elif t["fige"] and not t.get("dernier"):
+                    t["lot"] = s._lot_trace(t); t["dernier"] = True
+                b = t["bout"]
+                if (b[0] - oeil.x) ** 2 + (b[1] - oeil.y) ** 2 < (260 * s.K) ** 2:
+                    t["lot"].draw(sh)
+            if len(s.P):
+                sh = s.shaders["fumee"][0]; sh.bind(); sh.uniform_float("vp", vp); plat = getattr(bpy.context.space_data, "shading", None); sh.uniform_float("droite", (*vue[0][:3], 1.0 if plat and plat.type in ("SOLID", "WIREFRAME") else s.jour)); sh.uniform_float("haut", (*vue[1][:3], 0.0))
+                s._lot_fumee(s.np.array(oeil[:], s.np.float32)).draw(sh)
+        except Exception as e:                                                                  # un souci d'affichage ne doit jamais gêner la conduite
+            print("Conduite : fumée et traces coupées :", e); s.traits, s.P, s.mort = [], s.P[:0], True
+        finally:
+            try:
+                import gpu
+                gpu.state.blend_set("NONE"); gpu.state.depth_test_set("NONE")
+            except Exception:
+                pass
 
 
 class VOITURE_OT_manette(bpy.types.Operator):
     bl_idname = "voiture.manette"
-    bl_label = "Conduire à la manette"
-    bl_options = {"REGISTER"}
+    bl_label = "Conduire"
+    bl_description = "Conduire la voiture à la manette (ou aux flèches du clavier s'il n'y a pas de manette)"
+    bl_options = {"REGISTER", "UNDO"}
 
     def _joy(self):
         os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
@@ -740,113 +1144,407 @@ class VOITURE_OT_manette(bpy.types.Operator):
 
     def invoke(self, context, event):
         self.arm = armature()
-        self.ring = self.arm.pose.bones.get("C_Racine") if self.arm else None
-        if not self.ring:
+        r = self.ring = self.arm.pose.bones.get("C_Racine") if self.arm else None
+        if not r:
             self.report({"ERROR"}, "Crée d'abord le rig (bouton « Créer le rig »)"); return {"CANCELLED"}
+        if context.scene.voiture_actif and _PILOTE[0]:
+            return {"CANCELLED"}
+        self.pg = None; souci = ""
         try:
             self.joy = self._joy()
         except Exception as e:
-            self.report({"ERROR"}, f"pygame introuvable : {e}"); return {"CANCELLED"}
-        if self.joy is None:
-            self.report({"ERROR"}, "Aucune manette détectée : branche-la puis relance"); return {"CANCELLED"}
-        r = self.ring
-        self.vu = set()
-        self.roll, self.pitch = 0.0, 0.0
-        self.air, self.vz, self.sz, self.svz = False, 0.0, 0.0, 0.0
-        capteurs(context.scene)
-        self.z = _SOL.get("Sol hauteur", 0.0)
-        self.att = (0.0, 0.0)
-        self.dyn = (ArcadeVoiture if r.get("Mode arcade", 1.0) > 0.5 else DynamiqueVoiture)(r["Empattement"], r["Rayon roue"])
-        self.K = r.get("Échelle", 1.0)
-        self.dyn.psi, self.dyn.x, self.dyn.y = r.rotation_euler.z, r.location.x / self.K, r.location.y / self.K
-        self.dyn.spin_av, self.dyn.spin_ar = r["Rotation roues"], r.get("Rotation roues AR", r["Rotation roues"])
-        _STOP[0] = False
+            self.joy = None; souci = f" (manette impossible : {e})"
+        nom = self.joy.get_name() if self.joy else None
+        self.type = None if not nom else ("xbox" if any(m in nom.lower() for m in ("xbox", "x-box", "xinput", "360")) else "ps")
+        self.touches, self.vu = {}, set()
+        self.doubles, self.feux, self.auto, self.lumieres = [], [], [], {}
+        try:
+            self._preparer(context.scene)
+        except Exception:
+            self._rendre(); _PILOTE[:] = [None, 0.0, None]
+            for e in self.auto:
+                e.default_value = False
+            raise
         context.scene.voiture_actif = True
-        self.t0 = self.t = time.time()
-        self.f0 = float(context.scene.frame_current); self.frame = context.scene.frame_current
-        self.rec = context.scene.voiture_enregistrer
+        self.vues, self.fils = [], []                                 # vue propre comme dans un jeu : squelette et contour de sélection cachés pendant la conduite
+        for a in context.screen.areas:
+            if a.type == "VIEW_3D":
+                o = a.spaces.active.overlay
+                self.vues.append([o, {k: getattr(o, k) for k in SUPERPOSITIONS if hasattr(o, k)}, None])
+        self._vue_propre()
+        v3d = context.space_data if context.space_data and context.space_data.type == "VIEW_3D" else next((a.spaces.active for a in context.screen.areas if a.type == "VIEW_3D"), None)
+        self.vue = v3d.region_3d if v3d and v3d.region_3d.view_perspective != "CAMERA" else None        # vue 3D ordinaire : elle suit la voiture ; vue par une caméra : on n'y touche pas
+        self.espace, self.focale = (v3d, v3d.lens) if self.vue else (None, None)                      # la vue s'élargit avec la vitesse ; rendue à la fin
+        self.effets = None
+        try:
+            self.effets = Effets(self.arm, self.dyn, self.K, self.siens)
+        except Exception as e:                                        # sans fumée ni traces, la conduite marche pareil
+            print("Conduite : pas de fumée ni de traces :", e)
+        self.t = time.perf_counter(); self.t_info = 0.0
         self.timer = context.window_manager.event_timer_add(1 / 60, window=context.window)
         context.window_manager.modal_handler_add(self)
-        self.report({"INFO"}, f"Manette : {self.joy.get_name()} — Échap pour arrêter")
+        self.report({"INFO"}, f"{nom} : c'est parti" if nom else "Pas de manette : conduite aux flèches du clavier" + souci)
         return {"RUNNING_MODAL"}
+
+    def _vue_propre(self):
+        """Superpositions pendant la conduite. Allumées : seulement le squelette et les contours en moins. Coupées par l'utilisateur : rallumées mais VIDES, l'image est
+        la même ; sans elles, la vue matière ne donne plus la profondeur et la fumée comme les traces disparaissent (2026-12-23). Le bouton marche aussi en conduisant."""
+        change = False
+        for v in self.vues:
+            o, avant, nue = v
+            try:
+                if nue is None:
+                    nue = not o.show_overlays
+                elif o.show_overlays:
+                    continue
+                else:                                                 # il vient d'appuyer sur le bouton
+                    nue = not nue; avant["show_overlays"] = not nue
+            except ReferenceError:
+                continue
+            v[2] = nue; change = True
+            for k, x in avant.items():
+                x = k == "show_overlays" or x and not nue and k not in ("show_bones", "show_outline_selected", "show_relationship_lines")
+                if getattr(o, k) != x:
+                    setattr(o, k, x)
+        if not change:
+            return
+        if any(v[2] for v in self.vues) and not self.fils:            # une courbe sans épaisseur se dessinerait en fil noir sur la route
+            for o in bpy.context.view_layer.objects:
+                if o.type == "CURVE" and not (o.data.bevel_depth or o.data.extrude or o.data.bevel_object or o.modifiers) and o.visible_get():
+                    o.hide_set(True); self.fils.append(o)
+        elif self.fils and not any(v[2] for v in self.vues):
+            self._rendre_fils()
+
+    def _rendre_fils(self):
+        for o in self.fils:
+            try:
+                o.hide_set(False)
+            except (ReferenceError, RuntimeError):
+                pass
+        self.fils = []
+
+    def _preparer(self, scene):
+        """Tout ce qui dépend de la voiture : ses essieux, ses roues, sa place, ses feux."""
+        r = self.ring
+        poser_reglages(r)
+        self.air, self.vz, self.sz, self.svz = False, 0.0, 0.0, 0.0
+        ab = self.arm.data.bones
+        self.K = K = r.get("Échelle", 1.0)
+        tete = ab["C_Racine"].head_local.copy()
+        xav, xar = ((ab[f"wheel_disc_{c}_r"].head_local.x + ab[f"wheel_disc_{c}_l"].head_local.x) / 2 for c in ("fr", "bk"))
+        self.recul_pivot = ((xav + xar) / 2 - tete.x) / K             # C_Racine est au milieu de la caisse, la conduite au milieu des ESSIEUX
+        ray = lambda c: float(self.arm.get(f"rayon_{c}_r", r["Rayon roue"] * K)) / K
+        self.bvis = math.radians(max(5.0, r["Angle braquage"]))       # angle maximal des roues à l'image
+        d = self.dyn = Conduite((xav - xar) / K, ray("fr"), ray("bk"), max(self.bvis, math.radians(28)))
+        if not self.joy:
+            d.vif = 0.5                                               # clavier : tout ou rien, le volant se met en place plus lentement
+        d.psi = r.rotation_euler.z
+        d.x = r.location.x / K + self.recul_pivot * math.cos(d.psi); d.y = r.location.y / K + self.recul_pivot * math.sin(d.psi)
+        d.spin_av, d.spin_ar = r["Rotation roues"], r.get("Rotation roues AR", r["Rotation roues"])
+        self.depart = (d.x, d.y, d.psi)
+        self.trajet = None; ob = getattr(scene, "voiture_courbe", None)
+        if ob is not None and ob.type == "CURVE":
+            self.trajet = d.guide = trajet_de(ob, self.arm, K)
+            if self.trajet:
+                loin = self.trajet.commencer(d.x, d.y, d.psi)
+                if loin > 15.0:
+                    self.report({"WARNING"}, f"La courbe est à {loin:.0f} m de la voiture : elle va la rejoindre (ou clique « Placer au début de la courbe »)")
+        _TRAJET[0] = self.trajet
+        self.pose_courbe = bool(self.trajet) and not (scene.voiture_sol and r.get("Capteurs sol", 0.0) > 0.5)      # sans sol choisi, la courbe donne aussi la hauteur et la pente
+        self.lumieres = {k: r[k] for k in ("Frein", "Boost") if k in r.keys()}          # réglages de départ, rendus à la fin
+        self.auto = []                                                # feux stop et boost allumés par la conduite : case « Lumières automatiques (rig) » du châssis, rendue à la fin
+        def a_elle(o):
+            while o is not None and o != self.arm:
+                o = o.parent
+            return o is not None
+        self._reparer()
+        siens = self.siens = [o for o in bpy.data.objects if o.type == "MESH" and a_elle(o)]
+        self.feux = []                                                # liens rig -> matières : coupés pendant la conduite (Blender recalculait toute la matière à chaque image)
+        for m in {x.material for o in siens for x in o.material_slots if x.material and x.material.node_tree}:
+            for n in m.node_tree.nodes:
+                e = n.inputs.get("Lumières automatiques (rig)") if n.type == "GROUP" else None
+                if e is not None and not e.default_value:
+                    e.default_value = True; self.auto.append(e)
+            for nt in {m.node_tree} | {n.node_tree for n in m.node_tree.nodes if n.type == "GROUP" and n.node_tree}:
+                for fc in (nt.animation_data.drivers if nt.animation_data else ()):
+                    for c in (v.targets[0] for v in fc.driver.variables if v.type == "SINGLE_PROP"):
+                        k = next((k for k in self.lumieres if c.data_path.endswith(f'["{k}"]')), None)
+                        if c.id == self.arm and k and fc.data_path.endswith(".default_value"):
+                            self.feux.append([nt.path_resolve(fc.data_path[:-len(".default_value")]), k, c, fc.driver, None])
+        for f in self.feux:
+            f[2].id = None
+        try:
+            self._alleger(scene, siens)
+        except Exception as e:                                        # la conduite marche aussi sans, seulement moins vite
+            print("Conduite : carrosserie non allégée :", e); feux, self.feux = self.feux, []
+            self._rendre(); self.feux = feux
+        _STOP[0] = False
+        _PILOTE[:] = [self.arm.name, None, None]
+        sol = getattr(scene, "voiture_sol", None)
+        if sol is not None and sol.type == "MESH" and r.get("Capteurs sol", 0.0) > 0.5:
+            from mathutils.bvhtree import BVHTree
+            _PILOTE[2] = (sol.name, BVHTree.FromObject(sol, bpy.context.evaluated_depsgraph_get()))
+        capteurs(scene)
+        self.z = self.cam_z = _SOL.get("Sol hauteur", 0.0); _PILOTE[1] = self.z
+        self.att = (0.0, 0.0)
+        self.regard = [0.0, 0.0]
+        self.vue = None
+        self.temps = 0.0
+        self.f0 = scene.frame_current; self.frame = self.f0
+        self.rec = scene.voiture_enregistrer
+        self.prise, self.prise_cam = [], []
+        self.canaux = [('pose.bones["C_Racine"].location', 0), ('pose.bones["C_Racine"].location', 1), ('pose.bones["C_Racine"].rotation_euler', 2)] + [(f'pose.bones["C_Racine"]["{k}"]', 0) for k in CLES if k in r.keys()]
+
+    def _alleger(self, scene, siens):
+        """Pendant la conduite, la caisse (déformée par le squelette) est remplacée par une copie RIGIDE accrochée au même os : sans cela, Blender
+        recalcule ses dizaines de milliers de points et leur relief à chaque image. Les pièces mobiles (disques, bras de suspension) passent dans un petit
+        maillage qui, lui, suit toujours le squelette. La vraie carrosserie est seulement cachée ; tout est rendu à la fin."""
+        import bmesh
+        def morceau(me, groupe, mobile):
+            """ne garde que les faces de la caisse (tous leurs points tenus par l'os du châssis), ou que les autres"""
+            bm = bmesh.new(); bm.from_mesh(me)
+            poids = bm.verts.layers.deform.active
+            tenu = {v for v in bm.verts if v[poids].get(groupe, 0.0) > 0.5}
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v in tenu for v in f.verts) == mobile], context="FACES")
+            n = bpy.data.meshes.new(me.name + " (conduite)"); bm.to_mesh(n); bm.free()
+            for m in me.materials:
+                n.materials.append(m)
+            return n
+        self.doubles = []
+        dg = bpy.context.evaluated_depsgraph_get()
+        for o in siens:
+            mod = next((m for m in o.modifiers if m.type == "ARMATURE" and m.object and m.show_viewport), None)
+            if mod is None or not o.visible_get() or not o.vertex_groups:
+                continue
+            sq = mod.object
+            poids = {}
+            vs = o.data.vertices
+            for i in range(0, len(vs), 7):
+                for g in vs[i].groups:
+                    poids[g.group] = poids.get(g.group, 0.0) + g.weight
+            os_ = next((n for n in (o.vertex_groups[i].name for i in sorted(poids, key=poids.get, reverse=True)) if n in sq.pose.bones), None)      # l'os qui porte le plus de points : le châssis
+            if os_ is None:
+                continue
+            groupe, total = o.vertex_groups[os_].index, sum(poids.values())
+            mobiles = total - poids[groupe] > 1e-3 * total
+            ev = o.evaluated_get(dg)
+            me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=True, depsgraph=dg)
+            if mobiles:
+                entier, me = me, morceau(me, groupe, False)
+                bpy.data.meshes.remove(entier)
+            d = bpy.data.objects.new(o.name + " (conduite)", me); d["conduite_provisoire"] = o.name
+            for c in o.users_collection:
+                c.objects.link(d)
+            for i, x in enumerate(o.material_slots):
+                if i < len(d.material_slots):
+                    d.material_slots[i].link = x.link; d.material_slots[i].material = x.material
+            d.visible_shadow, d.hide_select = o.visible_shadow, True
+            pb = sq.evaluated_get(dg).pose.bones[os_]
+            d.parent, d.parent_type, d.parent_bone = sq, "BONE", os_
+            d.matrix_parent_inverse = (sq.evaluated_get(dg).matrix_world @ pb.matrix @ Matrix.Translation((0, pb.length, 0))).inverted() @ ev.matrix_world
+            copies = [d]
+            if mobiles:
+                p = o.copy(); p.data = morceau(o.data, groupe, True); p.name = o.name + " (conduite, pièces mobiles)"; p["conduite_provisoire"] = o.name; p.hide_select = True
+                for c in o.users_collection:
+                    c.objects.link(p)
+                if not p.vertex_groups:                                  # les noms des groupes de poids sont rangés avec le maillage : à remettre sur le nouveau
+                    for g in o.vertex_groups:
+                        p.vertex_groups.new(name=g.name)
+                for i, x in enumerate(o.material_slots):
+                    p.material_slots[i].link = x.link; p.material_slots[i].material = x.material
+                copies.append(p)
+            self.doubles.append((copies, o, o.select_get()))
+            o.hide_set(True)
+
+    def _reparer(self):
+        """Si une conduite a été coupée net (fichier enregistré ou Blender fermé au milieu) : remet la vraie carrosserie et les liens des feux."""
+        for d in [d for d in bpy.data.objects if "conduite_provisoire" in d]:
+            o = bpy.data.objects.get(str(d["conduite_provisoire"])); me = d.data
+            bpy.data.objects.remove(d)
+            if me and not me.users:
+                bpy.data.meshes.remove(me)
+            if o is not None and o.name in bpy.context.view_layer.objects:
+                o.hide_set(False)
+                for nt in {n.node_tree for x in o.material_slots if x.material and x.material.node_tree for n in x.material.node_tree.nodes if n.type == "GROUP" and n.node_tree}:
+                    for fc in (nt.animation_data.drivers if nt.animation_data else ()):
+                        for v in fc.driver.variables:
+                            if v.type == "SINGLE_PROP" and v.targets[0].id is None and 'bones["C_Racine"]' in v.targets[0].data_path:
+                                v.targets[0].id = self.arm; fc.driver.is_valid = True
+
+    def _rendre(self):
+        """Fin de conduite : la vraie carrosserie revient, les feux sont de nouveau pilotés par le rig."""
+        for copies, o, choisi in self.doubles:
+            try:
+                for d in copies:
+                    me = d.data; bpy.data.objects.remove(d); bpy.data.meshes.remove(me)
+                o.hide_set(False); o.select_set(choisi)
+            except (ReferenceError, RuntimeError):
+                pass
+        self.doubles = []
+        for prise, k, c, pilote, _ in self.feux:
+            try:
+                c.id = self.arm; pilote.is_valid = True
+            except (ReferenceError, AttributeError):
+                pass
+        self.feux = []
 
     def modal(self, context, event):
         try:
             return self._tick(context, event)
         except Exception as e:
             self.report({"ERROR"}, f"Conduite arrêtée : {e}")
-            return self.cancel(context)
+            return self._fin(context)
+
+    def _commandes(self):
+        """gaz, frein, stick, puis l'ensemble des boutons enfoncés (main, boost, retour, arret)."""
+        t = self.touches
+        gaz, frein, stick = float(t.get("gaz", 0)), float(t.get("frein", 0)), float(t.get("droite", 0)) - float(t.get("gauche", 0))
+        b = {k for k in ("main", "boost", "retour") if t.get(k)}
+        j = self.joy
+        if j:
+            self.pg.event.pump()
+            ax = lambda i: j.get_axis(i) if i < j.get_numaxes() else 0.0
+            # une gâchette au repos vaut -1 ; tant qu'elle n'a pas bougé de 0.0 exact, SDL n'a pas encore envoyé son état : on la compte relâchée
+            for i in (4, 5):
+                if j.get_numaxes() > i and ax(i) != 0.0:
+                    self.vu.add(i)
+            trig = lambda i: (ax(i) + 1) / 2 if (j.get_numaxes() > i and i in self.vu) else 0.0
+            gaz, frein = max(gaz, trig(5)), max(frein, trig(4))
+            if abs(ax(0)) > abs(stick):
+                stick = ax(0)
+            b |= {k for k, l in BOUTONS[self.type].items() if any(j.get_button(i) for i in l if i < j.get_numbuttons())}
+        return gaz, frein, stick, b
 
     def _tick(self, context, event):
         if event.type == "ESC" or _STOP[0]:
-            return self.cancel(context)
+            return self._fin(context)
+        if event.type in TOUCHES:
+            if event.value in ("PRESS", "RELEASE"):
+                self.touches[TOUCHES[event.type]] = event.value == "PRESS"
+            return {"RUNNING_MODAL"}                                  # les flèches et Espace conduisent, elles ne font plus défiler le temps
+        if event.type == "Z" and (event.ctrl or event.oskey):         # annuler pendant la conduite effacerait la voiture qu'on conduit
+            return {"RUNNING_MODAL"}
+        if event.type == "S" and event.ctrl and event.value == "PRESS":           # enregistrer : la conduite s'arrête d'abord, le fichier est propre
+            self._fin(context); return {"FINISHED", "PASS_THROUGH"}
+        if event.type == "WINDOW_DEACTIVATE":
+            self.touches.clear()
         if event.type != "TIMER":
             return {"PASS_THROUGH"}
-        pg, j = self.pg, self.joy
-        pg.event.pump()
-        # Rond (1), PS (5) ou Options (6) : arrêter
-        if any(j.get_button(b) for b in (1, 5, 6) if b < j.get_numbuttons()):
-            return self.cancel(context)
-        now = time.time(); dt = min(now - self.t, 0.1); self.t = now
-        ax = lambda i: j.get_axis(i) if i < j.get_numaxes() else 0.0
-        # une gâchette PS4 au repos vaut -1 ; tant qu'elle n'a pas bougé de 0.0 exact, SDL n'a pas encore envoyé son état : on la compte relâchée
-        for i in (4, 5):
-            if j.get_numaxes() > i and ax(i) != 0.0:
-                self.vu.add(i)
-        trig = lambda i: (ax(i) + 1) / 2 if (j.get_numaxes() > i and i in self.vu) else 0.0
-        stick = ax(0)
-        stick = 0.0 if abs(stick) < 0.12 else stick
-        stick = math.copysign(abs(stick) ** 1.5, stick)         # courbe douce : fin au centre, plein braquage au bout
-        gaz, frein = trig(5), trig(4)
-        r = self.ring
-        d = self.dyn
-        d.mu = r.get("Adhérence", 1.5); d.puissance = r.get("Puissance (kW)", 330.0) * 1000.0
-        d.aide_derapage = r.get("Aide au drift", 0.8); d.controle_traction = r.get("Contrôle de traction", 0.8); d.stabilite = r.get("Stabilité", 0.7)
-        d.braquage_max = math.radians(r["Angle braquage"])
-        frein_main = any(j.get_button(b) for b in (2, 9) if b < j.get_numbuttons())      # Carré ou L1
-        d.pas(dt, gaz, frein, stick, frein_main, au_sol=not self.air)
-        self.roll += (-d.ay * 0.35 - self.roll) * min(1.0, 6 * dt)
-        self.pitch += (-d.ax * 0.25 - self.pitch) * min(1.0, 6 * dt)
-        r.location = (d.x * self.K, d.y * self.K, 0); r.rotation_mode = "XYZ"; r.rotation_euler = (0, 0, d.psi)
-        r["Direction"] = getattr(d, "dir_visuel", d.dir); r["Rotation roues"] = d.spin_av; r["Rotation roues AR"] = d.spin_ar
-        r["Roulis"] = max(-8, min(8, self.roll)); r["Tangage"] = max(-6, min(6, self.pitch))
-        capteurs(context.scene)
-        self._saut(r, dt)
-        if self.rec:
-            f = int(self.f0 + (now - self.t0) * context.scene.render.fps)
+        gaz, frein, stick, boutons = self._commandes()
+        if "arret" in boutons:
+            return self._fin(context)
+        scene, r, d, K = context.scene, self.ring, self.dyn, self.K
+        now = time.perf_counter(); brut = max(1e-4, min(now - self.t, 0.1)); self.t = now
+        self.lisse = getattr(self, "lisse", brut); self.lisse += (brut - self.lisse) * 0.12; self.dette = getattr(self, "dette", 0.0) + brut - self.lisse      # temps lissé : Blender n'appelle pas à intervalles réguliers, la voiture avançait par à-coups
+        dt = max(1e-4, self.lisse + 0.08 * self.dette); self.dette -= dt - self.lisse; self.temps += dt
+        if "retour" in boutons and not self.rec:                      # retour au départ
+            d.arreter(); d.x, d.y, d.psi = self.depart; self.air, self.vz, self.sz, self.svz = False, 0.0, 0.0, 0.0
+            _PILOTE[1] = None; self.__dict__.pop("cam_psi", None)
+            if self.trajet:
+                self.trajet.commencer(*self.depart)
+        d.accroche = r["Adhérence"] / 1.5; d.drift = r["Drift"]; d.puissance = r["Puissance (kW)"] / 330.0
+        d.vmax = r["Vitesse max (km/h)"] / 3.6; d.douceur = r["Douceur gâchettes"]; d.poids_volant = r["Direction lourde"]; d.courbe = r["Courbe du drift"]
+        d.pente = -math.radians(_SOL.get("Sol tangage", 0.0)) if self.pose_courbe or r.get("Capteurs sol", 0.0) > 0.5 and scene.voiture_sol else 0.0
+        d.pas(dt, gaz, frein, stick, "main" in boutons, "boost" in boutons, au_sol=not self.air)
+        if self.rec:                                                  # le temps de la scène avance avec la conduite (avant d'écrire la pose : changer d'image relit l'animation)
+            f = self.f0 + int(self.temps * scene.render.fps / scene.render.fps_base)
             if f != self.frame:
-                self.frame = f
-                context.scene.frame_set(f)
-                r.keyframe_insert("location", frame=f); r.keyframe_insert("rotation_euler", index=2, frame=f)
-                for k in ("Direction", "Rotation roues", "Rotation roues AR", "Roulis", "Tangage", "En l'air", "Suspension saut",
-                          "Sol hauteur", "Sol roulis", "Sol tangage", "Sol susp AVD", "Sol susp AVG", "Sol susp ARD", "Sol susp ARG"):
-                    r.keyframe_insert(f'["{k}"]', frame=f)
-        self._camera(context, dt)
-        self.arm.update_tag()
-        capteurs(context.scene)
-        context.view_layer.update()
+                self.frame = f; scene.frame_set(f)
+        self._poser(r, d, K)
+        capteurs(scene)
+        self._saut(r, dt)
+        _PILOTE[1] = self.z
+        self._vue_propre()
+        if self.effets:
+            try:
+                self.effets.avance(dt, self.air)
+            except Exception as e:
+                print("Conduite : fumée et traces coupées :", e); self.effets.fin(); self.effets = None
+        cam = self._camera(context, dt)
+        if self.rec:
+            self._noter(r, cam)
+        self.arm.update_tag()                                         # une seule mise à jour de la scène par image, faite par Blender juste avant de dessiner
+        if now - self.t_info > 0.2:
+            self.t_info = now
+            context.workspace.status_text_set(f"{d.vitesse * 3.6:3.0f} km/h      " + (AIDE_COURBE if self.trajet else AIDE)[self.type])
         for a in context.screen.areas:
-            a.tag_redraw()
+            if a.type == "VIEW_3D" or (self.rec and a.type in ("DOPESHEET_EDITOR", "GRAPH_EDITOR")):
+                a.tag_redraw()
         return {"RUNNING_MODAL"}
 
+    def _poser(self, r, d, K):
+        """La voiture à l'image : C_Racine à sa place par rapport aux essieux, roues avant à leur vrai angle, caisse, feux."""
+        r.location = ((d.x - self.recul_pivot * math.cos(d.psi)) * K, (d.y - self.recul_pivot * math.sin(d.psi)) * K, 0)
+        r.rotation_mode = "XYZ"; r.rotation_euler = (0, 0, d.psi)
+        r["Direction"] = max(-1.0, min(1.0, -d.delta / self.bvis)); r["Rotation roues"] = d.spin_av; r["Rotation roues AR"] = d.spin_ar
+        r["Roulis"] = max(-8.0, min(8.0, d.roulis)); r["Tangage"] = max(-6.0, min(6.0, d.tangage))
+        for k, v in (("Frein", max(d.frein if not d.recul else 0.0, d.hb * (1 - d.glisse))), ("Boost", d.boost)):
+            if k in self.lumieres:
+                r[k] = max(self.lumieres[k], min(1.0, v))
+        for f in self.feux:                                           # matières : seulement quand la lumière change vraiment (5 niveaux)
+            n = round(r[f[1]] * 4) / 4
+            if n != f[4]:
+                f[4] = n; f[0].default_value = n
+
+    def _noter(self, r, cam):
+        """Garde l'état de la voiture (et de sa caméra) à l'instant EXACT de chaque image : pas d'à-coups dans l'animation, même si Blender rame."""
+        fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+        etat = [r.location.x, r.location.y, r.rotation_euler.z] + [float(r[k]) for k in CLES if k in r.keys()]
+        vue = list(cam) if cam else None
+        t, avant = self.temps, getattr(self, "avant", None)
+        while len(self.prise) / fps <= t:
+            ti = len(self.prise) / fps
+            e = 1.0 if avant is None or t - avant[0] < 1e-6 else (ti - avant[0]) / (t - avant[0])
+            mel = lambda x, y: [p + (q - p) * e for p, q in zip(x, y)]
+            self.prise.append(etat if avant is None else mel(avant[1], etat))
+            if vue:
+                self.prise_cam.append(vue if avant is None or not avant[2] else mel(avant[2], vue))
+        self.avant = (t, etat, vue)
+
     def _camera(self, context, dt):
-        """Caméra de poursuite : derrière la voiture, le cap de la caméra suit celui de la voiture avec un léger retard."""
-        cam = bpy.data.objects.get("CAM_Voiture")
-        if cam is None or cam.parent is not None:
-            return
-        d = self.dyn
+        """Vue de poursuite : derrière la voiture, elle regarde où la voiture VA (en dérapage on la voit de travers) et un peu à l'intérieur du virage.
+        Le stick droit tourne autour. Bouge la vue 3D où on a cliqué, et CAM_Voiture si elle existe ; aucune autre caméra."""
+        d, K = self.dyn, self.K
+        ecart = lambda a: (a + math.pi) % math.tau - math.pi
+        cap = d.psi + ecart(d.chi - d.psi) * _doux(1.0, 4.0, d.V)
         if not hasattr(self, "cam_psi"):
-            self.cam_psi = d.psi
-        ecart = (d.psi - self.cam_psi + math.pi) % math.tau - math.pi
-        self.cam_psi += ecart * min(1.0, cam.get("Retard", 4.0) * dt)
-        cx = self.arm.data.bones["C_Racine"].head_local.x
-        K = self.K
-        centre = Vector((cx + d.x * K, d.y * K, self.z + self.ring.get("Sol z0", 0.0)))
-        av = Vector((math.cos(self.cam_psi), math.sin(self.cam_psi), 0.0))
-        pos = centre - av * cam.get("Distance", 7.5) + Vector((0, 0, cam.get("Hauteur", 2.9)))
-        cible = centre + av * 4.0 * K + Vector((0, 0, 0.9 * K))
+            self.cam_psi, self.cam_z, self.cam_v, self.cam_t, self.cam_p, self.cam_a = cap, self.z, 0.0, 0.0, 0.0, 0.0
+        cam = bpy.data.objects.get("CAM_Voiture")
+        cam = cam if cam is not None and cam.parent is None else None
+        regle = lambda k, v: float(cam.get(k, v)) if cam else v
+        lisse = lambda x, c, v: x + (c - x) * (1 - math.exp(-v * dt))
+        self.cam_t = lisse(self.cam_t, d.V * d.k if d.V > 1.0 else 0.0, 7.0); vise_cap = cap + _borne(0.17 * self.cam_t, 0.24) * (1 - 0.85 * d.trace)      # en drift elle reste dans l'axe de la route : on voit la voiture de travers
+        w = 1.6 * regle("Retard", 4.0); n = max(1, math.ceil(dt * 120))
+        for _ in range(n):                                            # ressort amorti qui connaît déjà la vitesse du virage : pas de retard, pas de balancement
+            self.cam_v += (w * w * ecart(vise_cap - self.cam_psi) - 2 * w * (self.cam_v - self.cam_t)) * dt / n; self.cam_psi += self.cam_v * dt / n
+        pente = math.radians(-_SOL.get("Sol tangage", 0.0)) if d.pente or self.pose_courbe else 0.0
+        self.cam_p, self.cam_a = lisse(self.cam_p, pente, 3.5), lisse(self.cam_a, _borne(d.ax, 12.0), 3.0)
+        self.cam_z += (self.z - self.cam_z) * (1 - math.exp(-8.0 * dt))
+        vise = [0.0, 0.0]
+        if self.joy and self.joy.get_numaxes() >= 4:
+            vise = [math.copysign(max(0.0, abs(x) - 0.15) / 0.85, x) for x in (self.joy.get_axis(2), self.joy.get_axis(3))]
+        for i in (0, 1):
+            self.regard[i] += (vise[i] - self.regard[i]) * (1 - math.exp(-7.0 * dt))
+        tour, haut = self.cam_psi - self.regard[0] * math.radians(170), self.regard[1]
+        centre = Vector((self.arm.data.bones["C_Racine"].head_local.x + d.x * K, d.y * K, self.cam_z + self.ring.get("Sol z0", 0.0)))
+        av = Vector((math.cos(tour), math.sin(tour), 0.0))
+        dist = regle("Distance", 7.5 * K) * (1 + 0.10 * min(1.0, abs(d.V) / 50.0) + 0.012 * self.cam_a + 0.12 * d.boost); monte = math.sin(self.cam_p)      # elle recule à l'accélération, se rapproche au freinage, et suit la pente
+        pos = centre - av * dist + Vector((0, 0, regle("Hauteur", 2.9 * K) * (1 + 0.8 * haut) - 0.85 * monte * dist * math.cos(self.regard[0] * math.radians(170))))
+        pos.z = max(pos.z, centre.z - max(0.0, monte) * dist + 0.25 * K)
+        cible = centre + av * 4.0 * K * (1 - min(1.0, abs(self.regard[0]) * 2)) + Vector((0, 0, 0.9 * K + 3.0 * K * monte * (1 - min(1.0, abs(self.regard[0]) * 2))))
+        q = (cible - pos).to_track_quat("-Z", "Y")
+        if self.vue:
+            try:
+                self.vue.view_location, self.vue.view_rotation, self.vue.view_distance = cible, q, (cible - pos).length
+                self.espace.lens = lisse(self.espace.lens, self.focale * (1 - 0.13 * _doux(8.0, 60.0, d.V) - 0.09 * d.boost), 4.0)
+            except ReferenceError:
+                self.vue = None
+        if cam is None:
+            return None
         cam.location = pos
-        cam.rotation_euler = (cible - pos).to_track_quat("-Z", "Y").to_euler()
+        cam.rotation_mode = "XYZ"
+        cam.rotation_euler = q.to_euler("XYZ", cam.rotation_euler)
+        return (*cam.location, *cam.rotation_euler)
 
     def _saut(self, r, dt):
         """Décollage / vol / atterrissage : hauteur balistique, suspension qui se détend en l'air et se comprime à l'impact."""
@@ -894,14 +1592,55 @@ class VOITURE_OT_manette(bpy.types.Operator):
             for n in ("AVD", "AVG", "ARD", "ARG"):
                 r[f"Sol susp {n}"] = self.sz
 
-    def cancel(self, context):
+    def _ranger(self, context):
         context.scene.voiture_actif = False
+        if getattr(self, "effets", None):
+            self.effets.fin(); self.effets = None
+        _PILOTE[:] = [None, 0.0, None]; _TRAJET[0] = None
         context.window_manager.event_timer_remove(self.timer)
+        context.workspace.status_text_set(None)
+        self._rendre()
+        for o, avant, _ in self.vues:
+            try:
+                for k, v in avant.items():
+                    setattr(o, k, v)
+            except ReferenceError:
+                pass
+        self._rendre_fils()
         try:
-            self.pg.joystick.quit()
+            if self.espace is not None:
+                self.espace.lens = self.focale
+        except ReferenceError:
+            pass
+        try:
+            if self.joy:
+                self.pg.joystick.quit()
         except Exception:
             pass
-        return {"CANCELLED"}
+
+    def _fin(self, context):
+        """Arrêt : feux comme au départ, et la prise enregistrée devient une animation."""
+        self._ranger(context)
+        prise = self.rec and len(self.prise) > 1
+        try:
+            for k, v in self.lumieres.items():
+                self.ring[k] = v
+            for e in self.auto:                                       # une prise enregistrée garde ses feux automatiques : ils font partie de l'animation
+                e.default_value = bool(prise)
+        except ReferenceError:
+            return {"FINISHED"}                                       # la voiture a été supprimée pendant la conduite
+        if prise:
+            ecrire_prise(self.arm, self.canaux, self.f0, self.prise)
+            cam = bpy.data.objects.get("CAM_Voiture")
+            if cam is not None and len(self.prise_cam) == len(self.prise):
+                ecrire_prise(cam, [("location", i) for i in range(3)] + [("rotation_euler", i) for i in range(3)], self.f0, self.prise_cam)
+            context.scene.frame_set(self.f0)
+            self.report({"INFO"}, f"Conduite enregistrée : images {self.f0} à {self.f0 + len(self.prise) - 1}")
+        self.arm.update_tag()
+        return {"FINISHED"}
+
+    def cancel(self, context):
+        self._ranger(context)
 
 
 class VOITURE_OT_arreter(bpy.types.Operator):
@@ -969,6 +1708,25 @@ class VOITURE_OT_zero(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class VOITURE_OT_placer_courbe(bpy.types.Operator):
+    bl_idname = "voiture.placer_courbe"
+    bl_label = "Placer au début de la courbe"
+    bl_description = "Pose la voiture sur le premier point de la courbe, dans le sens de la route"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        a = armature(); r = a.pose.bones.get("C_Racine") if a else None; ob = context.scene.voiture_courbe
+        if not r or ob is None:
+            self.report({"ERROR"}, "Il faut une voiture avec son rig, et une courbe choisie"); return {"CANCELLED"}
+        K = r.get("Échelle", 1.0); t = trajet_de(ob, a, K)
+        if t is None:
+            self.report({"ERROR"}, "Cette courbe est vide"); return {"CANCELLED"}
+        (x, y, c), rp = t.depart(), recul_essieux(a, K)
+        r.location = ((x - rp * math.cos(c)) * K, (y - rp * math.sin(c)) * K, 0); r.rotation_mode = "XYZ"; r.rotation_euler = (0, 0, c)
+        a.update_tag(); capteurs(context.scene)
+        return {"FINISHED"}
+
+
 class VOITURE_PT_panneau(bpy.types.Panel):
     bl_label = "Voiture"
     bl_idname = "VOITURE_PT_panneau"
@@ -985,9 +1743,10 @@ class VOITURE_PT_panneau(bpy.types.Panel):
             l.separator()
             l.separator()
             l.label(text="Conduite")
-            if "Mode arcade" in r.keys():
-                l.prop(r, '["Mode arcade"]', text="Mode arcade (1) / réaliste (0)")
-            for k in ("Adhérence", "Puissance (kW)", "Aide au drift", "Contrôle de traction", "Stabilité"):
+            l.prop(context.scene, "voiture_courbe", text="Suivre")
+            if context.scene.voiture_courbe:
+                l.operator("voiture.placer_courbe", icon="CURVE_DATA")
+            for k in (x[0] for x in REGLAGES):
                 if k in r.keys():
                     l.prop(r, f'["{k}"]', text=k)
             l.separator()
@@ -1007,7 +1766,7 @@ class VOITURE_PT_panneau(bpy.types.Panel):
             l.operator("voiture.remise_a_zero")
 
 
-CLASSES = (VOITURE_OT_manette, VOITURE_OT_arreter, VOITURE_OT_camera, VOITURE_OT_creer, VOITURE_OT_zero, VOITURE_PT_panneau)
+CLASSES = (VOITURE_OT_manette, VOITURE_OT_arreter, VOITURE_OT_camera, VOITURE_OT_creer, VOITURE_OT_zero, VOITURE_OT_placer_courbe, VOITURE_PT_panneau)
 
 
 def register():
@@ -1019,6 +1778,8 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Scene.voiture_sol = bpy.props.PointerProperty(type=bpy.types.Object, name="Sol", poll=lambda s, o: o.type == "MESH",
                                                            description="Objet sur lequel les 4 roues « touchent » le terrain (inclinaison et hauteur automatiques)")
+    bpy.types.Scene.voiture_courbe = bpy.props.PointerProperty(type=bpy.types.Object, name="Suivre", poll=lambda s, o: o.type == "CURVE" and not o.name.startswith("FORME_"),
+                                                              description="Courbe que la voiture suit toute seule : il ne reste que les gaz et le frein. Vide = tu conduis au stick")
     for lst, f in ((bpy.app.handlers.frame_change_post, _h_frame), (bpy.app.handlers.depsgraph_update_post, _h_depsgraph)):
         for h in [h for h in lst if getattr(h, "__name__", "") == f.__name__]:
             lst.remove(h)

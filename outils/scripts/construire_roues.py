@@ -25,10 +25,10 @@ MAILLAGE_FORCE = {"wheel_controller_sf": "rear"}      # vérifié contre la mini
 EXCLU = re.compile(r"mirror|flipped|glow|flare|trail|attach|_fx|spinner|ring|_left|left_|_l$|hubcap_l|ghost", re.I)
 
 # ---- noms officiels (items.json) : paquet -> (nom, qualite)
-NOMS = {}
+NOMS = {}; PRODUIT = {}      # PRODUIT : fiche du jeu de l'objet (un paquet peut en contenir plusieurs)
 try:
     for it in json.load(open(os.environ.get("RL_TOOLS", "") + r"\telechargements\items.json", encoding="utf-8-sig"))["Items"]:
-        if it.get("Slot") == os.environ.get("RL_SLOT", "Wheels") and it["AssetPackage"].lower() not in NOMS: NOMS[it["AssetPackage"].lower()] = (it["Product"], it.get("Quality", ""))
+        if it.get("Slot") == os.environ.get("RL_SLOT", "Wheels") and it["AssetPackage"].lower() not in NOMS: NOMS[it["AssetPackage"].lower()] = (it["Product"], it.get("Quality", "")); PRODUIT[it["AssetPackage"].lower()] = it.get("AssetPath") or ""
 except Exception as e:
     print("items.json illisible", e)
 
@@ -370,6 +370,7 @@ def _vmath_len(ng, v):
 FX_LUM = float(os.environ.get("RL_FX_LUM", "0.7")); FX_PEINT = float(os.environ.get("RL_FX_PEINT", "0.0")); FX_METAL = float(os.environ.get("RL_FX_METAL", "0.5"))
 
 INVERSE = re.compile(r"invert|blackout|hatch|blade_effect", re.I)
+DEC_ROUES = os.path.join(os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "decrypte_roues")      # paquets déchiffrés (couleurs de sommets)
 NOM_ROUE = [""]      # nom de la roue en cours (« … Inverted » : tous ses matériaux sans diffuse déclarée passent en lumière)
 COUL_INV = ("CustomColor", "PaintColor", "MainColor", "Color", "GreyscaleColor", "OutlineColor", "FadeColor", "SecondaryColor")
 def est_inverse(mic, matnom):
@@ -566,6 +567,7 @@ def construire(pkg):
     label = re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (nom, stem)); dossier = os.path.join(SORTIE, label); os.makedirs(dossier, exist_ok=True)
     cible = os.path.join(dossier, label + ".blend")
     bpy.ops.wm.read_factory_settings(use_empty=True); build_groups()
+    AVANT_JEU = {d_: {x.name for x in getattr(bpy.data, d_)} for d_ in ("materials", "meshes", "node_groups", "images")}
     P, W, F, nmat, _ = lire_psk(mesh)
     if not P or not F: return {"code": stem, "etat": "mesh vide"}
     mm = noms_matt(mesh) or ["?"]; NOM_ROUE[0] = nom if re.search(r"invert", nom, re.I) else ""
@@ -578,9 +580,21 @@ def construire(pkg):
     uv2, vc = extras_psk(mesh); SANS_COUPE_ROUE[0] = stem.lower() in SANS_COUPE
     rmax_m = max((math.hypot(x, z) for x, y, z in P), default=1.0) * ECH      # rayon de la roue dans le repère de l'objet
     droit = not (os.environ.get("RL_MIROIR_" + stem.lower()) or stem.lower() in MIROIR_FORCE)
-    me, slots = maillage_roue(nom, P, W, F, nmat, coupes, deja_droitier=droit, uv2=uv2, vc=vc)   # psk ET pskx : déjà dans le repère de Blender (« 10 » lisible sur 10th Birthday)
-    tdir = dossier + "\\textures"; nb_tex = 0
-    for k, (mi, role) in enumerate(slots):
+    tdir = dossier + "\\textures"; nb_tex = 0; jeu = {}
+    # matériaux du jeu (2026-12-23) : les vrais calculs de Rocket League ; au premier souci, toute la roue repart sur l'ancienne méthode ci-dessous. RL_SHADERS_JEU=0 : tout à l'ancienne.
+    try:
+        if SC not in sys.path: sys.path.insert(0, SC)
+        import shaders_roues
+        if not shaders_roues.recettes(stem): raise LookupError("pas de recette")
+        me, jeu = shaders_roues.construire(stem, nom, pdir, os.path.join(DEC_ROUES, stem + ".upk"), PRODUIT.get(stem.lower() + ".upk"), EXP_COMMUN, tdir, image, ECH, secours=mesh)
+        slots = [(k_, "jeu") for k_ in range(len(jeu["faits"]))]; nb_tex = len([x for x in bpy.data.images if x.get("rl_jeu")])
+    except Exception as e_:
+        jeu = {"ancienne_methode": ("%s" % e_)[:200]}
+        for d_ in ("materials", "meshes", "node_groups", "images"):      # ce qui a été commencé (jamais les groupes communs)
+            for n_ in [x.name for x in getattr(bpy.data, d_)]:
+                if n_ not in AVANT_JEU[d_]: x = getattr(bpy.data, d_); x.remove(x[n_])
+    if "faits" not in jeu: me, slots = maillage_roue(nom, P, W, F, nmat, coupes, deja_droitier=droit, uv2=uv2, vc=vc)   # psk ET pskx : déjà dans le repère de Blender (« 10 » lisible sur 10th Birthday)
+    for k, (mi, role) in enumerate(slots if "faits" not in jeu else []):
         mic = mics[mi] if mi < len(mics) else None; matnom = mm[mi] if mi < len(mm) else "?"
         v = mic["vec"] if mic else {}
         c1 = (v.get("CustomColor", (0.8, 0.8, 0.8, 1))[:3]) + (1,); c2 = (v.get("AccentColor", (1, 1, 1, 1))[:3]) + (1,)
@@ -730,7 +744,7 @@ def construire(pkg):
             if ie is not None: effet_projete(grp, ie, ef[1], tuple(v.get("CustomColor", (1, 1, 1, 1))[:3]) + (1,), ef[2], ef[3], ef[4], rmax_m)
         me.materials.append(un_panneau("RL %s %d" % (stem, k), grp, "%s | %s" % (label, titre)))
     obj = bpy.data.objects.new(nom, me)
-    if label in COTES_INV: obj["rl_cote_inverse"] = 1      # la miniature montre l'autre face (aperçus, monde debug : retourner la vue)
+    if label in COTES_INV and "faits" not in jeu: obj["rl_cote_inverse"] = 1      # la miniature montre l'autre face (aperçus, monde debug : retourner la vue)
     coll = bpy.data.collections.new(label); bpy.context.scene.collection.children.link(coll); coll.objects.link(obj); coll.asset_mark()
     try: coll.asset_data.description = "Roue Rocket League : %s %s" % (nom, ("(" + qual + ")") if qual else ""); coll.asset_data.tags.new("Rocket League"); coll.asset_data.tags.new("Roue")
     except Exception: pass
@@ -738,7 +752,7 @@ def construire(pkg):
     try: bpy.ops.file.make_paths_relative()
     except Exception: pass
     bpy.ops.wm.save_mainfile()
-    return {"code": stem, "nom": nom, "qualite": qual, "etat": "ok", "label": label, "textures": nb_tex, "coupe": bool(coupes), "roles": [r for _, r in slots], "mesh": os.path.basename(mesh)}
+    return {"code": stem, "nom": nom, "qualite": qual, "etat": "ok", "label": label, "textures": nb_tex, "coupe": bool(coupes), "roles": [r for _, r in slots], "mesh": os.path.basename(mesh), **({"shaders_jeu": jeu.pop("faits"), **jeu} if "faits" in jeu else jeu)}
 
 liste = PAQUETS or sorted(d for d in os.listdir(EXPD) if os.path.isdir(os.path.join(EXPD, d)))
 res = []

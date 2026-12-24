@@ -24,12 +24,24 @@ RAW = "https://raw.githubusercontent.com/CrunchyRL/RLUPKTools/HEAD/"
 def run(cmd, env=None, timeout=1800):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, creationflags=BELOW, encoding="utf-8", errors="replace")
 
+def liste_valide(nom, data):
+    """2026-12-22 : ces listes viennent d'internet (dépôt public) : refusées si la taille ou la forme n'est pas celle attendue ; l'ancienne est alors gardée"""
+    import base64
+    try:
+        if not 1000 < len(data) < 60000000: return False
+        if nom == "items.json":
+            it = json.loads(data.decode("utf-8-sig"))["Items"]
+            return isinstance(it, list) and len(it) > 1000 and all(isinstance(x, dict) for x in it)
+        return all(len(base64.b64decode(l, validate=True)) == 32 for l in data.split())
+    except Exception: return False
+
 def telecharger(nom, dest):
     try:
-        data = urllib.request.urlopen(RAW + nom, timeout=60).read()
+        data = urllib.request.urlopen(RAW + nom, timeout=60).read(60000001)
+        if not liste_valide(nom, data): print("   (%s recu mais refuse : contenu inattendu, l'ancien est garde)" % nom, flush=True); return False
         old = open(dest, "rb").read() if os.path.exists(dest) else b""
         if data != old:
-            open(dest, "wb").write(data); return True
+            open(dest + ".tmp", "wb").write(data); os.replace(dest + ".tmp", dest); return True
     except Exception as e:
         print("   (telechargement impossible de %s : %s)" % (nom, e), flush=True)
     return False

@@ -12,6 +12,7 @@ def _lier_tfc(src, dst):
     import shutil
     for f in (os.link, os.symlink):
         try: f(src, dst); return
+        except FileExistsError: return                 # posé entre-temps par l'autre programme (voiture et roue se construisent en même temps, 2026-12-23) : surtout pas de copie
         except Exception: pass
     print("textures pleine resolution : copie de %s (%d Mo), une seule fois..." % (os.path.basename(src), os.path.getsize(src) >> 20), flush=True)
     try: shutil.copyfile(src, dst + ".part"); os.replace(dst + ".part", dst)
@@ -40,6 +41,20 @@ def trouver(code):
     for f in os.listdir(COOKED):
         if f.lower() == code.lower() + ".upk": return f[:-4]
     return None
+
+def communs_roue(pkg):
+    """textures partagées (Startup.upk) demandées par les matériaux du jeu de cette roue (shaders_roues.py, 2026-12-23) : exportées une seule fois"""
+    f = os.path.join(SC, "shaders_roues.zip")
+    if not os.path.isfile(f) or os.environ.get("RL_SHADERS_JEU", "1") == "0": return
+    try:
+        import zipfile
+        with zipfile.ZipFile(f) as z:
+            if pkg.lower() + ".json" not in z.namelist(): return
+            noms = sorted({t["nom"] for r in json.loads(z.read(pkg.lower() + ".json").decode("utf-8")).values() for _, t in r.get("textures", []) if t.get("ou") == "commun" and "unie" not in t})
+        import preparer_commun
+        if preparer_commun.manquantes(noms):
+            print("[etape] Textures communes du jeu (une seule fois)", flush=True); preparer_commun.textures(noms)
+    except Exception as e: print("textures communes : %s (la roue gardera l'ancienne methode)" % e, flush=True)
 
 def main():
     cat, sortie, codes = sys.argv[1], sys.argv[2], sys.argv[3:]
@@ -80,6 +95,7 @@ def main():
                 subprocess.run([sys.executable, "-I", SC + r"\unpack_rl.py", pkg + ".upk"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             if not os.path.isfile(os.path.join(dec, pkg + ".upk")): print("%s -> illisible (cle manquante) (erreur)" % pkg, flush=True); continue
             subprocess.run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + dec, "-out=" + exp, "-export", pkg], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if cat == "roues": communs_roue(pkg)
             print("[etape] Construction : %s" % pkg, flush=True)
             ex.submit(construire_sur, pkg)
     print("TERMINE %d / %d" % (ok[0], len(codes)), flush=True)

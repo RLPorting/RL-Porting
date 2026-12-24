@@ -1,8 +1,8 @@
 # RL Porting (bêta)
 
 Envoie des voitures, roues, antennes et toppers de **Rocket League** dans **Blender**, déjà prêts à rendre :
-chaque voiture arrive avec son rig (braquage, roues, suspension, freins), ses matériaux réglables (peinture, phares, décalcomanies) et, si tu veux,
-sa roue dédiée, une antenne et un topper posés au bon endroit. Un onglet **Tenue** assemble tout et l'envoie en un clic. Un onglet **Sons** fait écouter
+chaque voiture arrive avec son rig (braquage, roues, suspension, freins), les **shaders du jeu** traduits en nœuds Blender et réglables (peinture, phares,
+décalcomanies) et, si tu veux, sa roue dédiée, une antenne et un topper posés au bon endroit. Un onglet **Tenue** assemble tout et l'envoie en un clic. Un onglet **Sons** fait écouter
 et enregistrer moteurs, hymnes, boosts et autres sons du jeu.
 
 > **Important.** Ce dépôt ne contient aucun fichier du jeu : ni modèles, ni textures, ni miniatures, ni sons, ni clés.
@@ -36,8 +36,12 @@ Les fichiers du jeu sont chiffrés. Ce dépôt ne fournit pas de clé : au premi
 
 ## Dans Blender
 
-Après l'envoi, sélectionne la voiture et ouvre le panneau **Voiture** (touche `N`) : braquage, drift, rotation des roues, roulis, tangage, capteurs de sol.
-Les matériaux se règlent dans le shader : *Couleur peinture*, *Métal*, *Vernis*, *Opacité du décal*, *Force des phares*.
+Après l'envoi, clique sur la voiture et ouvre le panneau **Voiture** (touche `N`) :
+
+- **Apparence** : couleurs (peinture, garnitures, carbone), décalcomanie, couleur et force des lumières, roues et vitres.
+- **Conduite** : bouton **Conduire** pour piloter la voiture à la manette ou aux flèches du clavier (drift, boost, marche arrière), et *Enregistrer en animation* pour en garder les images clés.
+  Avec une courbe dans **Suivre**, la voiture reste sur la route : il ne reste que les gaz et le frein.
+- **Rig** : braquage, rotation des roues, roulis, tangage, capteurs de sol.
 
 ## Bêta : signaler un problème
 

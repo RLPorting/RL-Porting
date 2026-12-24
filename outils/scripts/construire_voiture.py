@@ -45,6 +45,12 @@ if len(mats_sk) < nmat:        # materiaux importes d'un autre paquet (Psyclops 
         if len(complet) >= nmat: mats_sk = complet; rapport["materiaux_lus_dans_upk"] = True
     except Exception as ex:
         rapport["materiaux_upk"] = "erreur: %s" % ex
+if len(mats_sk) > nmat:        # le modèle n'utilise pas toutes ses matières : vraie table lue dans le .upk (Breakout X : tout était décalé d'un cran, 2026-12-22)
+    try:
+        t_ = sections_binaire(os.path.join(_TOOLS, "decrypte_voitures", EXP_PAQUET + ".upk"), sk, nmat)
+        if t_ and t_ != list(range(nmat)) and max(t_) < len(mats_sk): mats_sk = [mats_sk[k] for k in t_]; rapport["sections"] = t_
+    except Exception as ex:
+        rapport["sections"] = "erreur: %s" % ex
 mic_dir = os.path.join(EXP, "MaterialInstanceConstant")
 prefix = "RL " + CODE
 def img(mic, *params, srgb=False):
@@ -342,6 +348,17 @@ if os.environ.get("RL_RIG_JEU", "1") == "1":
     except Exception as e_:
         import traceback as _tb
         rapport["rig"] = "erreur: %s" % e_; rapport["rig_trace"] = _tb.format_exc()[-600:]
+
+# ---------------- matériaux du jeu (2026-12-22) : les vrais calculs de Rocket League à la place des matériaux devinés, un par un ;
+# sans recette ou en cas de souci, le matériau construit plus haut reste (ancienne méthode). RL_SHADERS_JEU=0 : tout à l'ancienne.
+try:
+    sys.path.insert(0, SC); import shaders_jeu
+    noms_ = [mats_sk[i_][1].split(".")[-1] if i_ < len(mats_sk) and mats_sk[i_][1] else "" for i_ in range(nmat)]; rig_ = globals().get("g_rig") or {}
+    rapport["shaders_jeu"] = shaders_jeu.poser(body, noms_, CODE, os.path.join(sk_dir, sk + ".psk"), EXP, EXP_COMMUN, TEX, image, globals().get("arm_"),
+                                               rig_.get("brancher_lumieres"), rig_.get("CASE_LUMIERES"), None if voiture_sous_licence(CODE) else BLEU_OCTANE)
+except Exception as e_:
+    import traceback as _tb
+    rapport["shaders_jeu"] = {"erreur": "%s" % e_, "trace": _tb.format_exc()[-600:]}
 
 # ---------------- enregistrement (chemins relatifs) ----------------
 cible = os.path.join(SORTIE, LABEL.replace("/", "-") + ".blend")

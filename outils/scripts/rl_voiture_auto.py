@@ -115,11 +115,18 @@ def mesh_depuis_psk(nom, P, W, F, nmat, miroir=False, mat_faces=None):
     return me
 
 def positions_roues(bones):
-    """position monde (cm UE) de chaque os *_WheelTranslation_jnt (le parent est root_jnt a l'origine)."""
-    out = {}
-    for nm, par, q, p in bones:
+    """position monde (cm UE) de chaque os *_WheelTranslation_jnt, parents compris : root_jnt n'est pas toujours a l'origine
+    (2026-12-23 : NASCAR Toyota Camry, roues 21 cm trop en avant ; Thrice et Keanu, quelques cm trop bas)."""
+    from mathutils import Matrix, Quaternion
+    out, monde = {}, []
+    for k, (nm, par, q, p) in enumerate(bones):
+        r = Quaternion((q[3], q[0], q[1], q[2]))
+        loc = Matrix.Translation(p) @ (r if k == 0 else r.conjugated()).to_matrix().to_4x4()          # convention PSK : rotations des os enfants inversees
+        monde.append(loc if k == 0 else monde[par] @ loc)
         m = re.match(r"(FL|FR|BL|BR)_WheelTranslation_jnt", nm)
-        if m: out[m.group(1)] = p
+        if m:
+            t = tuple(monde[k].translation)
+            out[m.group(1)] = p if max(abs(u - v) for u, v in zip(t, p)) < 0.02 else t               # deja bon : la valeur du jeu, au bit pres
     return out
 
 # ------------------------------------------------------------------ props UModel
@@ -173,6 +180,23 @@ def materiaux_binaire(upk, nom_sk):
         elif 0 < ref <= len(p.exports): o = p.exports[ref - 1]; sortie.append((o["classe"], "Local." + o["nom"]))
         else: sortie.append(("", ""))
     return sortie
+
+def sections_binaire(upk, nom_sk, nb):
+    """Emplacement de matériau de chaque section du modèle, lu dans le .upk : [0, 2, 3…] quand le jeu saute un matériau inutilisé (Breakout X, 2026-12-22).
+    UModel renumérote les sections 0, 1, 2… : sans cette table, toutes les matières se décalent d'un cran. None si rien de sûr n'est lu."""
+    import struct
+    if SC not in sys.path: sys.path.insert(0, SC)
+    from inspecter_upk import Pkg
+    p = Pkg(upk); e = next(x for x in p.exports if x["classe"] == "SkeletalMesh" and x["nom"] == nom_sk); b = p.b; fin = e["offset"] + e["taille"]
+    for o in range(e["offset"], min(fin - 40, e["offset"] + 400000)):          # nombre de sections, puis (matériau, bloc, 1er indice, triangles, tri) à la suite
+        if b[o] != nb or b[o + 1:o + 4] != b"\0\0\0" or b[o + 8:o + 12] != b"\0\0\0\0": continue
+        L, base, x = [], 0, o + 4
+        for _ in range(nb):
+            m, c, bi, nt, ts = struct.unpack_from("<HHiiB", b, x); x += 13
+            if bi != base or not 0 < nt < 400000 or m >= 24 or c > 64 or ts > 8: L = None; break
+            L.append(m); base += nt * 3
+        if L and base > 600: return L
+    return None
 
 def materiaux_du_sk(sk_props_path):
     """liste ordonnee (classe, 'pkg.Nom') des Materials[] du mesh squelettique (premiere occurrence de chaque indice)."""
@@ -952,6 +976,33 @@ def degager_freins(body, roues, marge=0.005):
     """Le décalage latéral du jeu (WheelMeshOffsetSide) manque dans le paquet de certaines voitures (Breakout, Ripper, Takumi, Esper, Defender…) :
     la roue, centrée sur l'os d'essieu, rentre dans le disque de frein. Si le disque (groupe RL_Freins) dépasse du moyeu de la roue,
     la roue est poussée vers l'extérieur juste assez (marge 0,5 cm du jeu). Les voitures déjà bonnes ne bougent pas. -> {roue : cm du jeu}"""
+    depart = {o.name: o.location.y for o in roues}
+    out = _degager_freins(body, roues, marge)
+    try: egaliser_roues(body, roues, depart, out)
+    except Exception as e_: print("roues d'un même essieu non égalisées :", e_)
+    return out
+
+def egaliser_roues(body, roues, depart, out, ecart=0.003, marge=0.0):
+    """Même place à gauche et à droite (2026-12-23, Lamborghini STO : roue arrière droite 5,6 cm trop rentrée à l'écran). Le jeu range parfois l'étrier d'un seul côté
+    sur un autre os (BR_WheelTranslation_jnt au lieu de BR_Brakepad_jnt) : ce côté était moins écarté du frein. Essieu symétrique au départ, places différentes à l'arrivée :
+    les deux roues prennent la place la plus dégagée, sans que le pneu dépasse le bord de l'aile. Les autres essieux ne bougent pas (213 voitures contrôlées :
+    STO à l'arrière, Batmobile 2022 à l'avant, Golf GTI aux deux)."""
+    par = {re.sub(r"^Roue_|\..*$", "", o.name): o for o in roues}
+    for g, d in (("FL", "FR"), ("BL", "BR")):
+        if g not in par or d not in par: continue
+        a, b = par[g], par[d]; y = sorted((abs(a.location.y), abs(b.location.y)))
+        if y[1] - y[0] <= ecart or abs(abs(depart[a.name]) - abs(depart[b.name])) > ecart or depart[a.name] * depart[b.name] >= 0: continue
+        limite = []
+        for o in (a, b):
+            s = 1 if o.location.y > 0 else -1; m = o.matrix_basis; Q = [m @ v.co for v in o.data.vertices]; cx, cz = o.location.x, o.location.z
+            R = max(math.hypot(p.x - cx, p.z - cz) for p in Q); demi = max(s * p.y for p in Q) - abs(o.location.y)
+            aile = [s * p.y for p in (body.matrix_basis @ v.co for v in body.data.vertices) if s * p.y > 0.5 * y[0] and p.z > cz + 0.35 * R and 0.98 * R < math.hypot(p.x - cx, p.z - cz) < 1.25 * R]
+            if aile: limite.append(max(aile) - marge - demi)
+        cible = max(y[0], min([y[1]] + limite))
+        for o in (a, b):
+            o.location.y = math.copysign(cible, o.location.y); out[o.name] = round((cible - abs(depart[o.name])) * 100, 1)
+
+def _degager_freins(body, roues, marge):
     from mathutils import Vector
     vg = body.vertex_groups.get("RL_Freins")
     if vg is None: return {}

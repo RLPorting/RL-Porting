@@ -5,10 +5,12 @@ src = sys.argv[sys.argv.index("--") + 1]
 dossier = bpy.utils.user_resource("SCRIPTS", path="addons", create=True)
 dst = os.path.join(dossier, "rl_porting_bridge.py")
 shutil.copyfile(src, dst)
-rig = os.path.join(os.path.dirname(src), "rl_porting_rig.py")          # rig des voitures, importé par le pont
-if os.path.isfile(rig):
-    shutil.copyfile(rig, os.path.join(dossier, "rl_porting_rig.py"))
+for voisin in ("rl_porting_rig.py", "rl_porting_panneau.py"):          # squelette des voitures et panneau N > Voiture, importés par le pont
+    f = os.path.join(os.path.dirname(src), voisin)
+    if os.path.isfile(f):
+        shutil.copyfile(f, os.path.join(dossier, voisin))
+bpy.utils.refresh_script_paths()          # Blender neuf : le dossier « addons » vient d'être créé, Python ne le connaît pas encore (2026-12-23)
 addon_utils.modules_refresh()
 addon_utils.enable("rl_porting_bridge", default_set=True, persistent=True)
 bpy.ops.wm.save_userpref()
-print("ADDON_OK", dst)
+print("ADDON_OK" if addon_utils.check("rl_porting_bridge")[1] else "ADDON_NON_ACTIVE", dst)

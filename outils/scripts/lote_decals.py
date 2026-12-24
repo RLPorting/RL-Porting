@@ -10,6 +10,7 @@ def _lier_tfc(src, dst):
     import shutil
     for f in (os.link, os.symlink):
         try: f(src, dst); return
+        except FileExistsError: return                 # posé entre-temps par l'autre programme (voiture et roue se construisent en même temps, 2026-12-23) : surtout pas de copie
         except Exception: pass
     print("textures pleine resolution : copie de %s (%d Mo), une seule fois..." % (os.path.basename(src), os.path.getsize(src) >> 20), flush=True)
     try: shutil.copyfile(src, dst + ".part"); os.replace(dst + ".part", dst)

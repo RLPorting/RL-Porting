@@ -49,8 +49,8 @@ def load_cfg():
     cfg = json.load(open(CFG_PATH, encoding="utf-8-sig")) if os.path.exists(CFG_PATH) else {}
     tools_default = os.path.join(APP, "outils")
     cfg.setdefault("tools", tools_default)
-    cfg.setdefault("cooked", detect_game())
-    cfg.setdefault("blender", detect_blender())
+    if "cooked" not in cfg: cfg["cooked"] = detect_game()            # détection seulement au 1er lancement (2026-12-22) : avant, tous les lecteurs étaient sondés à chaque fois
+    if "blender" not in cfg: cfg["blender"] = detect_blender()
     # UN seul dossier de destination : chaque catégorie y a son sous-dossier (créé au besoin par l'extraction).
     # Ancienne config sans « destination » : on la déduit du dossier des voitures (…\Voitures -> son parent), donc mêmes dossiers qu'avant.
     if not cfg.get("destination"):
@@ -154,17 +154,38 @@ def detourer(im, strict=False):
     im.putalpha(pil().frombytes("L", (w, h), bytes(al)))
     return im
 
+_EXACT = []
+def _decoupe_exacte():
+    """module de découpe partagé avec generer_catalogue.py (outils\\scripts\\detourage.py), chargé une fois"""
+    if not _EXACT:
+        try:
+            import importlib.util
+            s_ = importlib.util.spec_from_file_location("detourage", os.path.join(CFG["tools"], "scripts", "detourage.py")); m_ = importlib.util.module_from_spec(s_); s_.loader.exec_module(m_); _EXACT.append(m_)
+        except Exception as e:
+            print("découpe exacte indisponible (%s) : ancienne méthode" % e, flush=True); _EXACT.append(None)
+    return _EXACT[0]
+def _est_voiture(path):
+    return os.path.normcase(os.path.dirname(os.path.abspath(path))) == os.path.normcase(os.path.abspath(CFG.get("miniatures") or "."))
+
 def vignette(path, largeur=0, detour=False):
     """chemin d'une version réduite (largeur max) et/ou détourée de `path`, fabriquée une seule fois ; `path` sinon"""
     Image = pil()
     if not Image or not os.path.isfile(path) or (not largeur and not detour): return path
+    # 2026-12-22 : les roues du catalogue (.webp) sont déjà découpées, sur l'image d'origine du jeu : servies telles quelles, sans copie dans le cache
+    if detour and path.lower().endswith(".webp"):
+        try:
+            with Image.open(path) as im:
+                if im.mode == "RGBA" and (not largeur or im.width <= largeur): return path
+        except Exception: return ""
     st = os.stat(path)
     strict = bool(detour) and _est_roue(path)
-    cle = "%s_%x_%s_%d_%d" % (hashlib.md5(os.path.normcase(path).encode("utf-8")).hexdigest()[:12], int(st.st_mtime), st.st_size, largeur, (2 if strict else 1) if detour else 0)   # md5 : stable d'un lancement à l'autre
+    exact = bool(detour) and path.lower().endswith(".png") and (strict or _est_voiture(path))    # image sans perte : découpe sur le noir exact (vitres, ailerons et pneus sombres gardés)
+    cle = "%s_%x_%s_%d_%d" % (hashlib.md5(os.path.normcase(path).encode("utf-8")).hexdigest()[:12], int(st.st_mtime), st.st_size, largeur, (3 if exact else 2 if strict else 1) if detour else 0)   # md5 : stable d'un lancement à l'autre
     out = os.path.join(VIGN, cle + ".png")
-    if os.path.isfile(out): return out
+    if os.path.isfile(out): _servi(out); return out
     try:
-        im = Image.open(path)
+        im = Image.open(path); dx = _decoupe_exacte() if exact else None
+        if dx and dx.fond_exact(im): im = dx.detourer_exact(im); detour = False      # avant de réduire : après, le noir n'est plus exact
         if largeur and im.width > largeur: im = im.resize((largeur, max(1, round(im.height * largeur / im.width))), Image.LANCZOS)
         if detour: im = detourer(im, strict)
         os.makedirs(VIGN, exist_ok=True)
@@ -175,27 +196,99 @@ def vignette(path, largeur=0, detour=False):
         # image illisible ou en cours d'écriture (miniature tronquée) : on ne la renvoie jamais telle quelle, le navigateur l'afficherait corrompue
         return ""
 
+# ------------------------------------------------------------------ ménage des caches (2026-12-22) : ils grossissaient sans limite (sons 2,7 Go, vignettes 0,5 Go, fenêtre 0,8 Go)
+_SERVI = {}
+def _servi(p):
+    """note qu'un fichier du cache sert encore (sa date devient celle d'aujourd'hui, une fois par jour au plus)"""
+    j = int(time.time() // 86400)
+    if _SERVI.get(p) == j: return
+    _SERVI[p] = j
+    try:
+        if os.path.getmtime(p) < time.time() - 86400: os.utime(p)
+    except OSError: pass
+
+def menage_caches(max_sons=300, jours=30):
+    """sons écoutés (.wav, refaits en moins d'une seconde) : les plus anciens partent au-delà de max_sons Mo ; vignettes pas affichées depuis `jours` jours : effacées (refaites au besoin)"""
+    def liste(d, ext):
+        try: return sorted((e.stat().st_mtime, e.stat().st_size, e.path) for e in os.scandir(d) if e.is_file() and e.name.lower().endswith(ext))
+        except OSError: return []
+    L = liste(SONS_CACHE, ".wav"); total = sum(t for _, t, _ in L)
+    for _, t, p in L:
+        if total <= max_sons * 1e6: break
+        try: os.remove(p); total -= t
+        except OSError: pass
+    for m, _, p in liste(VIGN, (".png", ".tmp")):
+        if m < time.time() - jours * 86400:
+            try: os.remove(p)
+            except OSError: pass
+
+def purger_liens_jeu():
+    """dossiers decrypte_* : ils contiennent des liens vers les Textures*.tfc du jeu (aucune place). Quand le jeu se met à jour, il remplace ses fichiers et
+    nos anciens liens gardaient l'ANCIENNE version en vie (26,5 Go trouvés le 2026-12-22) : retirés ici, chaque script recrée les siens au besoin.
+    Même disque que le jeu seulement : ailleurs ce sont des copies volontaires (~21 Go), les scripts les gèrent."""
+    try: jeu = {f.lower(): os.stat(os.path.join(CFG["cooked"], f)) for f in os.listdir(CFG["cooked"]) if f.lower().endswith(".tfc")}
+    except OSError: return 0
+    n = 0
+    for d in glob.glob(os.path.join(glob.escape(CFG["tools"]), "decrypte_*")):
+        for f in os.listdir(d):
+            g = jeu.get(f.lower()); p = os.path.join(d, f)
+            if g is None or JOB["running"] or os.path.islink(p): continue
+            try:
+                st = os.stat(p)
+                if st.st_dev == g.st_dev and st.st_ino != g.st_ino: os.remove(p); n += 1
+            except OSError: pass
+    return n
+
+def purger_anciennes_roues():
+    """anciennes miniatures de roues (.jpg réduites, 2026-12-22) : inutiles dès que la nouvelle (.webp, découpée) existe"""
+    d = os.path.join(APP, "Catalogue", "roues"); noms = _noms(d); n = 0
+    for f in noms:
+        if f.endswith(".jpg") and f[:-4] + ".webp" in noms:
+            try: os.remove(os.path.join(d, f)); n += 1
+            except OSError: pass
+    return n
+
+def compacter_rapport():
+    """lote_rapport.jsonl : une ligne par construction depuis toujours, relue à chaque liste des voitures -> seule la dernière de chaque voiture est gardée"""
+    p = os.path.join(CFG["tools"], "lote_rapport.jsonl"); d = {}
+    try:
+        L = open(p, encoding="utf-8", errors="replace").read().splitlines()
+        for l in L:
+            try: j = json.loads(l); d.pop(j["code"], None); d[j["code"]] = l
+            except Exception: pass
+        if d and len(L) > len(d) + 200 and not JOB["running"]:
+            open(p + ".tmp", "w", encoding="utf-8").write("\n".join(d.values()) + "\n"); os.replace(p + ".tmp", p)
+    except OSError: pass
+
 # ------------------------------------------------------------------ catalogue
 def label(nom, code):
     nom = nom or "(sans nom) " + code
     return re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (nom, code)).replace("[", "(").replace("]", ")")
 
+_RAPPORT = {"m": None, "v": {}}
 def etats_rapport():
-    p = os.path.join(CFG["tools"], "lote_rapport.jsonl"); out = {}
-    if os.path.exists(p):
+    """dernier état de chaque voiture ; relu seulement quand le rapport change (2026-12-22)"""
+    p = os.path.join(CFG["tools"], "lote_rapport.jsonl")
+    try: st = os.stat(p); m = (st.st_mtime_ns, st.st_size)
+    except OSError: return {}
+    if _RAPPORT["m"] != m:
+        out = {}
         for l in open(p, encoding="utf-8", errors="replace"):
             try: j = json.loads(l); out[j["code"]] = j["etat"]
             except Exception: pass
-    return out
+        _RAPPORT.update(m=m, v=out)
+    return _RAPPORT["v"]
 
-QUAL = None; _QUAL_DATE = [None]
+QUAL = None; _QUAL_DATE = [None, 0.0]
 def qualite(paquet="", nom=""):
     """rareté officielle (items.json : Common, Rare, VeryRare, Import, Exotic, BlackMarket, Limited...) d'un objet, par son paquet ou à défaut son nom.
     Relue quand items.json change (bêta : chez un nouvel utilisateur il n'existe pas au lancement, la mise à jour du catalogue le télécharge ensuite)."""
     global QUAL
-    f_items = os.path.join(CFG["tools"], "telechargements", "items.json")
-    try: date = os.path.getmtime(f_items)
-    except OSError: date = None
+    f_items = os.path.join(CFG["tools"], "telechargements", "items.json"); date = _QUAL_DATE[0]
+    if QUAL is None or time.time() - _QUAL_DATE[1] > 2.0:            # date vérifiée toutes les 2 s, plus une fois par objet (1 214 fois pour les roues : 80 % du temps de la liste)
+        _QUAL_DATE[1] = time.time()
+        try: date = os.path.getmtime(f_items)
+        except OSError: date = None
     if QUAL is None or date != _QUAL_DATE[0]:
         QUAL = ({}, {}); _QUAL_DATE[0] = date
         try:
@@ -253,7 +346,7 @@ def wav_de(banque, i):
     """chemin du .wav du i-ème son de la banque (converti une fois par vgmstream, puis gardé en cache)"""
     banque = os.path.basename(banque)
     out = os.path.join(SONS_CACHE, "%s_%02d.wav" % (banque, i))
-    if os.path.isfile(out): return out
+    if os.path.isfile(out): _servi(out); return out
     p, ids, info = sons_de(banque)
     if not p or i < 0 or i >= len(ids): return None
     bnk, _ = _mod_sons(); data = bnk.octets_wem(p, info, ids[i], CFG["cooked"])
@@ -292,9 +385,27 @@ def nb_decals(j):
         except Exception: _NBDEC[j] = (m, 0)
     return _NBDEC[j][1]
 
+def _noms(d):
+    """noms des éléments d'un dossier (vide s'il n'existe pas) : une seule lecture au lieu d'une question par fichier"""
+    try: return {e.name for e in os.scandir(d)}
+    except OSError: return set()
+def _dates(d):
+    """{nom: date} des fichiers d'un dossier, en une seule lecture"""
+    try: return {e.name: int(e.stat().st_mtime) for e in os.scandir(d) if e.is_file()}
+    except OSError: return {}
+VERSION_VIGNETTES = 3           # à augmenter si le détourage change : l'adresse de chaque image change alors, le navigateur la redemande
+def version_image(date):
+    """version de l'image mise dans son adresse : le navigateur la garde sans jamais redemander, et une miniature remplacée s'affiche quand même tout de suite"""
+    return "%x.%d" % (int(date), VERSION_VIGNETTES) if date else ""
+
 _CARS = {"t": 0.0, "v": []}
+_LISTES = {}                    # listes des onglets gardées en mémoire (voir balles)
+def listes_perimees():
+    """à appeler dès que la bibliothèque change (fin de tâche, envoi, ménage, réglages)"""
+    _CARS["t"] = 0.0; _LISTES.clear()
 def cars():
-    if time.time() - _CARS["t"] < 3.0: return _CARS["v"]
+    """voitures : gardées 20 s (3 s pendant une tâche) ; tout changement fait par l'appli les périme tout de suite (listes_perimees)"""
+    if time.time() - _CARS["t"] < (3.0 if JOB["running"] else 20.0): return _CARS["v"]
     _CARS["v"] = _cars(); _CARS["t"] = time.time(); return _CARS["v"]
 
 _JEU = {"m": None, "v": set()}
@@ -307,19 +418,38 @@ def paquets_jeu():
         except OSError: return set()
     return _JEU["v"]
 
+# 2026-12-23 : la roue qui va avec chaque voiture, présélectionnée dans le panneau. outils\scripts\roues_voitures.json : code de la voiture -> dossier de sa roue
+# (même nom, même code, ou roue que le jeu montre sur la miniature officielle). Pas dans la liste (Octane, Fennec...) : roue de base OEM+.
+_ROUES_V = {"m": None, "v": {}}
+def roues_voitures():
+    f = sc("roues_voitures.json")
+    try: m = os.stat(f).st_mtime_ns
+    except OSError: return {}
+    if _ROUES_V["m"] != m:
+        try: _ROUES_V.update(m=m, v={k: v for k, v in json.load(open(f, encoding="utf-8")).items() if isinstance(v, str)})
+        except Exception: _ROUES_V.update(m=m, v={})
+    return _ROUES_V["v"]
+def roue_de(code, nom, rv, dispo, par_nom):
+    """dossier de la roue de cette voiture, ou None (OEM+). Voiture sortie après la liste : roue du même nom, si le jeu en a une"""
+    r = rv.get(code.lower()) or par_nom.get((nom or "").strip().lower()); return r if r in dispo else None
+
 def _cars():
     idx = os.path.join(CFG["miniatures"], "Index des voitures.csv")
     if not os.path.exists(idx): return []
-    rap = etats_rapport(); res = []; jeu = paquets_jeu()
+    rap = etats_rapport(); res = []; jeu = paquets_jeu(); la = _noms(CFG["output"]); dm = _dates(CFG["miniatures"])
+    rv = roues_voitures(); lr = balles("roues"); dispo = {x["code"] for x in lr}; par_nom = {x["nom"].strip().lower(): x["code"] for x in lr if x.get("nom")}
     for r in csv.DictReader(open(idx, encoding="utf-8-sig")):
         # 2026-12-06 : vignette en double rangée dans le paquet d'icônes d'une vraie voiture (dub_t1_02, enspier_tier1_02, Lemonade_Tier2…) :
         # sans nom et sans carrosserie dans le jeu (body_<code>_SF absent, lote.py dit « pas de package ») -> jamais envoyable, pas montrée
         if not r["Nom"] and jeu and ("body_%s_sf.upk" % r["Code"].lower()) not in jeu: continue
         lb = label(r["Nom"], r["Code"]); d = os.path.join(CFG["output"], lb)
-        fait = os.path.exists(os.path.join(d, lb + ".blend"))
+        dedans = _noms(d) if lb in la else ()
+        fait = lb + ".blend" in dedans
         etat = "fait" if fait else ("cle" if "cle" in rap.get(r["Code"], "") else ("erreur" if rap.get(r["Code"], "ok") not in ("ok", "deja fait", "?") else "afaire"))
-        res.append({"code": r["Code"], "nom": r["Nom"] or "", "fichier": r["Fichier"], "etat": etat, "apercu": os.path.exists(os.path.join(d, "apercu.png")),
-                    "qualite": qualite(r.get("Paquet", ""), r["Nom"]), "nb_decals": nb_decals(os.path.join(d, "decals", "decals.json"))})
+        res.append({"code": r["Code"], "nom": r["Nom"] or "", "fichier": r["Fichier"], "etat": etat, "iv": version_image(dm.get(r["Fichier"])),
+                    "qualite": qualite(r.get("Paquet", ""), r["Nom"]), "nb_decals": nb_decals(os.path.join(d, "decals", "decals.json")) if "decals" in dedans else 0})
+        ro = roue_de(r["Code"], r["Nom"], rv, dispo, par_nom)
+        if ro: res[-1]["roue"] = ro
     return res
 
 CATS = {"balles": ["lote_balles.py"], "roues": ["lote_roues.py"],
@@ -328,6 +458,10 @@ CATS = {"balles": ["lote_balles.py"], "roues": ["lote_roues.py"],
         "bordures": ["lote_objets.py", "export_bordures", "Avatar Border", "Bordure", "--script=construire_images.py"]}
 if isinstance(PROFIL.get("categories"), dict) and PROFIL["categories"]: CATS = PROFIL["categories"]
 def cat_de(v): return v if v in CATS else "balles"
+def nom_simple(l):
+    """un nom de fichier ou de dossier, jamais un chemin : « .. », « . », « C: » et les séparateurs deviennent un nom vide qui n'existe pas (sécurité 2026-12-22)"""
+    l = os.path.basename(str(l or "")).strip()
+    return "_" if l.strip(". ") == "" or ":" in l else l
 
 def catalogue(cat):
     """catalogue fourni avec l'application (Catalogue\<categorie>\index.json + vignettes) : elements pas encore extraits du jeu"""
@@ -336,41 +470,63 @@ def catalogue(cat):
     except Exception: return []
 
 def balles(cat="balles"):
-    """un objet = un dossier « Nom (code) » contenant « Nom (code).blend » (+ apercu.png)."""
-    out = []; root = CFG[cat_de(cat)]
-    if os.path.isdir(root):
-        for d in sorted(os.listdir(root), key=str.lower):
-            p = os.path.join(root, d)
-            if os.path.isfile(os.path.join(p, d + ".blend")) or os.path.isfile(os.path.join(p, "variantes.json")):
-                m = re.match(r"(.*) \((.*)\)$", d)
-                it = {"code": d, "nom": m.group(1) if m else d, "fichier": "", "etat": "fait", "apercu": os.path.exists(os.path.join(p, "apercu.png")) or os.path.exists(os.path.join(p, "miniature.png")),
-                      "qualite": qualite(m.group(2) if m else "", m.group(1) if m else d)}
-                for n_ in ("miniature.png", "apercu.png"):       # version de l'image dans l'adresse : une miniature remplacée s'affiche sans vider le cache
-                    if os.path.exists(os.path.join(p, n_)): it["iv"] = int(os.path.getmtime(os.path.join(p, n_))); break
-                vj = os.path.join(p, "variantes.json")      # groupe de variantes : un seul modele, une matiere par variante
-                if os.path.isfile(vj):
-                    try:
-                        vv = json.load(open(vj, encoding="utf-8")); it["variantes"] = [{"code": v["code"], "nom": v["nom"]} for v in vv]; it["blends"] = any(v.get("blend") for v in vv)
-                    except Exception: pass
-                out.append(it)
-    deja = {x["code"] for x in out}
-    for e in catalogue(cat_de(cat)):
+    """objets d'un onglet : construits (un dossier « Nom (code) » avec son .blend) + catalogue. Gardés en mémoire tant que rien ne change (2026-12-22)."""
+    cat = cat_de(cat)
+    root = CFG[cat]; cata = os.path.join(APP, "Catalogue", cat)
+    def date(p):
+        try: return os.stat(p).st_mtime_ns
+        except OSError: return 0
+    cle = (root, date(root), date(cata), date(os.path.join(cata, "index.json")), date(os.path.join(CFG["tools"], "telechargements", "items.json")))
+    g = _LISTES.get(cat)
+    if g and g[0] == cle and time.time() - g[1] < 30: return g[2]
+    v = _balles(cat, root, cata)
+    if not JOB["running"]: _LISTES[cat] = (cle, time.time(), v)            # pendant une tâche, les dossiers changent sans cesse : rien n'est gardé
+    return v
+
+def _balles(cat, root, cata):
+    out = []
+    for d in sorted(_noms(root), key=str.lower):
+        p = os.path.join(root, d); dedans = _noms(p)
+        if d + ".blend" not in dedans and "variantes.json" not in dedans: continue
+        m = re.match(r"(.*) \((.*)\)$", d)
+        it = {"code": d, "nom": m.group(1) if m else d, "fichier": "", "etat": "fait", "qualite": qualite(m.group(2) if m else "", m.group(1) if m else d)}
+        n_ = next((x for x in ("miniature.png", "apercu.png") if x in dedans), None)
+        if n_: it["iv"] = version_image(os.path.getmtime(os.path.join(p, n_)))
+        if "variantes.json" in dedans:                                       # groupe de variantes : un seul modele, une matiere par variante
+            try:
+                vv = json.load(open(os.path.join(p, "variantes.json"), encoding="utf-8")); it["variantes"] = [{"code": v["code"], "nom": v["nom"]} for v in vv]; it["blends"] = any(v.get("blend") for v in vv)
+            except Exception: pass
+        out.append(it)
+    deja = {x["code"] for x in out}; dm = _dates(cata)
+    for e in catalogue(cat):
         if e["dossier"] in deja: continue
         mq = re.match(r"(.*) \((.*)\)$", e["dossier"])
-        it = {"code": e["dossier"], "nom": e["nom"], "fichier": "", "etat": "afaire", "apercu": True, "catalogue": True,
+        it = {"code": e["dossier"], "nom": e["nom"], "fichier": "", "etat": "afaire", "catalogue": True,
               "qualite": e.get("qualite") or qualite(mq.group(2) if mq else "", e["nom"])}
+        s_ = re.sub(r'[<>:"/\|?*]', "", code_de(e["dossier"]))
+        v_ = version_image(dm.get(s_ + ".webp") or dm.get(s_ + ".jpg"))
+        if v_: it["iv"] = v_
         if e.get("variantes"): it["variantes"] = [{"code": v["code"], "nom": v["nom"]} for v in e["variantes"]]; it["blends"] = True
         out.append(it)
     out.sort(key=lambda x: x["code"].lower())
     return out
 
+def element_connu(cat, l):
+    """nom d'objet reçu de la page -> le même s'il existe vraiment dans l'onglet, sinon None. Rien d'autre qu'un objet connu ne devient un chemin ou un argument
+    (avant : « . » aurait désigné le dossier Roues entier, vidé après l'envoi) (sécurité 2026-12-22)."""
+    if not isinstance(l, str) or not l or cat not in CATS: return None
+    return l if any(x["code"] == l for x in balles(cat)) else None
+
+def voiture_connue(code): return isinstance(code, str) and any(x["code"] == code for x in cars())
+
 def image_objet(cat, l):
     """(chemin, type) de l'image d'un objet : miniature OFFICIELLE du jeu, sinon celle du catalogue ;
     l'aperçu rendu ne sert plus que pour ce qui n'a aucune miniature dans le jeu (balles…)"""
-    l = os.path.basename(l); cat_ = cat_de(cat); dd = os.path.join(CFG[cat_], l)
+    l = nom_simple(l); cat_ = cat_de(cat); dd = os.path.join(CFG[cat_], l)
     if os.path.exists(os.path.join(dd, "miniature.png")): return os.path.join(dd, "miniature.png"), "image/png"
     stem = re.sub(r'[<>:"/\|?*]', "", code_de(l))
     jpg = os.path.join(APP, "Catalogue", cat_, stem + ".jpg")
+    if os.path.isfile(jpg[:-4] + ".webp"): return jpg[:-4] + ".webp", "image/webp"
     if not os.path.exists(jpg) and os.path.exists(os.path.join(dd, "apercu.png")): return os.path.join(dd, "apercu.png"), "image/png"
     return jpg, "image/jpeg"
 
@@ -396,13 +552,14 @@ JOB = {"running": False, "nom": "", "done": 0, "total": 0, "log": [], "pid": Non
 LOCK = threading.Lock()
 
 # ------------------------------------------------------------------ pont vers Blender (addon rl_porting_bridge)
-PONT_ETAT = {}
+PONT_ETAT = {"vu": time.time()}
 JETON_PONT = secrets.token_hex(16)
 def _veille_pont():
     """interroge le pont Blender toutes les 3 s en arrière-plan : la page lit le dernier résultat sans attendre"""
     while True:
-        try: PONT_ETAT["r"] = pont({"action": "ping"}, 1.5)
-        except Exception: PONT_ETAT["r"] = None
+        if time.time() - PONT_ETAT["vu"] < 20:                       # fenêtre réduite (la page ne demande plus rien) : Blender n'est plus interrogé pour rien
+            try: PONT_ETAT["r"] = pont({"action": "ping"}, 1.5)
+            except Exception: PONT_ETAT["r"] = None
         time.sleep(3)
 
 def ecrire_autorisation_pont():
@@ -410,7 +567,10 @@ def ecrire_autorisation_pont():
     racines = sorted({os.path.abspath(CFG[k]) for k in PROFIL["bibliotheques"] if isinstance(CFG.get(k), str) and CFG.get(k)})
     d = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting"); os.makedirs(d, exist_ok=True)
     f = os.path.join(d, "pont.json"); tmp = f + ".tmp"
-    json.dump({"jeton": JETON_PONT, "racines": racines}, open(tmp, "w", encoding="utf-8"), ensure_ascii=False); os.replace(tmp, f)
+    # outils, python, jeu, miniatures : le panneau N > Voiture de Blender fabrique lui-même le décal choisi, sans que l'appli soit ouverte (2026-12-23)
+    d_ = {"jeton": JETON_PONT, "racines": racines, "outils": CFG["tools"], "python": CFG["python"], "jeu": CFG["cooked"], "miniatures": CFG["miniatures"]}
+    with open(tmp, "w", encoding="utf-8") as g: json.dump(d_, g, ensure_ascii=False)
+    os.replace(tmp, f)
 
 def pont(msg, timeout=30.0):
     """Envoie un message JSON a l'addon dans Blender ; renvoie sa reponse, ou None si Blender n'ecoute pas."""
@@ -433,8 +593,8 @@ def lire_asset(dossier):
 
 # ------------------------------------------------------------------ bibliothèque : compter / vider (2026-11-22)
 # Seulement les catégories qui se refont toutes seules à l'import (voitures : lote.py ; les autres : extraire_objet.py).
-BIB_CATS = [("output", "Voitures", ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "rig_os_du_jeu.py")),
-            ("roues", "Roues", ("construire_roues.py",)), ("toppers", "Toppers", ("construire_objets.py",)), ("antennes", "Antennes", ("construire_objets.py",)),
+BIB_CATS = [("output", "Voitures", ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "rig_os_du_jeu.py", "shaders_jeu.py", "shaders_voitures.zip")),
+            ("roues", "Roues", ("construire_roues.py", "shaders_roues.py", "shaders_roues.zip")), ("toppers", "Toppers", ("construire_objets.py",)), ("antennes", "Antennes", ("construire_objets.py",)),
             ("boosts", "Boosts", ("construire_objets.py",)), ("trainees", "Traînées", ("construire_objets.py",)), ("explosions", "Explosions", ("construire_objets.py",)),
             ("finitions", "Finitions", ("construire_images.py",)), ("bannieres", "Bannières", ("construire_images.py",)), ("bordures", "Bordures", ("construire_images.py",))]
 
@@ -474,14 +634,14 @@ def bib_vider(cats, perimes_seulement):
             if perimes_seulement and not perime: continue
             if os.path.abspath(p).startswith(dest + os.sep): a_jeter.append(p)      # garde-fou : jamais hors du dossier de destination
     ok = corbeille(a_jeter)
-    _CARS["t"] = 0                                          # catalogue des voitures relu
+    listes_perimees()                                       # listes relues
     return {"ok": ok, "n": len(a_jeter)}
 
 def voiture_perimee(code):
     """.blend construit AVANT la dernière version de l'export (scripts ou groupes modèles) -> à reconstruire (mise à jour 2026-11-22)"""
     b = blend_de(code)[2]
     if not b or not os.path.isfile(b): return False
-    refs = [sc(s) for s in ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "recettes_voitures.json", "rig_os_du_jeu.py")]
+    refs = [sc(s) for s in ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "recettes_voitures.json", "rig_os_du_jeu.py", "shaders_jeu.py", "shaders_voitures.zip")]
     refs = [os.path.getmtime(r) for r in refs if os.path.isfile(r)]
     return bool(refs) and os.path.getmtime(b) < max(refs)
 
@@ -541,7 +701,7 @@ def masquer_si_vide(code, n):
         dj, d = decals_de(code); j = os.path.join(d, "decals.json")
         for x in (dj or {}).get("decals", []):
             if x.get("n") == int(n): x["rien_a_poser"] = True
-        json.dump(dj, open(j + ".tmp", "w", encoding="utf-8"), ensure_ascii=False, indent=1); os.replace(j + ".tmp", j)
+        json.dump(dj, open(j + ".tmp", "w", encoding="utf-8"), ensure_ascii=False, indent=1); os.replace(j + ".tmp", j); listes_perimees()
         return True
     except Exception: return False
 
@@ -562,6 +722,7 @@ def poser_decal(code, n, collection=None):
 def nettoyer_apres_envoi(dossier, garder_decals=False):
     d = os.path.abspath(dossier or ""); dest = os.path.abspath(CFG["destination"])
     if not d.startswith(dest + os.sep) or not os.path.isdir(d): return False          # garde-fou : jamais hors du dossier de destination
+    if os.path.normcase(os.path.dirname(d)) not in {os.path.normcase(os.path.abspath(CFG[k])) for k in SOUS_DOSSIERS}: return False      # ni un dossier de catégorie entier (2026-12-22)
     if re.search(r"\(wheel_oemplus_SF\)$", os.path.basename(d), re.I): return False     # roue de base de toutes les voitures
     if garder_decals:
         for f in os.listdir(d):
@@ -576,7 +737,7 @@ def nettoyer_apres_envoi(dossier, garder_decals=False):
             else: os.remove(q)
     else:
         shutil.rmtree(d, ignore_errors=True)
-    _CARS["t"] = 0.0
+    listes_perimees()
     return True
 
 def envoyer(code, decal=0):
@@ -640,6 +801,9 @@ def _accessoire_construit(cat, l):
 
 def envoyer_tenue(b):
     """mode léger : construit d'abord ce qui manque (voiture, roues, antenne, topper), puis envoie la tenue et nettoie"""
+    for cat, cle in ACCESSOIRES:                                     # seulement des objets qui existent dans l'onglet (sécurité 2026-12-22)
+        if b.get(cle) and not element_connu(cat, b.get(cle)): return {"ok": False, "erreur": "objet inconnu (%s) : choisis-le à nouveau" % cat}
+    if not str(b.get("decal") or 0).isdigit(): return {"ok": False, "erreur": "décalcomanie inconnue"}
     code = b.get("voiture")
     if not code: return {"ok": False, "erreur": "Choisis au moins une voiture."}
     c, lb, blend = blend_de(code)
@@ -746,7 +910,7 @@ def lancer(nom, cmd, total, apres=None, apres_decals=None, apres_fn=None):
                     if r.get("ok") and isinstance(r.get("decal"), dict) and not r["decal"].get("ok"): JOB["log"].append("[envoi] %s : décalcomanie non posée — %s" % (code, r["decal"].get("erreur")))
         except Exception as e:
             JOB["log"].append("ERREUR : %s" % e); JOB["fin"] = "erreur"
-        JOB["etape"] = ""; JOB["running"] = False; _CARS["t"] = 0.0          # fin de tâche : la liste des voitures « faites » change
+        JOB["etape"] = ""; JOB["running"] = False; listes_perimees()          # fin de tâche : les objets « faits » changent
     threading.Thread(target=go, daemon=True).start(); return True
 
 def sc(nom): return os.path.join(CFG["tools"], "scripts", nom)
@@ -780,12 +944,36 @@ def extraire_et_envoyer(cat, dossiers, variantes=None):
 # Sécurité (audit 2026-11-17) : sans ces contrôles, n'importe quelle page web ouverte sur le PC pouvait envoyer des POST
 # « simples » au serveur (sans pré-vérification du navigateur), changer les chemins python/blender des réglages puis les faire exécuter.
 # -> jeton aléatoire par lancement (injecté dans la page), origine et hôte vérifiés, corps JSON obligatoire.
+# Renforcé le 2026-12-22 : en-têtes de protection (la page ne peut ni être mise dans un cadre par un autre site, ni exécuter un script qui n'est pas le sien :
+# les noms d'objets viennent d'une liste téléchargée), requêtes venues d'un autre site refusées même en lecture, taille et forme des messages vérifiées,
+# réglages « Blender / Python / outils » limités à de vrais programmes, objets reçus vérifiés un par un.
 JETON = secrets.token_hex(16)
 PORT = [8765]
+MAX_CORPS = 1 << 20              # 1 Mo : le plus gros message légitime (tout sélectionner) fait ~60 Ko
 def _hotes_ok(): return {"127.0.0.1:%d" % PORT[0], "localhost:%d" % PORT[0]}
+CSP = ("default-src 'none'; script-src 'nonce-%s'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; "
+       "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+
+def reglage_ok(cle, v):
+    """les réglages qui servent à LANCER des programmes n'acceptent que ce qu'ils annoncent ; renvoie un message d'erreur ou None"""
+    n = os.path.basename(v).lower()
+    if cle == "blender" and not (os.path.isfile(v) and re.fullmatch(r"blender[\w.-]*\.exe", n)): return "Blender : indique le fichier blender.exe"
+    if cle == "python" and not (os.path.isfile(v) and re.fullmatch(r"pythonw?[\d.]*\.exe", n)): return "Python : indique le fichier python.exe"
+    if cle == "tools" and not os.path.isfile(os.path.join(v, "scripts", "lote.py")): return "Dossier des outils : « scripts\\lote.py » n'y est pas"
+    if cle == "cooked" and not os.path.isdir(v): return "Dossier de Rocket League introuvable"
+    if v.startswith(("\\\\", "//")): return "Chemin réseau refusé"
 
 class H(BaseHTTPRequestHandler):
+    # 2026-12-22 : connexions gardées ouvertes (HTTP/1.1) et réponses envoyées d'un bloc ; avant, chaque image ouvrait et fermait la sienne
+    protocol_version = "HTTP/1.1"; disable_nagle_algorithm = True; wbufsize = 1 << 16; timeout = 60
+    server_version = "RL"; sys_version = ""
     def log_message(self, *a): pass
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff"); self.send_header("Cross-Origin-Resource-Policy", "same-origin"); self.send_header("Referrer-Policy", "no-referrer")
+        super().end_headers()
+    def _meme_site(self):
+        """le navigateur dit d'où part la requête : la page elle-même ou l'ouverture de la fenêtre, jamais un autre site (images comprises)"""
+        return (self.headers.get("Sec-Fetch-Site") or "none") in ("same-origin", "none")
     def _hote_ok(self):
         """refuse les requêtes dont l'en-tête Host n'est pas le serveur local (protection contre le « DNS rebinding »)"""
         return (self.headers.get("Host") or "") in _hotes_ok()
@@ -796,7 +984,9 @@ class H(BaseHTTPRequestHandler):
         return hmac.compare_digest(self.headers.get("X-RL-Jeton") or "", JETON)
     def _json(self, obj, code=200):
         b = json.dumps(obj, ensure_ascii=False).encode("utf-8")
-        self.send_response(code); self.send_header("Content-Type", "application/json; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        self.send_response(code); self.send_header("Content-Type", "application/json; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store")
+        if code >= 400: self.send_header("Connection", "close")           # corps peut-être pas lu : la connexion ne resservira pas
+        self.end_headers(); self.wfile.write(b)
     def _file(self, path, ctype):
         if not os.path.isfile(path): return self._json({"erreur": "introuvable"}, 404)
         if not ctype.startswith("text/html"):
@@ -816,20 +1006,34 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", str(z - a + 1)); self.send_header("Accept-Ranges", "bytes"); self.end_headers(); self.wfile.write(b[a:z + 1]); return
             self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b)))
             if ctype.startswith("audio/"): self.send_header("Accept-Ranges", "bytes")
-            self.send_header("ETag", etag); self.send_header("Cache-Control", "no-cache"); self.end_headers(); self.wfile.write(b); return
+            # adresse avec la version de l'image (&v=…) : gardée par le navigateur sans redemander ; sinon revalidée comme avant
+            fixe = q.get("v") and self.path.startswith(("/thumb?", "/balleimg?"))
+            self.send_header("ETag", etag); self.send_header("Cache-Control", "private, max-age=31536000, immutable" if fixe else "no-cache"); self.end_headers(); self.wfile.write(b); return
         b = open(path, "rb").read()
-        if ctype.startswith("text/html"): b = b.replace(b"__RL_JETON__", JETON.encode("ascii"))
-        self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store" if ctype.startswith("text/html") else "max-age=60"); self.end_headers(); self.wfile.write(b)
+        nonce = secrets.token_urlsafe(16)                                 # seuls NOS <script> portent ce numéro, tiré à chaque ouverture : un script glissé dans un nom d'objet est refusé
+        b = b.replace(b"__RL_JETON__", JETON.encode("ascii")).replace(b"<script>", b'<script nonce="%s">' % nonce.encode("ascii"))
+        self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy", CSP % nonce); self.send_header("X-Frame-Options", "DENY"); self.end_headers(); self.wfile.write(b)
     def do_GET(self):
-        if not self._hote_ok(): return self._json({"erreur": "refusé"}, 403)
+        if not (self._hote_ok() and self._meme_site()): return self._json({"erreur": "refusé"}, 403)
+        try: self._get()
+        except (ConnectionError, TimeoutError): self.close_connection = True
+        except Exception as e: self._panne(e)
+    def _panne(self, e):
+        """une requête mal formée ne fait plus tomber la connexion sans réponse ; le détail va dans le journal, pas dans la page"""
+        print("requête %s : %s: %s" % (self.path.split("?")[0], type(e).__name__, e), flush=True)
+        try: self._json({"ok": False, "erreur": "demande impossible"}, 400)
+        except Exception: self.close_connection = True
+    def _get(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query)
         if u.path in ("/", "/index.html"): return self._file(os.path.join(APP, "web", "index.html"), "text/html; charset=utf-8")
         if u.path == "/api/tenues": return self._json(lire_tenues())
         if u.path == "/api/state":
-            pg = PONT_ETAT.get("r")
-            return self._json({"cfg": CFG, "jeu_ok": os.path.isdir(CFG["cooked"]), "blender_ok": os.path.isfile(CFG["blender"]), "outils_ok": os.path.isfile(sc("lote.py")), "umodel_ok": installer_umodel(),
+            PONT_ETAT["vu"] = time.time(); pg = PONT_ETAT.get("r")
+            etat_ = ({"cfg": CFG, "umodel_inconnu": UMODEL_INCONNU[0], "jeu_ok": os.path.isdir(CFG["cooked"]), "blender_ok": os.path.isfile(CFG["blender"]), "outils_ok": os.path.isfile(sc("lote.py")), "umodel_ok": installer_umodel(),
                                "miniatures_ok": os.path.isfile(os.path.join(CFG["miniatures"], "Index des voitures.csv")),
                                "pont_ok": bool(pg and pg.get("ok")), "pont_info": (pg or {}).get("fichier", "")})
+            return self._json(etat_)
         if u.path == "/api/cars": return self._json(cars())
         if u.path == "/api/job": return self._json({k: JOB.get(k) for k in ("running", "nom", "done", "total", "fin", "etape")} | {"log": JOB["log"][-60:]})
         if u.path == "/api/balles": return self._json(balles(q.get("cat", ["balles"])[0]))
@@ -837,7 +1041,7 @@ class H(BaseHTTPRequestHandler):
             f, ct = image_objet(q.get("cat", ["balles"])[0], q.get("l", [""])[0])
             return self._file(f, ct)
         if u.path == "/varmini":
-            l = os.path.basename(q.get("l", [""])[0]); v = os.path.basename(q.get("v", [""])[0])
+            l = nom_simple(q.get("l", [""])[0]); v = nom_simple(q.get("v", [""])[0])
             f = os.path.join(CFG[cat_de(q.get("cat", ["toppers"])[0])], l, "miniatures_variantes", v + ".png")
             if os.path.isfile(f): return self._file(f, "image/png")
             return self._file(os.path.join(APP, "Catalogue", cat_de(q.get("cat", ["toppers"])[0]), re.sub(r'[<>:"/\|?*]', "", l) + "__" + v + ".jpg"), "image/jpeg")
@@ -854,26 +1058,35 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/decalmini":
             dj, d = decals_de(q.get("code", [""])[0])
             if d: return self._file(os.path.join(d, "mini", "decal_%04d.png" % int(q.get("n", ["0"])[0])), "image/png")
-        if u.path == "/thumb": return self._file(os.path.join(CFG["miniatures"], os.path.basename(q.get("f", [""])[0])), "image/png")
-        if u.path == "/apercu":
-            c = next((x for x in cars() if x["code"] == q.get("code", [""])[0]), None)
-            if c:
-                lb = label(c["nom"], c["code"]); return self._file(os.path.join(CFG["output"], lb, "apercu.png"), "image/png")
+        if u.path == "/thumb": return self._file(os.path.join(CFG["miniatures"], nom_simple(q.get("f", [""])[0])), "image/png")
         return self._json({"erreur": "inconnu"}, 404)
     def do_POST(self):
         arret_lanceur = self.path == "/api/stop" and self.headers.get("Origin") is None      # RL Porting.exe arrête la tâche en cours à la fermeture (pas un navigateur, sans danger)
-        if not (self._hote_ok() and (arret_lanceur or self._post_ok())): return self._json({"erreur": "refusé"}, 403)
-        n = int(self.headers.get("Content-Length", 0) or 0); body = json.loads(self.rfile.read(n) or b"{}")
+        if not (self._hote_ok() and (arret_lanceur or (self._meme_site() and self._post_ok()))): return self._json({"erreur": "refusé"}, 403)
+        try:
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            if not 0 <= n <= MAX_CORPS: return self._json({"erreur": "message trop gros"}, 413)
+            body = json.loads(self.rfile.read(n) or b"{}")
+            if not isinstance(body, dict): raise ValueError("objet attendu")
+            self._post(body)
+        except (ConnectionError, TimeoutError): self.close_connection = True
+        except Exception as e: self._panne(e)
+    def _post(self, body):
         if self.path == "/api/config":
-            for k in ("tools", "cooked", "blender", "python"):
-                if k in body and isinstance(body[k], str) and body[k].strip(): CFG[k] = body[k].strip().strip('"')
+            neufs = {k: body[k].strip().strip('"') for k in ("tools", "cooked", "blender", "python") if isinstance(body.get(k), str) and body[k].strip()}
+            for k, v in neufs.items():
+                e = None if v == CFG.get(k) else reglage_ok(k, v)
+                if e: return self._json({"ok": False, "erreur": e})
+            if "destination" in body and not (isinstance(body["destination"], str) and re.match(r"[A-Za-z]:[\\/]", body["destination"].strip().strip('"'))):
+                return self._json({"ok": False, "erreur": "Destination : indique un dossier complet (ex. D:\\Rocket League)"})
+            CFG.update(neufs)
             if isinstance(body.get("destination"), str) and body["destination"].strip():
                 CFG["destination"] = os.path.abspath(body["destination"].strip().strip('"')); appliquer_destination(CFG)
                 os.makedirs(CFG["destination"], exist_ok=True)
             if isinstance(body.get("mode_jeu"), bool): CFG["mode_jeu"] = body["mode_jeu"]
-            if str(body.get("bridge_port", "")).isdigit(): CFG["bridge_port"] = int(body["bridge_port"])
+            if str(body.get("bridge_port", "")).isdigit() and 1024 <= int(body["bridge_port"]) <= 65535: CFG["bridge_port"] = int(body["bridge_port"])
             if str(body.get("workers", "")).isdigit(): CFG["workers"] = max(1, min(8, int(body["workers"])))
-            save_cfg(); ecrire_autorisation_pont()
+            save_cfg(); ecrire_autorisation_pont(); listes_perimees()
             if SERVICE[0] is not None:
                 if any(k in body for k in ("tools", "blender")): SERVICE[0].fermer_tout()      # autre Blender / autres outils : on relance
                 threading.Thread(target=SERVICE[0].ajuster, daemon=True).start()
@@ -881,7 +1094,8 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/update":
             return self._json({"ok": lancer("Mise à jour du catalogue", [CFG["python"], "-I", sc("maj_tout.py")], 4)})
         if self.path == "/api/send":
-            codes = body.get("codes", [])
+            codes = [c for c in body.get("codes", []) if voiture_connue(c)]
+            if not codes: return self._json({"ok": False, "erreur": "Voiture inconnue : choisis-la à nouveau."})
             if not (pont({"action": "ping"}, 2.0) or {}).get("ok"):
                 return self._json({"ok": False, "erreur": "Blender ne répond pas. Ouvre Blender (addon « RL Porting Bridge » activé) puis réessaie. Réglages > « Installer l'addon » si besoin."})
             faits = [c for c in codes if (blend_de(c)[0] or {}).get("etat") == "fait" and not voiture_perimee(c)]; manquants = [c for c in codes if c not in faits]
@@ -910,7 +1124,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/api/send_balles":
             if not (pont({"action": "ping"}, 2.0) or {}).get("ok"):
                 return self._json({"ok": False, "erreur": "Blender ne répond pas. Ouvre Blender (addon « RL Porting Bridge » activé) puis réessaie."})
-            cat = body.get("cat"); codes = [os.path.basename(x) for x in body.get("codes", [])]
+            cat = cat_de(body.get("cat")); codes = [x for x in body.get("codes", []) if element_connu(cat, x)]
             faits = [l for l in codes if os.path.isfile(os.path.join(CFG[cat_de(cat)], l, l + ".blend")) or os.path.isfile(os.path.join(CFG[cat_de(cat)], l, "variantes.json"))]
             manquants = [l for l in codes if l not in faits]
             ok, err = envoi_objets(cat, faits, body.get("variantes"))
@@ -918,7 +1132,7 @@ class H(BaseHTTPRequestHandler):
             if manquants: lance = extraire_et_envoyer(cat_de(cat), manquants, body.get("variantes"))
             return self._json({"ok": True, "envoyees": ok, "erreurs": err, "a_exporter": manquants, "export_lance": lance})
         if self.path == "/api/open_balle":
-            l = os.path.basename(body.get("code", "")); b = os.path.join(CFG[cat_de(body.get("cat"))], l, l + ".blend")
+            l = nom_simple(body.get("code", "")); b = os.path.join(CFG[cat_de(body.get("cat"))], l, l + ".blend")
             bv = blend_variante(body.get("cat"), l, body.get("variante")) if body.get("variante") else None
             if bv: b = bv[0]
             if not os.path.isfile(b): return self._json({"ok": False, "erreur": "introuvable"})
@@ -933,8 +1147,8 @@ class H(BaseHTTPRequestHandler):
             d, n = enregistrer_sons(body.get("b", ""), body.get("cat", "moteurs"), body.get("nom", ""))
             return self._json({"ok": bool(d and n), "dossier": d, "n": n})
         if self.path == "/api/ouvrir_dossier":
-            d = os.path.abspath(body.get("dossier") or CFG["destination"])
-            if d.startswith(os.path.abspath(CFG["destination"])) and os.path.isdir(d): subprocess.Popen(["explorer", d]); return self._json({"ok": True})
+            d = os.path.abspath(body.get("dossier") or CFG["destination"]); racine = os.path.abspath(CFG["destination"])
+            if (d == racine or d.startswith(racine.rstrip(os.sep) + os.sep)) and os.path.isdir(d): os.startfile(d); return self._json({"ok": True})     # startfile : un nom avec une virgule n'est plus lu comme une option
             return self._json({"ok": False})
         if self.path == "/api/bibliotheque":
             return self._json({"cats": bib_resume()})
@@ -960,7 +1174,11 @@ class H(BaseHTTPRequestHandler):
 class Srv(ThreadingHTTPServer):
     allow_reuse_address = False      # Windows : sinon deux instances peuvent se lier au meme port sans erreur
     daemon_threads = True
+    def handle_error(self, request, client_address):
+        """connexion coupée par la fenêtre qui se ferme : normal, pas une panne à écrire dans le journal"""
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)): super().handle_error(request, client_address)
 
+OPTIONS_EDGE = ["--disable-component-update", "--disable-background-networking", "--disable-sync", "--disable-extensions", "--no-pings", "--disk-cache-size=125829120"]      # mêmes options dans lanceur\\Lanceur.cs (2026-12-22)
 def ouvrir_fenetre(url):
     """Ouvre l'application dans sa propre fenêtre (Edge en mode « application » : ni onglets ni barre d'adresse).
     Profil Edge séparé : la fenêtre ne touche pas à ta navigation. Sans Edge : navigateur par défaut."""
@@ -968,23 +1186,33 @@ def ouvrir_fenetre(url):
         edge = os.path.join(base, "Microsoft", "Edge", "Application", "msedge.exe")
         if base and os.path.isfile(edge):
             profil = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting", "fenetre")
-            subprocess.Popen([edge, "--app=" + url, "--window-size=1440,900", "--user-data-dir=" + profil, "--no-first-run", "--no-default-browser-check"])
+            subprocess.Popen([edge, "--app=" + url, "--window-size=1440,900", "--user-data-dir=" + profil, "--no-first-run", "--no-default-browser-check"] + OPTIONS_EDGE)
             return
     webbrowser.open(url)
 
 def umodel_ok():
     return os.path.isfile(os.path.join(CFG["tools"], "umodel", "umodel_64.exe"))
 
+# Empreintes de l'UModel officiel (gildor.org, umodel_win32.zip du 2023-07-07). Avant le 2026-12-22, n'importe quel « umodel*.zip » arrivé dans Téléchargements était
+# dézippé puis LANCÉ tout seul : un faux zip glissé par un site aurait suffi.
+UMODEL_SHA = {"umodel_64.exe": "eb6cd8263f9a34af4a322b3cbd314c05b842ef9896ffb70911176dd22e8ef503", "sdl2_64.dll": "5d66bd7c48a61ff952475ec3492fcad67a81e626d849f00824d2b6442adf8d2f"}
+UMODEL_INCONNU = [False]          # un zip est là, mais ce n'est pas l'officiel : la page le dit au lieu de l'installer
+_UMODEL_VUS = set()
 def installer_umodel():
-    """UModel n'est pas fourni (on ne redistribue pas l'outil de son auteur) : si son zip est dans Téléchargements (ou le dossier outils),
+    """UModel n'est pas fourni (on ne redistribue pas l'outil de son auteur) : si son zip officiel est dans Téléchargements (ou le dossier outils),
     on le dézippe tout seul dans outils\\umodel. Renvoie True s'il est disponible."""
-    if umodel_ok(): return True
+    if umodel_ok(): UMODEL_INCONNU[0] = False; return True
     import zipfile
-    for z in glob.glob(os.path.join(CFG["tools"], "umodel*.zip")) + glob.glob(os.path.join(os.path.expanduser("~"), "Downloads", "umodel*.zip")):
+    for z in glob.glob(os.path.join(glob.escape(CFG["tools"]), "umodel*.zip")) + glob.glob(os.path.join(os.path.expanduser("~"), "Downloads", "umodel*.zip")):
         try:
+            st = os.stat(z); cle = (z, st.st_mtime_ns, st.st_size)
+            if cle in _UMODEL_VUS or st.st_size > 64 << 20: continue
+            _UMODEL_VUS.add(cle)
+            with zipfile.ZipFile(z) as f: bons = {os.path.basename(n).lower(): (os.path.basename(n), f.read(n)) for n in f.namelist() if os.path.basename(n).lower() in UMODEL_SHA}
+            if set(bons) != set(UMODEL_SHA) or any(hashlib.sha256(o).hexdigest() != UMODEL_SHA[k] for k, (_, o) in bons.items()): UMODEL_INCONNU[0] = True; continue
             d = os.path.join(CFG["tools"], "umodel"); os.makedirs(d, exist_ok=True)
-            zipfile.ZipFile(z).extractall(d)
-            if umodel_ok(): return True
+            for n, o in bons.values(): open(os.path.join(d, n), "wb").write(o)          # ces deux fichiers seulement, vérifiés
+            if umodel_ok(): UMODEL_INCONNU[0] = False; return True
         except Exception: pass
     return False
 
@@ -996,6 +1224,7 @@ def prechauffer():
         installer_umodel()
         qualite("")
         liste = cars()
+        purger_liens_jeu(); compacter_rapport(); purger_anciennes_roues()
         for c in liste:
             if c.get("fichier"): vignette(os.path.join(CFG["miniatures"], os.path.basename(c["fichier"])), 256, True); time.sleep(0.002)
         catalogue_sons()
@@ -1003,6 +1232,7 @@ def prechauffer():
             for it in balles(cat):
                 f, _ = image_objet(cat, it["code"])
                 if os.path.isfile(f): vignette(f, 256, cat not in ("bannieres", "bordures")); time.sleep(0.002)
+        menage_caches()                                       # après : ce qui vient de servir est daté d'aujourd'hui
     except Exception as e:
         print("préchauffage interrompu : %s" % e, flush=True)
 

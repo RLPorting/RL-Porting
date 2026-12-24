@@ -4,11 +4,11 @@ bl_info = {
     "version": (1, 0, 0),
     "blender": (4, 2, 0),
     "category": "Import-Export",
-    "description": "Reçoit les voitures envoyées par l'application RL Porting et les ajoute à la scène (aucune interface)",
+    "description": "Reçoit les voitures envoyées par l'application RL Porting et les ajoute à la scène ; panneau N > Voiture pour les régler",
 }
-# Pont silencieux : écoute sur 127.0.0.1 (port ci-dessous). Aucune interface dans les panneaux de Blender.
+# Pont silencieux : écoute sur 127.0.0.1 (port ci-dessous). Le panneau N > Voiture est dans rl_porting_panneau.py (apparence) et rl_porting_rig.py (conduite).
 # Messages (une ligne JSON) : {"action":"ping"}  |  {"action":"importer","blend":"...","collection":"..."}
-import bpy, socket, json, os, re
+import bpy, socket, json, os, re, sys
 
 PORT = 47820
 _srv = None
@@ -39,6 +39,11 @@ try:                                         # rig des voitures (fichier voisin 
 except Exception as _e:
     rig_voiture = None
     print("RL Porting Bridge : rig indisponible (%s)" % _e)
+try:                                         # panneau N > Voiture > Apparence (fichier voisin rl_porting_panneau.py, copié avec l'addon, 2026-12-23)
+    import rl_porting_panneau as panneau_voiture
+except Exception as _e:
+    panneau_voiture = None
+    print("RL Porting Bridge : panneau Apparence indisponible (%s)" % _e)
 try:
     _RIG_DATE = [os.path.getmtime(rig_voiture.__file__)]      # date du fichier au moment du chargement
 except Exception:
@@ -241,6 +246,43 @@ def importer(blend, nom, variante=None, toutes=False, attacher=None, voiture_nom
             "attache": voiture.name if voiture is not None else None}
 
 
+def _afficher_scene(s):
+    """montre cette scène dans la fenêtre, réglée pour voir la map comme dans le jeu (Aperçu matière, lumières et monde de la scène, compositeur, vue lointaine)"""
+    w = bpy.context.window or bpy.context.window_manager.windows[0]
+    w.scene = s
+    for a in w.screen.areas:
+        if a.type != "VIEW_3D":
+            continue
+        e = a.spaces.active
+        e.shading.type = "MATERIAL"
+        e.shading.use_scene_lights = e.shading.use_scene_world = True
+        e.shading.use_compositor = "ALWAYS"
+        e.clip_start, e.clip_end = 0.05, 60000
+        e.overlay.show_floor = e.overlay.show_axis_x = e.overlay.show_axis_y = False      # sinon la grille se dessine par-dessus le terrain
+        if s.camera is not None:
+            e.region_3d.view_perspective = "CAMERA"
+
+
+def importer_map(blend, code):
+    """map complète (2026-12-24) : sa SCÈNE entière (décor, ciel, lumières, étalonnage, compositeur, sol de conduite) est ajoutée au projet ouvert et affichée.
+    Les scènes déjà là ne sont pas touchées ; la même map envoyée deux fois est seulement réaffichée."""
+    if not blend.lower().endswith(".blend") or not os.path.isfile(blend):
+        return {"ok": False, "erreur": "fichier introuvable"}
+    s = next((x for x in bpy.data.scenes if code and x.get("rl_map") == code), None)
+    deja = s is not None
+    if s is None:
+        with bpy.data.libraries.load(blend, link=False) as (src, dst):
+            if not src.scenes:
+                return {"ok": False, "erreur": "aucune scène dans ce fichier"}
+            dst.scenes = [src.scenes[0]]
+        s = dst.scenes[0]
+        if s is None:
+            return {"ok": False, "erreur": "import vide"}
+        s["rl_map"] = code
+    _afficher_scene(s)
+    return {"ok": True, "scene": s.name, "objets": len(s.objects), "deja": deja}
+
+
 def _collection(nom):
     """collection importee la plus recente dont le nom est « nom » ou « nom.001 »..."""
     cand = [c for c in bpy.data.collections if c.name == nom or c.name.startswith(nom + ".")]
@@ -319,16 +361,31 @@ def poser_decal(nom, png):
         img = bpy.data.images.load(png, check_existing=True)
         img.alpha_mode = "CHANNEL_PACKED"
         img.colorspace_settings.name = "sRGB"
+    return poser_decal_objets(list(col.all_objects), img)
+
+
+def poser_decal_objets(objets, img):
+    """Même chose, pour les objets d'une voiture et une image déjà chargée (None = sans décal) : sert aussi au panneau N > Voiture."""
     vide = bpy.data.images.get("RL décal vide")
     teinte = decal_forme_blanche(img)
     n = 0
-    for o in col.all_objects:
+    a_elle = {s.material.name for o in objets for s in o.material_slots if s.material}
+    copies = {}
+    def seule(g):
+        """2 fois la même voiture dans la scène : elles partagent leur groupe (reutiliser_groupes), donc aussi l'image du décal ; celle-ci reçoit sa copie (2026-12-23)"""
+        t = g.node_tree
+        if t.name not in copies:
+            ailleurs = any(x.type == "GROUP" and x.node_tree == t for m in bpy.data.materials if m.name not in a_elle and m.node_tree for x in m.node_tree.nodes)
+            copies[t.name] = t.copy() if ailleurs else t
+        if g.node_tree != copies[t.name]: g.node_tree = copies[t.name]
+    for o in objets:
         for slot in o.material_slots:
             m = slot.material
             if m is None or m.node_tree is None:
                 continue
             for g in m.node_tree.nodes:
                 if g.type == "GROUP" and g.node_tree and "Décal" in g.node_tree.nodes and g.node_tree.nodes["Décal"].type == "TEX_IMAGE":
+                    seule(g)
                     g.node_tree.nodes["Décal"].image = img or vide
                     for cle_ in ("Opacité du décal", "Décal (0/1)"):      # « Décal (0/1) » : groupe Carrosserie (paillettes)
                         if cle_ in g.inputs:
@@ -347,7 +404,7 @@ def neutraliser_roues(mats):
     une carte de normales branchee sur la couleur de base (diffuse absente) -> la couleur principale du materiau."""
     import re, colorsys
     for m in mats:
-        if m is None or not m.node_tree or not m.name.startswith("RL wheel_"):
+        if m is None or not m.node_tree or not m.name.startswith("RL wheel_") or m.get("rl_mat"):      # « rl_mat » : matériau du jeu (2026-12-23), ses couleurs sont déjà celles de la miniature
             continue
         for g in m.node_tree.nodes:
             if g.type != "GROUP" or not g.node_tree:
@@ -437,7 +494,8 @@ def poser_roues(nom, blend):
         s = -1.0 if (o.matrix_world.inverted() @ ctr).y > 0 else 1.0
         ref = bord_exterieur_pneu(o, s)                 # bord extérieur du pneu d'origine : la nouvelle roue s'y cale
         neuf = me0.copy(); neuf.name = "Roue_" + o.name[5:]
-        if s > 0:
+        if s > 0 and neuf.get("rl_tourne"): neuf.transform(Matrix.Rotation(3.141592653589793, 4, "Z"))      # le jeu tourne cette roue à gauche au lieu de la mettre en miroir : texte lisible des deux côtés (2026-12-23)
+        elif s > 0:
             bm = bmesh.new(); bm.from_mesh(neuf)
             for v in bm.verts:
                 v.co.y = -v.co.y
@@ -446,7 +504,7 @@ def poser_roues(nom, blend):
         # Chaque modèle du jeu a son origine ailleurs (jusqu'à 7 unités du jeu d'écart, largeurs de 4 à 25) : posée telle quelle,
         # la roue sortait de la carrosserie ou rentrait dedans selon le modèle. On décale le maillage le long de l'essieu pour que le
         # bord extérieur de son pneu tombe pile sur celui de la roue d'origine (2026-12-05). L'axe de rotation ne change pas.
-        e_neuf = _bord_ext_maillage(neuf, s)
+        e_neuf = float(neuf["rl_bord"]) if "rl_bord" in neuf else _bord_ext_maillage(neuf, s)      # mesuré à la construction, sans les pièces attachées (2026-12-23)
         if ref is not None and e_neuf is not None:
             neuf.transform(Matrix.Translation((0.0, s * (ref - e_neuf), 0.0)))
         ancien = o.data
@@ -499,7 +557,7 @@ def poser_peinture(nom, p):
                     c = p.get("c")
                     if c:
                         g.inputs["Couleur peinture"].default_value = (float(c[0]), float(c[1]), float(c[2]), 1.0)
-                    for cle, nomsock in (("metal", "Métal"), ("vernis", "Vernis")):
+                    for cle, nomsock in (("metal", "Métal"), ("vernis", "Vernis"), ("vernis", "Vernis peinture")):      # « Vernis peinture » : matières du jeu (2026-12-22)
                         if p.get(cle) is not None and nomsock in g.inputs:
                             g.inputs[nomsock].default_value = float(p[cle])
                     n += 1
@@ -513,9 +571,11 @@ def _executer(data, racines):
         if not _chemin_permis(data.get(cle, ""), racines):
             return {"ok": False, "erreur": "refusé : fichier hors de la bibliothèque RL Porting"}
     if act == "ping":
-        return {"ok": True, "blender": bpy.app.version_string, "fichier": os.path.basename(bpy.data.filepath) or "(non enregistré)", "capacites": ["lot", "roue"]}
+        return {"ok": True, "blender": bpy.app.version_string, "fichier": os.path.basename(bpy.data.filepath) or "(non enregistré)", "capacites": ["lot", "roue", "map"]}
     if act == "peinture":
         return poser_peinture(data.get("collection", ""), data.get("peinture") or {})
+    if act == "map":
+        return importer_map(data.get("blend", ""), str(data.get("code") or ""))
     if act not in ("importer", "roues", "decal", "roue"):
         return {"ok": False, "erreur": "action inconnue"}
     avant = set(bpy.data.images.keys())
@@ -650,6 +710,11 @@ def _arreter():
 
 def register():
     _demarrer()
+    if panneau_voiture is not None:          # avant la conduite : il s'affiche au-dessus
+        try:
+            panneau_voiture.register(sys.modules[__name__])
+        except Exception as e:
+            print("RL Porting Bridge : panneau Apparence non enregistré (%s)" % e)
     if rig_voiture is not None:
         try:
             rig_voiture.register()           # panneau N > Voiture + capteurs de sol
@@ -659,6 +724,11 @@ def register():
 
 def unregister():
     _arreter()
+    if panneau_voiture is not None:
+        try:
+            panneau_voiture.unregister()
+        except Exception:
+            pass
     if rig_voiture is not None:
         try:
             rig_voiture.unregister()

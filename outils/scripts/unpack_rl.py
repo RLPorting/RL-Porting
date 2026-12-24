@@ -13,7 +13,14 @@ def _cles():
     if not os.path.isfile(f):
         import urllib.request
         os.makedirs(os.path.dirname(f), exist_ok=True)
-        open(f, "wb").write(urllib.request.urlopen("https://raw.githubusercontent.com/CrunchyRL/RLUPKTools/HEAD/keys.txt", timeout=120).read())
+        data = urllib.request.urlopen("https://raw.githubusercontent.com/CrunchyRL/RLUPKTools/HEAD/keys.txt", timeout=120).read(5000001)
+        if not data.split() or len(data) > 5000000 or any(len(base64.b64decode(l, validate=True)) != 32 for l in data.split()): raise RuntimeError("liste de cles recue mais refusee : contenu inattendu")      # 2026-12-22
+        t = "%s.%d.tmp" % (f, os.getpid())                     # chacun son fichier provisoire : voiture et roue se construisent en même temps (2026-12-23)
+        with open(t, "wb") as g: g.write(data)
+        try: os.replace(t, f)
+        except OSError:                                        # l'autre programme l'a posé avant et le lit : le sien est aussi bon
+            os.remove(t)
+            if not os.path.isfile(f): raise
     return [base64.b64decode(l.strip()) for l in open(f) if l.strip()]
 KEYS = _cles()
 

@@ -11,6 +11,7 @@ def _lier_tfc(src, dst):
     import shutil
     for f in (os.link, os.symlink):
         try: f(src, dst); return
+        except FileExistsError: return                 # posé entre-temps par l'autre programme (voiture et roue se construisent en même temps, 2026-12-23) : surtout pas de copie
         except Exception: pass
     print("textures pleine resolution : copie de %s (%d Mo), une seule fois..." % (os.path.basename(src), os.path.getsize(src) >> 20), flush=True)
     try: shutil.copyfile(src, dst + ".part"); os.replace(dst + ".part", dst)
@@ -25,15 +26,27 @@ OBJETS = [("MIC_Body_Octane", "MaterialInstanceConstant"), ("OctaneChassis_MIC",
 MARQUEUR = os.path.join(EXP, "Startup", "MaterialInstanceConstant", "MIC_Body_Octane.props.txt")
 
 
+class Seul:
+    """une seule préparation du paquet commun à la fois, même demandée par deux programmes (voiture et roue se construisent en même temps, 2026-12-23) ; se libère tout seul si l'un s'arrête"""
+    def __enter__(s):
+        import time; os.makedirs(DEC, exist_ok=True); s.f = open(os.path.join(DEC, "verrou"), "a+b")
+        try: import msvcrt
+        except ImportError: return s
+        for _ in range(3600):
+            try: s.f.seek(0); msvcrt.locking(s.f.fileno(), msvcrt.LK_NBLCK, 1); break
+            except OSError: time.sleep(0.5)
+        return s
+    def __exit__(s, *a): s.f.close()
+
+
 def pret():
     return os.path.isfile(MARQUEUR) and os.path.isfile(os.path.join(EXP, "Startup", "SkeletalMesh3", "Body_Octane_SK.psk"))
 
 
-def main():
-    if pret():
-        print("deja pret"); return 0
+def dechiffrer():
     os.makedirs(DEC, exist_ok=True)
-    if not os.path.isfile(os.path.join(DEC, "Startup.upk")):
+    d_, j_ = os.path.join(DEC, "Startup.upk"), os.path.join(COOKED, "Startup.upk")
+    if not os.path.isfile(d_) or (os.path.isfile(j_) and os.path.getmtime(d_) < os.path.getmtime(j_)):      # refait après une mise à jour du jeu (2026-12-22)
         print("[1/2] decryptage de Startup.upk (150 Mo)...", flush=True)
         subprocess.run([sys.executable, "-I", os.path.join(BASE, "scripts", "unpack_rl.py"), "Startup.upk"],
                        env=dict(os.environ, RL_OUT=DEC, RL_COOKED=COOKED, RL_TOOLS=BASE), creationflags=BELOW)
@@ -43,6 +56,46 @@ def main():
             except OSError: pass
         if f.lower().startswith("textures") and f.lower().endswith(".tfc") and not os.path.exists(os.path.join(DEC, f)):
             _lier_tfc(os.path.join(COOKED, f), os.path.join(DEC, f))
+
+
+def manquantes(noms):
+    """textures communes des matériaux du jeu (shaders_jeu.py, 2026-12-22) pas encore exportées ; absentes.txt : celles que UModel n'a pas su sortir"""
+    f = os.path.join(EXP, "Startup", "absentes.txt")
+    vues = set(open(f, encoding="utf-8").read().split()) if os.path.isfile(f) else set()
+    return [n for n in noms if n not in vues and not os.path.isfile(os.path.join(EXP, "Startup", "Texture2D", n + ".tga"))]
+
+
+def textures(noms):
+    """exporte ces textures du paquet commun, une seule fois"""
+    with Seul(): return _textures(noms)
+
+
+def _textures(noms):
+    noms = manquantes(noms)
+    if not noms: return 0
+    dechiffrer()
+    subprocess.run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", *["-obj=" + n for n in noms], "Startup.upk"],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW)
+    reste = [n for n in noms if not os.path.isfile(os.path.join(EXP, "Startup", "Texture2D", n + ".tga"))]
+    for n in reste:                                    # une par une : UModel s'arrête parfois sur un nom
+        subprocess.run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", "Startup.upk", n, "Texture2D"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW)
+    reste = manquantes(reste)
+    if reste:
+        os.makedirs(os.path.join(EXP, "Startup"), exist_ok=True); open(os.path.join(EXP, "Startup", "absentes.txt"), "a", encoding="utf-8").write("\n".join(reste) + "\n")
+    print("textures communes : %d exportees, %d absentes %s" % (len(noms) - len(reste), len(reste), reste), flush=True)
+    return 0
+
+
+def main():
+    if len(sys.argv) > 2 and sys.argv[1] == "--textures": return textures(sys.argv[2].split(","))
+    with Seul(): return _preparer()
+
+
+def _preparer():
+    if pret():
+        print("deja pret"); return 0
+    dechiffrer()
     print("[2/2] export des materiaux et textures...", flush=True)
     for nom, classe in OBJETS:
         subprocess.run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", "Startup.upk", nom, classe],

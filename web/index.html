@@ -392,6 +392,34 @@ footer.rate .prog{animation:bbSecoueX .45s}footer.rate .prog i{background:#e5483
   background:radial-gradient(120% 95% at 50% 38%,color-mix(in srgb,var(--q) 58%,#15161a) 0%,color-mix(in srgb,var(--q) 26%,#0e0f12) 58%,#0b0c0f 100%)}
 .card:hover img{border-color:color-mix(in srgb,var(--q) 80%,transparent)}
 .card::before{left:7px;right:7px;top:7px}
+/* ===== Effets « jus » (2026-12-22, maquette validée : cadre qui glisse, image qui penche, envoi avec boost et but, peinture qui éclabousse ; sons et tirage au sort refusés) ===== */
+/* un seul cadre blanc, qui glisse d'une tuile à l'autre (clic ou flèches du clavier) */
+#grid{position:relative}
+#jCadre{position:absolute;z-index:4;pointer-events:none;border-radius:10px;border:2px solid #fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--jq,#ff8c19) 55%,transparent),0 0 26px color-mix(in srgb,var(--jq,#ff8c19) 60%,transparent);opacity:0;transition:left .34s cubic-bezier(.3,1.5,.5,1),top .34s cubic-bezier(.3,1.5,.5,1),width .3s,height .3s,opacity .15s}
+#jCadre.vu{opacity:1}#jCadre.net{transition:opacity .15s}#jCadre.bute{animation:bbSecoueX .3s}
+body.jCad .card.sel{border-color:transparent;box-shadow:none}body.jCad .card.sel:hover{transform:none}
+/* image du panneau : penche sous la souris, reflet (arc-en-ciel pour les raretés hautes) */
+#drawer .tete{perspective:700px}#jVit{position:relative;transform-style:preserve-3d;transition:transform .5s cubic-bezier(.2,1.4,.4,1);border-radius:10px}#jVit.suit{transition:transform .08s linear}
+#jHolo{position:absolute;inset:0;border-radius:10px;pointer-events:none;opacity:0;transition:opacity .35s;mix-blend-mode:screen;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.42),transparent 42%)}
+#jVit.suit #jHolo{opacity:1}
+#jVit.riche #jHolo{background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.5),transparent 38%),repeating-linear-gradient(calc(110deg + var(--ang,0deg)),rgba(255,60,120,.20) 0 14px,rgba(255,200,60,.20) 14px 28px,rgba(60,255,190,.20) 28px 42px,rgba(70,130,255,.20) 42px 56px,rgba(200,80,255,.20) 56px 70px)}
+/* envoi : la tuile décolle vers « Blender connecté », le bouton devient une jauge de boost, puis « PRÊTE ! » */
+#dEnvoi{position:relative;overflow:hidden}#dEnvoi .jJ{position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--v,0));background:linear-gradient(90deg,#ff5a1f,#ffb12b 70%,#fff3c4);transition:transform 1.25s linear}
+#dEnvoi .jT{position:relative}#dEnvoi.jauge{background:#2a1c10;border-color:#ff8c19;color:#fff}#dEnvoi.jauge .jT{text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.jVol{position:fixed;left:0;top:0;z-index:60;pointer-events:none;border-radius:12px;object-fit:cover;box-shadow:0 0 0 2px #fff,0 0 40px #ff8c19}
+.jFl{position:fixed;z-index:59;pointer-events:none;border-radius:50%;background:radial-gradient(circle,#fff6cf 0,#ffb12b 35%,rgba(255,90,31,.55) 60%,transparent 72%)}
+#cPont.jRecu{animation:jRecu .55s cubic-bezier(.34,1.8,.64,1)}@keyframes jRecu{0%{transform:scale(1)}35%{transform:scale(1.35);background:rgba(62,207,142,.35)}100%{transform:scale(1)}}
+#jBut{position:fixed;inset:0;z-index:58;pointer-events:none;display:none;place-items:center}#jBut.vu{display:grid}
+#jBut .on{position:absolute;width:120px;height:120px;border-radius:50%;border:6px solid var(--jq,#ff8c19);animation:jOnde .8s cubic-bezier(.1,.7,.3,1) forwards}#jBut .on:nth-child(2){animation-delay:.09s;border-color:#fff;border-width:3px}
+@keyframes jOnde{from{transform:scale(.2);opacity:1}to{transform:scale(8);opacity:0;border-width:0}}
+#jBut .ca{position:relative;display:flex;align-items:center;gap:16px;padding:14px 26px 14px 14px;border-radius:16px;background:linear-gradient(120deg,color-mix(in srgb,var(--jq,#ff8c19) 45%,#131418),#131418 70%);border:2px solid color-mix(in srgb,var(--jq,#ff8c19) 80%,#fff);box-shadow:0 30px 80px rgba(0,0,0,.7);animation:jCa .55s cubic-bezier(.2,1.7,.4,1)}
+#jBut.fin .ca{animation:jCaF .3s ease-in forwards}@keyframes jCa{from{transform:scale(.3) rotate(-8deg);opacity:0}}@keyframes jCaF{to{transform:translateY(-40px) scale(.9);opacity:0}}
+#jBut img{width:118px;height:118px;object-fit:contain}#jBut b{display:block;font-size:30px;font-weight:900;font-style:italic;letter-spacing:.02em;line-height:1}#jBut span{color:#cfd2da;font-size:13px}
+#jBut .cb{position:absolute;right:-14px;top:-16px;background:#ff8c19;color:#1a0e02;font-weight:900;font-size:17px;border-radius:99px;padding:4px 11px;transform:rotate(9deg)}
+/* couleur : la peinture éclabousse le panneau, qui garde la teinte */
+#drawer>*{position:relative;z-index:1}#drawer>#jPe{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+#jPe i{position:absolute;border-radius:50%;transform:scale(0);animation:jPe .75s cubic-bezier(.15,.8,.3,1) forwards}@keyframes jPe{30%{opacity:.62}to{transform:scale(1);opacity:0}}
+body.vopt.jCo #drawer{background:linear-gradient(180deg,color-mix(in srgb,var(--pc,#111215) 20%,#111215),#111215 55%)}
 /* mode jeu : plus rien ne tourne en boucle (GPU libre) ; les animations au clic restent */
 body.bbJeu .chip.ok::before,body.bbJeu footer.actif .prog i,body.bbJeu .card.bb-sq,body.bbJeu .card::before{animation:none!important}
 </style>
@@ -408,7 +436,7 @@ body.bbJeu .chip.ok::before,body.bbJeu footer.actif .prog i,body.bbJeu .card.bb-
     <button class="onglet" data-m="balles"><i class="ic ic-balle"></i>Balles</button>
     <button class="onglet" data-m="bannieres"><i class="ic ic-banniere"></i>Bannières</button>
     <button class="onglet" data-m="bordures"><i class="ic ic-bordure"></i>Bordures</button>
-    <!-- onglet Maps masqué le 2026-11-19 (inutilisé) : code gardé, retirer « hidden » pour le réafficher -->
+    <!-- onglet Maps : caché par défaut, montré par majMaps() quand la bibliothèque contient des maps validées (2026-12-24) -->
     
   </div>
   <div class="cap">Sons</div>
@@ -547,6 +575,8 @@ document.addEventListener('pointerdown',e=>{if(e.button!==0)return;
 </script>
 <script>
 const $=s=>document.querySelector(s);
+/* 2026-12-22 : les noms d'objets viennent d'une liste téléchargée : jamais insérés tels quels (texte et attributs) */
+const E=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let CARS=[],SEL=new Set(),FILTER='all',STATE={},JOB={};
 const JETON='__RL_JETON__';
 const j=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'Content-Type':'application/json','X-RL-Jeton':JETON},body:JSON.stringify(b)}:{});return r.json()};
@@ -568,20 +598,20 @@ function visible(){
   const rang=c=>{const i=RANG.indexOf(c.qualite);return i<0?99:i},nom=c=>(c.nom||c.code).toLowerCase();
   const v=CARS.filter(c=>(FILTER==='all'||(FILTER==='pb'?pb(c):c.etat===FILTER))&&(!q||(c.nom+' '+c.code).toLowerCase().includes(q))
     &&(!fq||(fq==='-'?!c.qualite:c.qualite===fq))&&(!FAVONLY||FAV.has(MODE+':'+c.code)));
-  return v.sort((a,b)=>(tri==='rarete'?rang(a)-rang(b):tri==='etat'?(a.etat==='fait'?0:1)-(b.etat==='fait'?0:1):0)||nom(a).localeCompare(nom(b),'fr'));
+  return v.sort((a,b)=>(tri==='rarete'?rang(a)-rang(b):tri==='etat'?(a.etat==='fait'?0:1)-(b.etat==='fait'?0:1):0)||COMPARE(nom(a),nom(b)));
 }
+const COMPARE=new Intl.Collator('fr').compare;        /* un seul comparateur gardé : même ordre qu'avant */
 let ANIMG=true;                                         /* prochain rendu : cartes en vague (onglet, tri, filtre ; pas pendant la frappe ni au rafraîchissement) */
 function render(){
   const v=visible(),g=$('#grid');
-  const rend=false;
   if(estSon(MODE)){                                     /* sons : pas d'image, une icône ; nombre de sons sous le nom */
-    g.innerHTML=v.map(c=>`<div class="card son ${SEL.has(c.code)?'sel':''}" data-c="${c.code}" data-q="${c.qualite||''}" title="${QLAB[c.qualite]||''}"><span class="fav${FAV.has(MODE+':'+c.code)?' on':''}" title="Favori">${FAV.has(MODE+':'+c.code)?'★':'☆'}</span>
-      <div class="ico"><i class="ic ${ICOSON[MODE]||'ic-hymne'}"></i></div><div class="t"><div class="n" title="${c.nom}">${c.nom}</div><div class="c">${MODE!=='hymnes'?c.n+(c.n>1?' sons':' son'):'Hymne'}</div></div></div>`).join('');
+    g.innerHTML=v.map(c=>`<div class="card son ${SEL.has(c.code)?'sel':''}" data-c="${E(c.code)}" data-q="${E(c.qualite)}" title="${QLAB[c.qualite]||''}"><span class="fav${FAV.has(MODE+':'+c.code)?' on':''}" title="Favori">${FAV.has(MODE+':'+c.code)?'★':'☆'}</span>
+      <div class="ico"><i class="ic ${ICOSON[MODE]||'ic-hymne'}"></i></div><div class="t"><div class="n" title="${E(c.nom)}">${E(c.nom)}</div><div class="c">${MODE!=='hymnes'?+c.n+(c.n>1?' sons':' son'):'Hymne'}</div></div></div>`).join('');
     $('#empty').style.display=v.length?'none':'block';if(!v.length)$('#empty').textContent='Aucun son ne correspond.';if(ANIMG){ANIMG=false;BB.cascade(g,'.card')}footer();return}
   g.innerHTML=v.map(c=>{
-    const src=MODE!=='voitures'?'/balleimg?cat='+MODE+'&l='+encodeURIComponent(c.code)+(c.iv?'&v='+c.iv:''):((rend&&c.apercu)?'/apercu?code='+encodeURIComponent(c.code):'/thumb?f='+encodeURIComponent(c.fichier));
-    return `<div class="card ${SEL.has(c.code)?'sel':''}" data-c="${c.code}" data-q="${c.qualite||''}" title="${QLAB[c.qualite]||''}"><span class="fav${FAV.has(MODE+':'+c.code)?' on':''}" title="Favori">${FAV.has(MODE+':'+c.code)?'★':'☆'}</span><span class="dot ${c.etat}">${c.variantes?c.variantes.length+(c.blends?(c.variantes.length>1?' ambiances':' ambiance'):(c.variantes.length>1?' variantes':' variante')):LAB[c.etat]}</span>
-      <img loading="lazy" decoding="async" src="${vsrc(src)}" onload="this.classList.add('ok')" alt=""><div class="t"><div class="n" title="${c.nom||c.code}">${c.nom||'(sans nom)'}</div><div class="c">${MODE==='voitures'?(c.nb_decals?c.nb_decals+(c.nb_decals>1?' décalcomanies':' décalcomanie'):c.code):c.code}</div></div></div>`}).join('');
+    const src=(MODE!=='voitures'?'/balleimg?cat='+MODE+'&l='+encodeURIComponent(c.code):'/thumb?f='+encodeURIComponent(c.fichier))+(c.iv?'&v='+encodeURIComponent(c.iv):'');
+    return `<div class="card ${SEL.has(c.code)?'sel':''}" data-c="${E(c.code)}" data-q="${E(c.qualite)}" title="${QLAB[c.qualite]||''}"><span class="fav${FAV.has(MODE+':'+c.code)?' on':''}" title="Favori">${FAV.has(MODE+':'+c.code)?'★':'☆'}</span><span class="dot ${E(c.etat)}">${c.variantes?c.variantes.length+(c.blends?(c.variantes.length>1?' ambiances':' ambiance'):(c.variantes.length>1?' variantes':' variante')):LAB[c.etat]}</span>
+      <img loading="lazy" decoding="async" src="${vsrc(src)}" alt=""><div class="t"><div class="n" title="${E(c.nom||c.code)}">${E(c.nom||'(sans nom)')}</div><div class="c">${MODE==='voitures'&&c.nb_decals?+c.nb_decals+(c.nb_decals>1?' décalcomanies':' décalcomanie'):E(c.code)}</div></div></div>`}).join('');
   if(ANIMG){ANIMG=false;BB.cascade(g,'.card')}
   const e=$('#empty');
   if(!CARS.length){e.style.display='block';e.innerHTML=STATE.miniatures_ok?'Aucune voiture.':'<p>Pas encore de catalogue.</p><p>Ouvre <b>Réglages</b> puis clique sur <b>Mettre à jour le catalogue</b> : l’application lit les objets de ton jeu et fabrique leurs miniatures (quelques minutes à un peu plus d’une heure la première fois).</p>'}
@@ -615,12 +645,12 @@ function panneauVar(c){
 function listeVar(){
   const c=groupeCourant();if(!c)return;const q=$('#dQ').value.trim().toLowerCase(),cur=VAR[c.code]||c.variantes[0].code;
   $('#dImg').src='/varmini?cat='+MODE+'&l='+encodeURIComponent(c.code)+'&v='+encodeURIComponent(cur);
-  $('#declist').innerHTML=c.variantes.filter(v=>!q||v.nom.toLowerCase().includes(q)).map((v,i)=>`<div class="dec ${v.code===cur?'on':''}" data-v="${v.code}" style="--i:${Math.min(i,16)}"><img loading="lazy" decoding="async" src="/varmini?cat=${MODE}&l=${encodeURIComponent(c.code)}&v=${encodeURIComponent(v.code)}&w=64" alt=""><b>${v.nom}</b><i>&nbsp;</i></div>`).join('');
+  $('#declist').innerHTML=c.variantes.filter(v=>!q||v.nom.toLowerCase().includes(q)).map((v,i)=>`<div class="dec ${v.code===cur?'on':''}" data-v="${E(v.code)}" style="--i:${Math.min(i,16)}"><img loading="lazy" decoding="async" src="/varmini?cat=${MODE}&l=${encodeURIComponent(c.code)}&v=${encodeURIComponent(v.code)}&w=64" alt=""><b>${E(v.nom)}</b><i>&nbsp;</i></div>`).join('');
   const v=c.variantes.find(x=>x.code===cur)||c.variantes[0];
   majSel(`/varmini?cat=${MODE}&l=${encodeURIComponent(c.code)}&v=${encodeURIComponent(v.code)}`,v.nom);
 }
 /* menu déroulant du panneau de droite : le bouton montre le choix courant, la liste s'ouvre en dessous */
-function majSel(img,nom){$('#dSel').innerHTML=(img?`<img src="${img}" alt="">`:'<span class="aucun">✕</span>')+`<b>${nom}</b><span class="fl">▾</span>`}
+function majSel(img,nom){$('#dSel').innerHTML=(img?`<img src="${E(img)}" alt="">`:'<span class="aucun">✕</span>')+`<b>${E(nom)}</b><span class="fl">▾</span>`}
 $('#dSel').onclick=()=>{const d=$('#drawer');d.classList.toggle('ouvert');if(d.classList.contains('ouvert')){$('#dQ').focus();BB.flash($('#declist'),'deroule',900)}};
 $('#dTousCk').onchange=e=>{const c=groupeCourant();if(c)VARALL[c.code]=e.target.checked};
 async function panneau(){
@@ -641,7 +671,7 @@ async function panneau(){
     document.body.classList.add('avecpanneau');panCode=c.code;$('#drawer').classList.add('sansoptions','panson');
     $('#dNom').textContent=c.nom;$('#dCode').textContent=MODE==='moteurs'?c.n+(c.n>1?' sons (régimes du moteur)':' son'):MODE==='boosts'?c.n+(c.n>1?' sons (départ, boucle, fin…)':' son'):MODE==='hymnes'?'Hymne':c.n+(c.n>1?' sons':' son');
     $('#dEnvoi').textContent='Enregistrer en .wav';$('#dTenue').style.display='none';
-    $('#dSons').innerHTML=Array.from({length:c.n},(_,i)=>`<button class="piste" data-i="${i}" type="button"><span class="pn">${i+1}</span><span class="pt">${c.n>1?(MODE==='hymnes'?'Version '+(i+1):'Son '+(i+1)):c.nom}</span><span class="pp">▶</span></button>`).join('');
+    $('#dSons').innerHTML=Array.from({length:c.n},(_,i)=>`<button class="piste" data-i="${i}" type="button"><span class="pn">${i+1}</span><span class="pt">${c.n>1?(MODE==='hymnes'?'Version '+(i+1):'Son '+(i+1)):E(c.nom)}</span><span class="pp">▶</span></button>`).join('');
     marquerPiste();
     return}
   if(MODE!=='voitures'&&SEL.size===1){          // objet sans options (roue, topper, balle...) : image, nom et boutons seulement
@@ -651,7 +681,7 @@ async function panneau(){
     $('#dImg').src='/balleimg?cat='+MODE+'&l='+encodeURIComponent(c.code);return}
   if(MODE!=='voitures'||SEL.size!==1){document.body.classList.remove('avecpanneau');panCode=null;return}
   const code=[...SEL][0],c=CARS.find(x=>x.code===code);if(!c)return;
-  document.body.classList.add('avecpanneau','vopt');panCode=code;vOptDessin();
+  document.body.classList.add('avecpanneau','vopt');panCode=code;choixPourVoiture(c);vOptDessin();
   $('#dNom').textContent=c.nom||'(sans nom)';$('#dCode').textContent=[c.code,LAB[c.etat]].filter(Boolean).join(' · ');
   $('#dImg').src='/thumb?f='+encodeURIComponent(c.fichier);      // miniature officielle du jeu (plus d'aperçus rendus depuis le 2026-11-22)
   $('#dQ').value='';
@@ -667,7 +697,7 @@ function listeDecals(){
   if(!panDecals.length&&panLu){majSel('','Aucune décalcomanie utilisable');L.innerHTML='<div class="empty" style="padding:30px 10px">Aucune décalcomanie utilisable pour cette voiture : ses skins sont animés, jamais sortis ou identiques à la voiture d’origine.</div>';return}     /* 2026-12-06 : tout masqué ≠ liste pas encore faite */
   if(!panDecals.length){majSel('',CARS.find(x=>x.code===panCode)?.etat==='fait'?'Pas de décalcomanie préparée':'Envoie la voiture une fois pour voir ses décalcomanies');L.innerHTML='<div class="empty" style="padding:30px 10px">'+(CARS.find(x=>x.code===panCode)?.etat==='fait'?"Pas de décalcomanies préparées pour cette voiture.":"Envoie cette voiture une fois dans Blender pour avoir la liste de ses décalcomanies.")+'</div>';return}
   const items=[{n:0,nom:'Aucun'}].concat(panDecals.filter(d=>!q||d.nom.toLowerCase().includes(q)));
-  L.innerHTML=items.map((d,i)=>`<div class="dec ${d.n===cur?'on':''}" data-n="${d.n}" style="--i:${Math.min(i,16)}">`+(d.n?`<img loading="lazy" decoding="async" src="/decalmini?code=${encodeURIComponent(panCode)}&n=${d.n}&w=64" alt="">`:'<div class="aucun">✕</div>')+`<b>${d.nom}</b><i>${d.n?(d.qualite||'—'):'&nbsp;'}</i></div>`).join('');
+  L.innerHTML=items.map((d,i)=>`<div class="dec ${d.n===cur?'on':''}" data-n="${+d.n}" style="--i:${Math.min(i,16)}">`+(d.n?`<img loading="lazy" decoding="async" src="/decalmini?code=${encodeURIComponent(panCode)}&n=${+d.n}&w=64" alt="">`:'<div class="aucun">✕</div>')+`<b>${E(d.nom)}</b><i>${d.n?E(d.qualite||'—'):'&nbsp;'}</i></div>`).join('');
   const dc=panDecals.find(d=>d.n===cur);
   majSel(dc?`/decalmini?code=${encodeURIComponent(panCode)}&n=${dc.n}`:'',dc?dc.nom:'Aucun');
 }
@@ -680,7 +710,7 @@ $('#declist').onclick=async e=>{
   const r=await j('/api/decal',{code,n});
   if(!r.ok&&r.definitif){DECAL[code]=avant;if(r.masque&&panCode===code)panDecals=panDecals.filter(d=>d.n!==n);if(panCode===code)listeDecals()}     /* décal impossible (2026-12-06) : le choix précédent revient ; s'il n'a rien à poser, il sort de la liste */
   toast(r.ok?(n?'Décalcomanie appliquée dans Blender':'Décalcomanie retirée'):r.definitif?'Décalcomanie impossible — '+r.erreur+(r.masque?' (retirée de la liste)':''):('Choix enregistré — '+(r.erreur||'')+' (elle sera posée à l\'envoi)'),r.definitif?7000:4000)};
-$('#q').oninput=render;$('#fq').onchange=$('#tri').onchange=()=>{ANIMG=true;render()};
+let rAttente=0;$('#q').oninput=()=>{cancelAnimationFrame(rAttente);rAttente=requestAnimationFrame(render)};$('#fq').onchange=$('#tri').onchange=()=>{ANIMG=true;render()};
 /* ===== Lecteur des sons (barre du bas, onglets Sons) =====
    File d'attente : les sons du moteur choisi, ou tous les hymnes affichés dans la grille (dans l'ordre de la grille). */
 const AUD=$('#lAudio');let FILE=[],POS=-1,ALEA=false,REPETER=0,GLISSE=false;
@@ -746,17 +776,18 @@ $('#dTenue').onclick=()=>{
   const k=MODE==='voitures'?'voiture':MODE;
   if(k==='voiture'){TENUE.voiture=c.code;TNOM.voiture=c.nom||c.code;TNOM.voiture_f=c.fichier;delete TVAR.voiture;
     const n=DECAL[c.code]||0,dc=panDecals.find(d=>d.n===n);TENUE.decal=dc?n:0;if(dc)TNOM.decal=dc.nom;else delete TNOM.decal;
-    TENUE.peinture=Object.assign({},TENUE.peinture||{},{c:vCouleur()});['roues','toppers','antennes'].forEach(k=>{const a=VACC[k];if(a.code){TENUE[k]=a.code;TNOM[k]=a.nom;delete TVAR[k]}})}
+    TENUE.peinture=Object.assign({},TENUE.peinture||{},{c:vCouleur()});['roues','toppers','antennes'].forEach(k=>{const a=VACC[k];if(a.code){TENUE[k]=a.code;TNOM[k]=a.nom;delete TVAR[k];if(k==='roues')TROUE=a.code===c.roue?a.code:null}else if(k==='roues')roueTenue(null)})}
   else if(c.variantes&&c.variantes.length>1&&!c.blends){const v=c.variantes.find(x=>x.code===VAR[c.code])||c.variantes[0];TENUE[k]=c.code;TNOM[k]=c.nom+' · '+v.nom;TVAR[k]=v.code}
   else{TENUE[k]=c.code;TNOM[k]=c.nom||c.code;delete TVAR[k]}
   tenueDessin();toast('« '+(c.nom||c.code)+' » ajouté à la tenue (onglet Tenue pour l\'envoyer)',3500)};
-function toast(t,ms=5000){const e=$('#toast'),mal=/erreur|échec|impossible|introuvable/i.test(t);clearTimeout(toast.t);clearTimeout(toast.t2);
+function toast(t,ms=5000){const e=$('#toast'),mal=/erreur|échec|impossible|introuvable|ne répond pas/i.test(t);clearTimeout(toast.t);clearTimeout(toast.t2);
   const ic=document.createElement('span'),tx=document.createElement('span'),br=document.createElement('i');
   ic.className='bb-tico'+(mal?' mal':'');ic.textContent=mal?'!':'✓';tx.textContent=t;br.className='bb-tbar';br.style.animationDuration=ms+'ms';
   e.replaceChildren(ic,tx,br);e.classList.toggle('mal',mal);e.classList.remove('part');e.style.display='flex';BB.rejouer(e,'vu');
   toast.t=setTimeout(()=>{e.classList.add('part');toast.t2=setTimeout(()=>{e.style.display='none';e.classList.remove('vu','part')},320)},ms)}
 $('#bSend').onclick=async()=>{
   if(MODE!=='voitures'){const vars={};[...SEL].forEach(k=>{if(VARALL[k])vars[k]='*';else if(VAR[k])vars[k]=VAR[k]});const rb=await j('/api/send_balles',{codes:[...SEL],cat:MODE,variantes:vars});if(!rb.ok){alert(rb.erreur);return}
+    if(rb.info){toast(rb.info,10000);poll();return}
     const ex=(rb.a_exporter&&rb.a_exporter.length)?(rb.export_lance?rb.a_exporter.length+" à extraire du jeu d'abord : ils partiront tout seuls ensuite (voir le Journal)":'extraction impossible : une tâche est déjà en cours'):'';toast([(rb.envoyees.length?rb.envoyees.length+' élément(s) ajouté(s) à Blender':''),ex,(rb.erreurs.length?'Erreurs : '+rb.erreurs.join(' | '):'')].filter(x=>x).join(' — ')||'Rien envoyé',8000);poll();return}
   if(SEL.size===1&&panCode===[...SEL][0])return envoiVoiturePanneau();     /* 2026-12-12 : une voiture -> avec la couleur et les roues du panneau */
   const r=await j('/api/send',{codes:[...SEL],decals:DECAL});
@@ -765,7 +796,7 @@ $('#bSend').onclick=async()=>{
   if(r.a_exporter.length)p.push(r.export_lance?r.a_exporter.length+' à exporter d\'abord : elles partiront toutes seules ensuite':'export impossible : une tâche est déjà en cours');
   if(r.erreurs.length)p.push('Erreurs : '+r.erreurs.join(' | '));
   toast(p.join(' — ')||'Rien à envoyer',8000);poll()};
-$('#dOuvrir').onclick=async()=>{const code=panCode||[...SEL][0];if(!code)return;const r=await j(MODE!=='voitures'?'/api/open_balle':'/api/open',{code,cat:MODE,variante:VAR[code]||''});if(!r.ok)toast(r.erreur||"Impossible d'ouvrir ce fichier",6000)};
+$('#dOuvrir').onclick=async()=>{const code=panCode||[...SEL][0];if(!code)return;const r=await j(MODE!=='voitures'?'/api/open_balle':'/api/open',{code,cat:MODE,variante:VAR[code]||''});if(!r.ok)toast(r.erreur||"Impossible d'ouvrir ce fichier",6000);else if(r.info)toast(r.info,10000)};
 $('#bDossiers').onclick=()=>j('/api/ouvrir_dossier',{});
 $('#bMaj').onclick=async()=>{const r=await j('/api/update',{});if(!r.ok)alert('Une tâche est déjà en cours.');poll()};
 $('#bLib').onclick=async()=>{if(!confirm("Ajouter le dossier des voitures aux bibliothèques d'assets de Blender ?\nFerme Blender avant, sinon il pourrait écraser ce réglage à sa fermeture."))return;const r=await j('/api/library',{});alert(r.ok?"Bibliothèque « Voitures Rocket League » ajoutée. Rouvre Blender.":"Échec : "+(r.detail||''))};
@@ -775,11 +806,11 @@ function majReglages(){const c=STATE.cfg||{};
   const v=(id,ok)=>{const e=$(id);e.className='kV'+(ok?'':' bad');e.textContent=ok?'✓':'!'};
   v('#vJeu',STATE.jeu_ok);$('#sJeu').textContent=STATE.jeu_ok?'Trouvé':'Introuvable : indique son dossier dans Avancé';
   const m=(c.blender||'').match(/Blender (\d+\.\d+)/);v('#vBl',STATE.blender_ok);$('#tBl').textContent='Blender'+(m?' '+m[1]:'');$('#sBl').textContent=STATE.blender_ok?'Trouvé':'Introuvable : indique blender.exe dans Avancé';
-  v('#vUm',STATE.umodel_ok);$('#sUm').textContent=STATE.umodel_ok?'Installé':"À télécharger (gratuit) : laisse le zip dans Téléchargements, l'app l'installe toute seule";$('#kUm').style.display=STATE.umodel_ok?'none':'';
+  v('#vUm',STATE.umodel_ok);$('#sUm').textContent=STATE.umodel_ok?'Installé':STATE.umodel_inconnu?"Zip trouvé, mais ce n'est pas la version officielle connue : reprends-le sur gildor.org (bouton Télécharger)":"À télécharger (gratuit) : laisse le zip dans Téléchargements, l'app l'installe toute seule";$('#kUm').style.display=STATE.umodel_ok?'none':'';
   v('#vPont',STATE.pont_ok);$('#sPont').textContent=STATE.pont_ok?'Connecté'+(STATE.pont_info?' : '+STATE.pont_info:''):'Blender fermé, ou addon à installer';$('#kAddon').style.display=STATE.pont_ok?'none':'';
   if(document.activeElement!==$('#kDest'))$('#kDest').value=c.destination||'';$('#kJeu').checked=!!c.mode_jeu}
 $('#bCfg').onclick=()=>{const c=STATE.cfg;$('#kPort').value=c.bridge_port;$('#kCooked').value=c.cooked;$('#kBlender').value=c.blender;$('#kTools').value=c.tools;$('#kPy').value=c.python;$('#kAv').open=false;majReglages();majBib();$('#modal').classList.add('on')};
-$('#kUm').onclick=()=>window.open('https://www.gildor.org/en/projects/umodel','_blank');
+$('#kUm').onclick=()=>window.open('https://www.gildor.org/en/projects/umodel','_blank','noopener,noreferrer');
 $('#kFermer').onclick=()=>$('#modal').classList.remove('on');
 // ---- bibliothèque : compter / vider (2026-11-22)
 let BIB=[];
@@ -790,7 +821,7 @@ function resumeVider(){const per=$('#vPerimes').checked;let n=0;
   document.querySelectorAll('#vCats input:checked').forEach(i=>{const c=BIB.find(x=>x.id===i.value);if(c)n+=per?c.perimes:c.total});
   $('#vResume').textContent=n?(n+' élément'+(n>1?'s':'')+' à la corbeille'):'Rien à vider avec ces choix';$('#vOk').dataset.n=n}
 $('#kVider').onclick=async()=>{await majBib();
-  $('#vCats').innerHTML=BIB.map(c=>'<label class="vLigne"><input type="checkbox" value="'+c.id+'"'+(c.id==='output'?' checked':'')+'> '+c.nom+'<span class="kS">'+c.perimes+' à mettre à jour / '+c.total+'</span></label>').join('')||'<div class="kS">Rien dans la bibliothèque.</div>';
+  $('#vCats').innerHTML=BIB.map(c=>'<label class="vLigne"><input type="checkbox" value="'+E(c.id)+'"'+(c.id==='output'?' checked':'')+'> '+E(c.nom)+'<span class="kS">'+(+c.perimes)+' à mettre à jour / '+(+c.total)+'</span></label>').join('')||'<div class="kS">Rien dans la bibliothèque.</div>';
   document.querySelectorAll('#vCats input').forEach(i=>i.onchange=resumeVider);resumeVider();$('#mVider').classList.add('on')};
 $('#vPerimes').onchange=resumeVider;
 $('#vFermer').onclick=$('#vAnnuler').onclick=()=>$('#mVider').classList.remove('on');
@@ -804,14 +835,18 @@ $('#vOk').onclick=async()=>{const cats=[...document.querySelectorAll('#vCats inp
 $('#modal').onclick=e=>{if(e.target.id==='modal')$('#modal').classList.remove('on')};
 document.querySelectorAll('.kLien[data-av]').forEach(b=>b.onclick=()=>{$('#kAv').open=true;$('#kAv').scrollIntoView({block:'nearest'})});
 $('#kAddon').onclick=async()=>{if(!confirm("Installer l'addon « RL Porting Bridge » dans Blender ?\nFerme d'abord Blender (il enregistre ses préférences)."))return;toast("Installation…");const r=await j('/api/addon',{});toast(r.ok?"Addon installé et activé. Rouvre Blender.":"Échec : "+(r.detail||''),9000)};
-$('#kDest').onchange=async()=>{const d=$('#kDest').value.trim();if(!d)return;await j('/api/config',{destination:d});await load();majReglages();toast('Destination : '+d,5000)};
+$('#kDest').onchange=async()=>{const d=$('#kDest').value.trim();if(!d)return;const r=await j('/api/config',{destination:d});await load();majReglages();toast(r.ok?'Destination : '+d:'Impossible : '+r.erreur,6000)};
 $('#kJeu').onchange=async()=>{await j('/api/config',{mode_jeu:$('#kJeu').checked});await load();toast($('#kJeu').checked?'Mode jeu activé : une extraction à la fois':'Mode jeu désactivé : extractions en parallèle',5000)};
-$('#kSave').onclick=async()=>{await j('/api/config',{bridge_port:$('#kPort').value,cooked:$('#kCooked').value,blender:$('#kBlender').value,tools:$('#kTools').value,python:$('#kPy').value});await load();majReglages();toast('Réglages avancés enregistrés',4000)};
+$('#kSave').onclick=async()=>{const r=await j('/api/config',{bridge_port:$('#kPort').value,cooked:$('#kCooked').value,blender:$('#kBlender').value,tools:$('#kTools').value,python:$('#kPy').value});await load();majReglages();toast(r.ok?'Réglages avancés enregistrés':'Impossible — '+r.erreur,r.ok?4000:8000)};
 
 function chips(){
   document.body.classList.toggle('bbJeu',!!(STATE.cfg&&STATE.cfg.mode_jeu));
+  majMaps();
   const pe=$('#cPont');pe.className='chip '+(STATE.pont_ok?'ok':'bad');pe.textContent=STATE.pont_ok?'Blender connecté':'Blender non connecté';
 }
+/* onglet Maps : seulement s'il y a des maps validées dans la bibliothèque (Maps\maps_validees.json) */
+let HASH0=location.hash.slice(1);
+function majMaps(){const b=document.querySelector('.onglet[data-m="maps"]');if(!b||!b.hidden||!STATE.maps)return;b.hidden=false;if(HASH0==='maps')b.click();else BB.indic($('.onglet.on'),true);HASH0=''}
 let MODE='voitures';
 document.querySelectorAll('.onglet').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('.onglet').forEach(x=>x.classList.remove('on'));b.classList.add('on');MODE=b.dataset.m;BB.indic(b);ANIMG=true;
@@ -838,7 +873,7 @@ async function load(){
 function precharger(){['roues','toppers','antennes','balles','bannieres','bordures','moteurs','hymnes','boosts','explosions','musiques','ambiances','effets'].forEach((m,i)=>setTimeout(()=>{if(!LISTES[m])j(urlListe(m)).then(l=>{LISTES[m]=l}).catch(()=>{})},400+i*150))}
 let timer=null,wasRunning=false;
 async function poll(){
-  JOB=await j('/api/job');
+  try{JOB=await j('/api/job')}catch(e){clearTimeout(timer);timer=setTimeout(poll,4000);return}
   const pct=JOB.total?Math.min(100,Math.round(JOB.done/JOB.total*100)):0;
   $('#jbar').style.width=(JOB.running?pct:(JOB.fin?100:0))+'%';
   $('#jtxt').textContent=JOB.running?`${JOB.nom} — ${JOB.etape?JOB.etape+' — ':''}${JOB.done}/${JOB.total}`:(JOB.fin?`${JOB.nom} : terminé (${JOB.fin})`:'Aucune tâche en cours.');
@@ -849,22 +884,26 @@ async function poll(){
   const l=$('#logbox'),tx=JOB.log.join('\n');if(l.textContent!==tx){l.textContent=tx;l.scrollTop=l.scrollHeight}   /* journal redessiné seulement s'il change */
   if(wasRunning&&!JOB.running){Object.keys(LISTES).forEach(k=>delete LISTES[k]);await load()}
   wasRunning=JOB.running;
-  if(!JOB.running||Math.random()<.2){STATE=Object.assign(STATE,await j('/api/state'));chips()}
+  if(!JOB.running||Math.random()<.2){try{STATE=Object.assign(STATE,await j('/api/state'));chips()}catch(e){}}
   footer();
-  clearTimeout(timer);timer=setTimeout(poll,JOB.running?1200:4000);
+  clearTimeout(timer);timer=setTimeout(poll,JOB.running?1200:document.hidden?30000:4000);
 }
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 
 // ---------------------------------------------------------------- Tenue : voiture + roues + antenne + topper (+ décal) en un clic
 const TENUE={voiture:null,roues:null,antennes:null,toppers:null,decal:0,peinture:null},TNOM={},TVAR={};
+/* 2026-12-23 : la roue de la voiture se met toute seule dans la tenue, et repart avec elle ; une roue choisie à la main reste */
+let TROUE=null;
+function roueTenue(code){if(TENUE.roues&&TENUE.roues!==TROUE)return;TROUE=code||null;TENUE.roues=TROUE;delete TVAR.roues;if(TROUE)TNOM.roues=nomRoue(TROUE);else delete TNOM.roues}
 const TDEF=[['voiture','Voiture','🚗'],['roues','Roues','◎'],['antennes','Antenne','📡'],['toppers','Topper','🎩'],['decal','Décal','✦']];
-function imgDe(cat,it){return cat==='voiture'?'/thumb?f='+encodeURIComponent(it.fichier):'/balleimg?cat='+cat+'&l='+encodeURIComponent(it.code)+(it.iv?'&v='+it.iv:'')}
+function imgDe(cat,it){return (cat==='voiture'?'/thumb?f='+encodeURIComponent(it.fichier):'/balleimg?cat='+cat+'&l='+encodeURIComponent(it.code))+(it.iv?'&v='+encodeURIComponent(it.iv):'')}
 function tenueDessin(){
   $('#slots').innerHTML=TDEF.map(([k,t,ico])=>{
     const v=TENUE[k],nom=TNOM[k],pas=k==='decal'&&!TENUE.voiture;
     let im=`<div class="im">${ico}</div>`;
-    if(v&&k==='decal'&&TENUE.voiture)im=`<div class="im"><img src="/decalmini?code=${encodeURIComponent(TENUE.voiture)}&n=${v}"></div>`;
-    else if(v&&k!=='decal')im=`<div class="im"><img src="${imgDe(k,{code:v,fichier:TNOM.voiture_f})}"></div>`;
-    return `<div class="slot ${v?'':'vide'}" data-k="${k}">${im}<div class="tx"><small>${t}${v?`<span class="rm" data-rm="${k}">Retirer</span>`:''}</small><b>${v?(nom||v):(pas?"Choisis d'abord la voiture":'Choisir')}</b></div></div>`}).join('');
+    if(v&&k==='decal'&&TENUE.voiture)im=`<div class="im"><img src="/decalmini?code=${encodeURIComponent(TENUE.voiture)}&n=${encodeURIComponent(v)}"></div>`;
+    else if(v&&k!=='decal')im=`<div class="im"><img src="${E(imgDe(k,{code:v,fichier:TNOM.voiture_f}))}"></div>`;
+    return `<div class="slot ${v?'':'vide'}" data-k="${k}">${im}<div class="tx"><small>${t}${v?`<span class="rm" data-rm="${k}">Retirer</span>`:''}</small><b>${v?E(nom||v):(pas?"Choisis d'abord la voiture":'Choisir')}</b></div></div>`}).join('');
   const P=tenueDessin.p||{};TDEF.forEach(([k])=>{if(TENUE[k]&&TENUE[k]!==P[k])BB.rejouer(document.querySelector('#slots .slot[data-k="'+k+'"]'),'bbPop')});tenueDessin.p={...TENUE};
   document.body.classList.toggle('avecvoiture',!!TENUE.voiture);peintureDessin();
   $('#bTenue').disabled=!TENUE.voiture;
@@ -888,7 +927,7 @@ $('#peint').oninput=e=>{
   else if(e.target.id==='peMet'||e.target.id==='peVer')peintureMaj()};
 $('#slots').onclick=e=>{
   const rm=e.target.closest('[data-rm]');
-  if(rm){const k=rm.dataset.rm;TENUE[k]=k==='decal'?0:null;delete TNOM[k];if(k==='voiture'){TENUE.decal=0;delete TNOM.decal}tenueDessin();e.stopPropagation();return}
+  if(rm){const k=rm.dataset.rm;TENUE[k]=k==='decal'?0:null;delete TNOM[k];if(k==='voiture'){TENUE.decal=0;delete TNOM.decal;roueTenue(null)}tenueDessin();e.stopPropagation();return}
   const sl=e.target.closest('.slot');if(!sl)return;const k=sl.dataset.k;
   if(k==='decal'&&!TENUE.voiture)return;
   ouvrirChoix(k)};
@@ -897,16 +936,16 @@ async function ouvrirChoix(k){
   PK={k,items:[],groupe:null,vue:[]};$('#pQ').value='';
   $('#pTitre').textContent={voiture:'Choisis une voiture',roues:'Choisis des roues',antennes:'Choisis une antenne',toppers:'Choisis un topper',decal:'Choisis un décal'}[k];
   $('#pick').classList.add('on');$('#pGrid').innerHTML='<div class="empty">Chargement…</div>';
-  if(k==='voiture')PK.items=(await j('/api/cars')).map(c=>({code:c.code,nom:c.nom||'(sans nom)',fichier:c.fichier}));
+  if(k==='voiture')PK.items=(await j('/api/cars')).map(c=>({code:c.code,nom:c.nom||'(sans nom)',fichier:c.fichier,iv:c.iv,roue:c.roue}));
   else if(k==='decal'){const r=await j('/api/decals?code='+encodeURIComponent(TENUE.voiture));PK.items=[{code:0,nom:'Aucun',aucun:true}].concat((r.decals||[]).map(d=>({code:d.n,nom:d.nom})))}
-  else PK.items=(await j('/api/balles?cat='+k)).map(c=>({code:c.code,nom:c.nom||c.code,variantes:c.variantes,blends:c.blends}));
+  else PK.items=(await j('/api/balles?cat='+k)).map(c=>({code:c.code,nom:c.nom||c.code,iv:c.iv,variantes:c.variantes,blends:c.blends}));
   choixListe();BB.cascade($('#pGrid'),'.card')}
 function choixListe(){
   const q=$('#pQ').value.trim().toLowerCase(),k=PK.k,g=PK.groupe;
   let L,src;
   if(g){L=g.variantes.filter(v=>!q||v.nom.toLowerCase().includes(q));src=v=>`/varmini?cat=${k}&l=${encodeURIComponent(g.code)}&v=${encodeURIComponent(v.code)}`}
   else{L=PK.items.filter(c=>!q||(c.nom+' '+c.code).toLowerCase().includes(q));src=c=>c.aucun?'':(k==='decal'?`/decalmini?code=${encodeURIComponent(TENUE.voiture)}&n=${c.code}`:imgDe(k,c))}
-  $('#pGrid').innerHTML=(g?'<div class="card" data-retour="1"><div class="t"><div class="n">← Retour</div></div></div>':'')+L.map((c,i)=>`<div class="card" data-i="${i}">${c.aucun?'<div class="slot"><div class="im">✕</div></div>':`<img loading="lazy" decoding="async" src="${vsrc(src(c),k==='voiture'?256:160)}" onload="this.classList.add('ok')" alt="">`}<div class="t"><div class="n" title="${c.nom}">${c.nom}</div>${c.variantes&&!g?`<div class="c">${c.variantes.length} variantes</div>`:''}</div></div>`).join('');
+  $('#pGrid').innerHTML=(g?'<div class="card" data-retour="1"><div class="t"><div class="n">← Retour</div></div></div>':'')+L.map((c,i)=>`<div class="card" data-i="${i}">${c.aucun?'<div class="slot"><div class="im">✕</div></div>':`<img loading="lazy" decoding="async" src="${E(vsrc(src(c),k==='voiture'?256:160))}" alt="">`}<div class="t"><div class="n" title="${E(c.nom)}">${E(c.nom)}</div>${c.variantes&&!g?`<div class="c">${c.variantes.length} variantes</div>`:''}</div></div>`).join('');
   PK.vue=L}
 $('#pQ').oninput=choixListe;
 $('#pX').onclick=()=>$('#pick').classList.remove('on');
@@ -916,7 +955,7 @@ $('#pGrid').onclick=e=>{
   const it=PK.vue[+c.dataset.i],k=PK.k;if(!it)return;
   if(it.variantes&&it.variantes.length>1&&!PK.groupe&&!it.blends){PK.groupe=it;$('#pQ').value='';choixListe();return}
   if(PK.groupe){TENUE[k]=PK.groupe.code;TNOM[k]=PK.groupe.nom+' · '+it.nom;TVAR[k]=it.code}
-  else{TENUE[k]=it.code;TNOM[k]=it.nom;delete TVAR[k];if(k==='voiture'){TNOM.voiture_f=it.fichier;TENUE.decal=0;delete TNOM.decal}if(k==='decal'){TNOM.decal=it.aucun?'':it.nom}}
+  else{TENUE[k]=it.code;TNOM[k]=it.nom;delete TVAR[k];if(k==='voiture'){TNOM.voiture_f=it.fichier;TENUE.decal=0;delete TNOM.decal;roueTenue(it.roue)}if(k==='decal'){TNOM.decal=it.aucun?'':it.nom}}
   $('#pick').classList.remove('on');tenueDessin()};
 $('#bTenue').onclick=async()=>{
   if(!TENUE.voiture)return;
@@ -931,7 +970,7 @@ $('#bTenue').onclick=async()=>{
 
 async function tenuesListe(){
   const L=await j('/api/tenues');window.TLIST=L;
-  $('#mes').innerHTML=L.length?'<div style="width:100%;color:var(--mut);font-size:12px">Mes tenues</div>'+L.map((t,i)=>`<span data-t="${i}">${t.nom.replace(/</g,'&lt;')}<i data-x="${i}" title="Supprimer">✕</i></span>`).join(''):'';
+  $('#mes').innerHTML=L.length?'<div style="width:100%;color:var(--mut);font-size:12px">Mes tenues</div>'+L.map((t,i)=>`<span data-t="${i}">${E(t.nom)}<i data-x="${i}" title="Supprimer">✕</i></span>`).join(''):'';
 }
 $('#mes').onclick=async e=>{
   const x=e.target.closest('[data-x]');
@@ -944,17 +983,23 @@ $('#bSauve').onclick=async()=>{
   if(!nom){toast('Donne un nom à la tenue.',3000);$('#tNom').focus();return}
   const r=await j('/api/tenue_save',{nom,tenue:TENUE,noms:TNOM,variantes:TVAR});toast(r.ok?'Tenue sauvée':(r.erreur||'Échec'),2500);tenuesListe()};
 /* image qui ne charge pas (miniature en cours d'écriture, serveur occupé) : un nouvel essai, puis la tuile reste propre avec son nom au lieu d'un vide qui clignote */
+document.addEventListener('load',e=>{const i=e.target;if(i&&i.tagName==='IMG'&&i.closest('.card'))i.classList.add('ok')},true);
 document.addEventListener('error',e=>{const i=e.target;if(!i||i.tagName!=='IMG'||!i.closest('.card'))return;
   if(!i.dataset.r){i.dataset.r='1';setTimeout(()=>{i.src=i.src+(i.src.includes('?')?'&':'?')+'r=1'},1500)}else i.classList.add('ok','ko')},true);
 ['#dEnvoi','#bSend','#bTenue'].forEach(s=>{const b=$(s);b.addEventListener('click',()=>{if(b.disabled)return;BB.rejouer(b,'bbSquish');BB.gerbe(b,18)})});
 $('#dImg').addEventListener('load',()=>BB.rejouer($('#dImg'),'bbPop'));
-/* 2026-12-12 : panneau Voitures : couleur + roues, topper, antenne (maquettes validées). Les choix restent d'une voiture à l'autre. */
+/* 2026-12-12 : panneau Voitures : couleur + roues, topper, antenne (maquettes validées).
+   2026-12-23 : le panneau suit la voiture. Une AUTRE voiture arrive avec SA roue (sinon OEM+) et tout le reste vide ; recliquer la même voiture garde ses choix. */
 const VCOUL={i:0,hex:'#1973ff'};
-/* choix des accessoires (null = rien / roue d'origine) ; listes lues une fois par catégorie */
-const ACC_DEF={roues:{nom:"D'origine (OEM+)",lab:'Roues'},toppers:{nom:'Aucun',lab:'Topper'},antennes:{nom:'Aucune',lab:'Antenne'}};
+/* choix des accessoires (null = rien / roue de base OEM+) ; listes lues une fois par catégorie */
+const ACC_DEF={roues:{nom:'OEM+',lab:'Roues'},toppers:{nom:'Aucun',lab:'Topper'},antennes:{nom:'Aucune',lab:'Antenne'}};
 const VACC={roues:{code:null,nom:ACC_DEF.roues.nom},toppers:{code:null,nom:ACC_DEF.toppers.nom},antennes:{code:null,nom:ACC_DEF.antennes.nom}};
-const ALISTE={};let ACAT=null;
-const OEM='OEM+ (wheel_oemplus_SF)',aImg=(k,code)=>'/balleimg?cat='+k+'&l='+encodeURIComponent(code);
+const ALISTE={};let ACAT=null,vVoiture=null;
+const nomRoue=code=>code?code.replace(/ \([^()]*\)$/,''):ACC_DEF.roues.nom;      /* « Nom (code) » -> « Nom » */
+function choixPourVoiture(c){if(vVoiture===c.code)return;vVoiture=c.code;
+  for(const k in DECAL)delete DECAL[k];                                          /* sinon l'ancien décal repartait avec un envoi de plusieurs voitures */
+  VCOUL.i=0;VCOUL.hex='#1973ff';VACC.roues={code:c.roue||null,nom:nomRoue(c.roue)};['toppers','antennes'].forEach(k=>VACC[k]={code:null,nom:ACC_DEF[k].nom})}
+const OEM='OEM+ (wheel_oemplus_SF)',aImg=(k,code)=>{const x=(ALISTE[k]||[]).find(y=>y.code===code);return '/balleimg?cat='+k+'&l='+encodeURIComponent(code)+(x&&x.iv?'&v='+encodeURIComponent(x.iv):'')+'&w=160'};
 const aVig=(k,code,cl)=>code||k==='roues'?`<img ${cl||''} src="${aImg(k,code||OEM)}" alt="">`:'<span class="aucun">✕</span>';
 function vCouleur(){if(VCOUL.i>=0)return PALETTE[VCOUL.i][1].map(lin);const h=VCOUL.hex;return [1,3,5].map(i=>lin(parseInt(h.substr(i,2),16)/255))}
 function vOptDessin(){
@@ -962,14 +1007,16 @@ function vOptDessin(){
     `<label class="libre ${VCOUL.i<0?'on':''}" title="Couleur libre" style="${VCOUL.i<0?'background-color:'+VCOUL.hex:''}"><span>${VCOUL.i<0?'':'+'}</span><input type="color" id="vLibre" value="${VCOUL.hex}"></label>`;
   $('#vCoulNom').textContent=VCOUL.i>=0?PALETTE[VCOUL.i][0]:'Couleur libre';
   document.querySelectorAll('#vAcc .ac').forEach(e=>{const k=e.dataset.k,a=VACC[k];e.title=ACC_DEF[k].lab+' : '+a.nom;
-    e.innerHTML=`<i>${ACC_DEF[k].lab}</i>${aVig(k,a.code)}<b>${a.nom.replace(/</g,'&lt;')}</b>`})}
+    e.innerHTML=`<i>${ACC_DEF[k].lab}</i>${aVig(k,a.code)}<b>${E(a.nom)}</b>`})}
 $('#vCoul').onclick=e=>{const b=e.target.closest('[data-vc]');if(!b)return;VCOUL.i=+b.dataset.vc;vOptDessin()};
 $('#vCoul').oninput=e=>{if(e.target.id!=='vLibre')return;VCOUL.i=-1;VCOUL.hex=e.target.value;const l=e.target.closest('.libre');l.classList.add('on');l.style.backgroundColor=VCOUL.hex;l.querySelector('span').textContent='';
   $('#vCoulNom').textContent='Couleur libre';document.querySelectorAll('#vCoul .sw2').forEach(x=>x.classList.remove('on'))};
 function rListe(){const k=ACAT;if(!k)return;const q=$('#rQ').value.trim().toLowerCase(),L=$('#rL'),cur=VACC[k].code;
   if(!ALISTE[k]){L.innerHTML='<div class="vide">Lecture de la liste…</div>';return}
-  const it=[{code:null,nom:ACC_DEF[k].nom}].concat(ALISTE[k]).filter(x=>!q||x.nom.toLowerCase().includes(q));
-  L.innerHTML=it.length?it.map(x=>`<div class="r ${x.code===cur?'on':''}" data-r="${x.code?encodeURIComponent(x.code):''}">${aVig(k,x.code,'loading="lazy" decoding="async"')}<span>${x.nom.replace(/</g,'&lt;')}</span></div>`).join(''):'<div class="vide">Rien ne correspond.</div>'}
+  const sa=k==='roues'?(CARS.find(x=>x.code===panCode)||{}).roue:null;            /* la roue de la voiture en tête de liste, puis OEM+, puis les autres */
+  const it=ALISTE[k].filter(x=>x.code===sa).concat({code:null,nom:ACC_DEF[k].nom},ALISTE[k].filter(x=>x.code!==sa)).filter(x=>!q||x.nom.toLowerCase().includes(q));
+  const vig=x=>x.code?`<img loading="lazy" decoding="async" src="/balleimg?cat=${k}&l=${encodeURIComponent(x.code)}${x.iv?'&v='+encodeURIComponent(x.iv):''}&w=160" alt="">`:aVig(k,null);
+  L.innerHTML=it.length?it.map(x=>`<div class="r ${x.code===cur?'on':''}" data-r="${x.code?encodeURIComponent(x.code):''}">${vig(x)}<span>${E(x.nom)}</span></div>`).join(''):'<div class="vide">Rien ne correspond.</div>'}
 function caseAcc(){return ACAT&&document.querySelector('#vAcc .ac[data-k="'+ACAT+'"]')}
 function rFermer(){$('#rPop').classList.remove('vu');document.querySelectorAll('#vAcc .ac').forEach(e=>e.classList.remove('ouv'))}
 /* au-dessus des cases s'il y a la place (la liste peut grandir une fois chargée : replacée après) ; aussi large que les 3 cases */
@@ -979,7 +1026,7 @@ $('#vAcc').onclick=async e=>{const c=e.target.closest('.ac');if(!c)return;const 
   if(P.classList.contains('vu')&&ACAT===k)return rFermer();
   rFermer();ACAT=k;$('#rQ').value='';$('#rQ').placeholder={roues:'Rechercher une roue…',toppers:'Rechercher un topper…',antennes:'Rechercher une antenne…'}[k];rListe();
   P.classList.add('vu');c.classList.add('ouv');rPlacer();$('#rQ').focus();
-  if(!ALISTE[k]){const l=await j('/api/balles?cat='+k);ALISTE[k]=(l||[]).filter(x=>x.code!==OEM).map(x=>({code:x.code,nom:x.nom||x.code})).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));if(ACAT===k){rListe();rPlacer()}}};
+  if(!ALISTE[k]){const l=LISTES[k]||await j('/api/balles?cat='+k);ALISTE[k]=(l||[]).filter(x=>x.code!==OEM).map(x=>({code:x.code,nom:x.nom||x.code,iv:x.iv})).sort((a,b)=>a.nom.localeCompare(b.nom,'fr'));if(ACAT===k){rListe();rPlacer()}}};
 $('#rQ').oninput=rListe;
 $('#rL').onclick=e=>{const r=e.target.closest('[data-r]');if(!r||!ACAT)return;const k=ACAT,code=r.dataset.r?decodeURIComponent(r.dataset.r):null;
   VACC[k].code=code;VACC[k].nom=code?((ALISTE[k]||[]).find(x=>x.code===code)||{nom:code}).nom:ACC_DEF[k].nom;const cs=caseAcc();rFermer();vOptDessin();if(cs)BB.rejouer(document.querySelector('#vAcc .ac[data-k="'+k+'"]'),'bbSquish')};
@@ -1006,6 +1053,81 @@ document.querySelectorAll('.onglet').forEach(b=>b.addEventListener('click',()=>{
 {const m=location.hash.slice(1),b=m&&document.querySelector('.onglet[data-m="'+m+'"]:not([hidden])');if(b)b.click()}
 /* trait d'onglet : posé sans glisser au démarrage, recalé si la fenêtre change de taille */
 BB.indic($('.onglet.on'),true);addEventListener('resize',()=>BB.indic($('.onglet.on'),true));
+</script>
+<script>
+/* ===== Effets « jus » (2026-12-22, maquette validée). Rien ne tourne au repos ; en mode jeu : ni flammes, ni ondes, ni confettis. ===== */
+(()=>{
+const calme=()=>document.body.classList.contains('bbJeu'),laCarte=()=>document.querySelector('#grid .card.sel'),
+  teinte=()=>{const c=laCarte();return c?getComputedStyle(c).getPropertyValue('--q').trim():'#ff8c19'};
+/* --- cadre de sélection qui glisse --- */
+const cad=document.createElement('div');cad.id='jCadre';
+function cadre(net){const g=$('#grid'),c=SEL.size===1?laCarte():null;document.body.classList.toggle('jCad',!!c);if(!c){cad.classList.remove('vu');return}
+  if(cad.parentNode!==g){g.appendChild(cad);net=true}
+  cad.style.setProperty('--jq',teinte());cad.classList.toggle('net',!!net||!cad.classList.contains('vu'));
+  cad.style.left=c.offsetLeft-2+'px';cad.style.top=c.offsetTop-2+'px';cad.style.width=c.offsetWidth+4+'px';cad.style.height=c.offsetHeight+4+'px';cad.classList.add('vu')}
+const marquer0=marquer;marquer=function(){marquer0();cadre()};
+const render0=render;render=function(){render0();cadre(true)};
+new ResizeObserver(()=>cadre(true)).observe($('#grid'));$('#taille').addEventListener('input',()=>cadre(true));
+/* flèches : tuile voisine ; Entrée : envoyer */
+document.addEventListener('keydown',e=>{
+  if(MODE==='tenue'||e.ctrlKey||e.altKey||e.metaKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)||document.querySelector('.modal.on,#rPop.vu'))return;
+  const L=[...document.querySelectorAll('#grid .card:not(.bb-sq)')];if(!L.length)return;
+  const n=getComputedStyle($('#grid')).gridTemplateColumns.split(' ').length,i=L.findIndex(c=>c.classList.contains('sel')),pas={ArrowRight:1,ArrowLeft:-1,ArrowDown:n,ArrowUp:-n}[e.key];
+  if(pas){e.preventDefault();if(document.activeElement)document.activeElement.blur();const k=i<0?0:i+pas;if(!L[k]){BB.flash(cad,'bute',320);return}
+    SEL=new Set([L[k].dataset.c]);marquer();footer();clearTimeout(cadre.t);cadre.t=setTimeout(panneau,e.repeat?160:0);L[k].scrollIntoView({block:'nearest'})}      /* touche maintenue : le panneau attend l'arrêt */
+  else if(e.key==='Enter'&&i>=0&&!e.repeat&&!estSon(MODE)&&!/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName)){e.preventDefault();$('#dEnvoi').click()}});
+/* --- image du panneau qui penche --- */
+const im=$('#dImg'),vit=document.createElement('div'),holo=document.createElement('div');vit.id='jVit';holo.id='jHolo';im.replaceWith(vit);vit.append(im,holo);
+vit.addEventListener('pointermove',e=>{const r=vit.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;vit.classList.add('suit');vit.style.transform=`rotateY(${(x-.5)*22}deg) rotateX(${(.5-y)*18}deg) scale(1.04)`;
+  vit.style.setProperty('--mx',x*100+'%');vit.style.setProperty('--my',y*100+'%');vit.style.setProperty('--ang',(x-.5)*60+'deg')});
+vit.addEventListener('pointerleave',()=>{vit.classList.remove('suit');vit.style.transform=''});
+/* --- envoi --- */
+const bE=$('#dEnvoi');let ENV=null,combo=0,tCombo=0;
+const DUREE=()=>{try{return Math.min(180,Math.max(4,+localStorage.getItem('rl_duree')||22))}catch(e){return 22}};
+function decolle(src){const b=$('#cPont'),a=laCarte()?.querySelector('img')||im;if(!a||!src||calme()||!b.classList.contains('ok'))return;
+  const r=a.getBoundingClientRect(),d=b.getBoundingClientRect();if(!r.width||!d.width)return;
+  const v=document.createElement('img');v.src=src;v.className='jVol';const t=Math.min(r.height,150),x0=r.left+r.width/2-t/2,y0=Math.max(0,Math.min(innerHeight-t,r.top+r.height/2-t/2)),x1=d.left+d.width/2-t/2,y1=d.top+d.height/2-t/2;
+  v.style.width=v.style.height=t+'px';document.body.appendChild(v);const D=720,t0=performance.now();let der=0;
+  const pas=n=>{const k=Math.min(1,Math.max(0,(n-t0)/D)),u=k*k*(3-2*k),x=x0+(x1-x0)*u,y=y0+(y1-y0)*u-Math.sin(Math.PI*k)*170,s=1-k*.8;v.style.transform=`translate(${x}px,${y}px) scale(${s}) rotate(${-k*24}deg)`;
+    if(n-der>24&&k<.97){der=n;const f=document.createElement('i'),z=46*s+Math.random()*16;f.className='jFl';f.style.cssText=`left:${x+t/2-z/2+Math.random()*14}px;top:${y+t/2-z/2+Math.random()*14}px;width:${z}px;height:${z}px`;document.body.appendChild(f);
+      f.animate([{transform:'scale(1)',opacity:.95},{transform:'translate(26px,14px) scale(.1)',opacity:0}],{duration:420,easing:'ease-out'}).onfinish=()=>f.remove()}
+    if(k<1)requestAnimationFrame(pas);else{v.remove();BB.flash(b,'jRecu',560);BB.gerbe(b,14)}};requestAnimationFrame(pas)}
+/* retient ce qui part (nom, image) ; la carte « PRÊTE ! » ne s'affiche que si Blender a vraiment répondu oui */
+function depart(tenue){const n=tenue?1:SEL.size,c=CARS.find(x=>x.code===[...SEL][0]),i=tenue?$('#slots .slot[data-k="voiture"] img'):laCarte()?.querySelector('img');
+  const src=i?i.currentSrc||i.src:'';ENV={t:performance.now(),code:tenue?null:[...SEL][0],mode:MODE,src,q:tenue?'#ff8c19':teinte(),
+    titre:tenue||MODE==='voitures'&&n===1?'PRÊTE !':n>1||MODE==='roues'?'PRÊTES !':MODE==='toppers'?'PRÊT !':'PRÊTE !',texte:tenue?'Ta tenue est dans Blender':n>1?n+' éléments sont dans Blender':(c?c.nom||c.code:'')+(MODE==='roues'?' sont dans Blender':' est dans Blender')};
+  if(!tenue)decolle(src)}
+bE.addEventListener('click',()=>{if(!bE.disabled&&SEL.size&&!estSon(MODE)&&MODE!=='tenue')depart()},true);
+$('#bTenue').addEventListener('click',()=>{if(!$('#bTenue').disabled)depart(true)},true);
+const but=document.createElement('div');but.id='jBut';document.body.appendChild(but);
+function arrivee(){const v=ENV;ENV=null;if(!v)return;const n=performance.now();combo=n-tCombo<60000?combo+1:1;tCombo=n;
+  but.className='vu';but.style.setProperty('--jq',v.q);but.innerHTML=(calme()?'':'<i class="on"></i><i class="on"></i>')+'<div class="ca"><img alt=""><div><b></b><span></span></div></div>';
+  const I=but.querySelector('img');if(v.src)I.src=v.src;else I.remove();but.querySelector('b').textContent=v.titre;but.querySelector('span').textContent=v.texte;
+  if(combo>1){const x=document.createElement('div');x.className='cb';x.textContent='×'+combo;but.querySelector('.ca').appendChild(x)}
+  BB.gerbe(but.querySelector('.ca'),46,[v.q,'#fff','#ffd24a','#ff8c19']);clearTimeout(but.t);clearTimeout(but.t2);but.t=setTimeout(()=>{but.classList.add('fin');but.t2=setTimeout(()=>but.className='',300)},1900)}
+/* réponse de l'appli à un envoi : parti tout de suite -> carte ; construction lancée -> jauge ; refus -> rien */
+const ENVOIS=['/api/send','/api/send_tenue','/api/send_balles'];
+window.fetch=(f=>async(u,o)=>{const r=await f(u,o);if(ENVOIS.includes(u)&&ENV){const v=ENV;r.clone().json().then(d=>{if(ENV!==v)return;const parti=(d.envoyees||d.envoye||[]).length;
+  if(d.ok&&d.export_lance)v.tache=true;else if(d.ok&&parti&&!(d.a_exporter||[]).length)setTimeout(()=>{if(ENV===v)arrivee()},Math.max(0,760-(performance.now()-v.t)));else ENV=null}).catch(()=>{ENV=null})}return r})(window.fetch.bind(window));
+function jauge(){const v=ENV,ici=v&&v.tache&&JOB.running&&panCode===v.code&&MODE===v.mode&&SEL.size===1;
+  if(ici){if(!bE.querySelector('.jT')){bE.innerHTML='<span class="jJ"></span><span class="jT"></span>'}bE.classList.add('jauge');
+    const s=(performance.now()-v.t)/1000,fin=/^Envoi/.test(JOB.etape||''),p=fin?.97:.93*(1-Math.exp(-1.9*s/DUREE()));bE.style.setProperty('--v',Math.max(p,JOB.total>1?Math.min(.93,JOB.done/JOB.total):0).toFixed(3));   /* estimation : durée du dernier envoi */
+    bE.querySelector('.jT').textContent=(JOB.etape||'Préparation').split(' : ')[0]+'…'}
+  else if(bE.classList.contains('jauge')){bE.classList.remove('jauge');bE.style.removeProperty('--v');if(bE.querySelector('.jT'))bE.textContent=estSon(MODE)?'Enregistrer en .wav':'Envoyer dans Blender'}}
+const poll0=poll;poll=async function(){await poll0();const v=ENV;
+  if(v&&v.tache){if(JOB.running)v.vu=true;else if(v.vu||JOB.fin){const L=(JOB.log||[]).filter(l=>l.startsWith('[envoi]')),bon=JOB.fin==='ok'&&L.some(l=>/^\[envoi\] [1-9]\d* envoy|: ok$/.test(l));
+    if(bon){try{localStorage.setItem('rl_duree',((performance.now()-v.t)/1000).toFixed(1))}catch(e){}arrivee()}else{ENV=null;const m=L.find(l=>/erreur|ERREUR|ne répond pas/.test(l));if(m)toast('Échec de l\'envoi — '+m.replace(/^\[envoi\]\s*(ERREUR : )?/,''),8000)}}}
+  jauge()};
+/* --- panneau redessiné : reflet selon la rareté, jauge remise si c'est l'objet en cours --- */
+const panneau0=panneau;panneau=async function(){const r=panneau0();const c=CARS.find(x=>x.code===[...SEL][0]);vit.classList.toggle('riche',!!c&&['BlackMarket','Exotic','Import','Limited','Premium'].includes(c.qualite));jauge();await r;jauge()};
+/* --- peinture qui éclabousse --- */
+const pe=document.createElement('div');pe.id='jPe';$('#drawer').prepend(pe);
+function eclabousse(x,y,c){const D=$('#drawer'),r=D.getBoundingClientRect();document.body.classList.add('jCo');D.style.setProperty('--pc',c);
+  for(let i=0;i<(calme()?1:9);i++){const d=i?30+Math.random()*90:620,a=Math.random()*6.3,e=i?60+Math.random()*130:0,p=document.createElement('i');
+    p.style.cssText=`background:${c};width:${d}px;height:${d}px;left:${x-r.left-d/2+Math.cos(a)*e}px;top:${y-r.top-d/2+Math.sin(a)*e}px;animation-delay:${i?Math.random()*90:0}ms`;pe.appendChild(p);p.addEventListener('animationend',()=>p.remove())}}
+$('#vCoul').addEventListener('click',e=>{const b=e.target.closest('[data-vc]');if(!b)return;const r=b.getBoundingClientRect();eclabousse(r.left+r.width/2,r.top+r.height/2,getComputedStyle(b).backgroundColor);setTimeout(()=>BB.rejouer(document.querySelector('#vCoul .sw2.on'),'bbSquish'),0)},true);
+$('#vCoul').addEventListener('change',e=>{if(e.target.id!=='vLibre')return;const r=e.target.closest('.libre').getBoundingClientRect();eclabousse(r.left+r.width/2,r.top+r.height/2,e.target.value)});
+})();
 </script>
 </body>
 </html>
