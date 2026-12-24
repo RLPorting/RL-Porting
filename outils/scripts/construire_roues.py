@@ -529,7 +529,7 @@ def maillage_roue(nom, P, W, F, nmat, coupes, deja_droitier=False, uv2=None, vc=
     # (8th Gear : blocs extérieurs = jante, CustomColor brun ; le découpage au rayon les peignait en accent cyan du pneu)
     if coupes and not decale and ilot_pneu is None and (SANS_COUPE_RAYON or SANS_COUPE_ROUE[0]): coupes = set()
     for w0, w1, w2, mi, aux, sg in F:
-        ws = [W[w0], W[w1], W[w2]] if deja_droitier else [W[w2], W[w1], W[w0]]
+        ws = [W[w2], W[w1], W[w0]] if deja_droitier else [W[w0], W[w1], W[w2]]          # faces tournées vers l'extérieur (2026-12-24 : OEM+, Revenant et Ball-Life Holographic étaient à l'envers)
         try: f = bm.faces.new([vv[w[0]] for w in ws])
         except ValueError: continue
         mi = min(mi, max(nmat - 1, 0)); role = "plein"; du = dv = 0.0
@@ -542,7 +542,7 @@ def maillage_roue(nom, P, W, F, nmat, coupes, deja_droitier=False, uv2=None, vc=
         key = (mi, role)
         if key not in slots: slots.append(key)
         f.material_index = slots.index(key)
-        wi = [w0, w1, w2] if deja_droitier else [w2, w1, w0]
+        wi = [w2, w1, w0] if deja_droitier else [w0, w1, w2]
         for loop, w, k_ in zip(f.loops, ws, wi):
             loop[uvl].uv = (w[2] - du, 1.0 - (w[3] - dv))
             if uvl2 is not None and k_ < len(uv2): loop[uvl2].uv = (uv2[k_][0], 1.0 - uv2[k_][1])

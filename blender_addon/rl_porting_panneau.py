@@ -57,7 +57,7 @@ def voiture(context):
             return Voiture([rig] + [x for x in rig.children_recursive if cols & set(x.users_collection)], next(iter(rig.users_collection), None))
         for c in o.users_collection:            # ancienne voiture, sans ce squelette
             objets = list(c.all_objects)
-            if sum(x.type == "MESH" and x.name.startswith("Roue_") for x in objets) == 4:
+            if sum(x.type == "MESH" and x.name.startswith("Roue_") for x in objets) in (3, 4):
                 return Voiture(objets, c)
     return None
 

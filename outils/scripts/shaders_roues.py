@@ -226,11 +226,12 @@ def pieces(pkg, upk, produit):
     """([(fichier du modèle, matrice, os d'accroche, matières)], tournée à gauche ?) de la roue avant DROITE, d'après sa fiche dans le jeu ; ([], False) si illisible"""
     p = _ouvre(upk); L = [e for e in p.exports if e["classe"] == "ProductAsset_Wheel_TA"]; produit = os.environ.get("RL_PRODUIT") or _table("produits.json").get(pkg.lower()) or produit; c = [(produit or "").split(".")[-1].lower(), re.sub(r"_sf$", "", pkg.lower())]
     e = next((e for n in c for e in L if n and e["nom"].lower() == n), None) or (L[0] if len(L) == 1 else None)
-    if e is None: return [], False
+    if e is None: return [], False, None
+    d_ = lire(p, e["i"] + 1); cotes = [float(d_.get("MeshRadius") or 16.0), float(d_.get("MeshWidth") or 15.0)]      # 16 / 15 : valeurs d'usine du jeu (Default__ProductAsset_Wheel_TA)
     g = lire(p, lire(p, e["i"] + 1).get("Generator")); s = next((lire(p, g[k]) for k in (("BackRight", "FrontRight") if pkg.lower() in ARRIERE else ("FrontRight", "BackRight")) if g.get(k)), {})
     def modele(d): i = d.get("SkeletalMesh") or d.get("StaticMesh"); return (i, ("SkeletalMesh3", ".psk") if d.get("SkeletalMesh") else ("StaticMesh3", ".pskx")) if isinstance(i, int) and i > 0 else (None, None)
     i, sorte = modele(s)
-    if not i: return [], False
+    if not i: return [], False, cotes
     G = lire(p, (g.get("Wheels") or [g.get("FrontLeft")])[0]); tourne = bool(G.get("Rotation") and abs(G["Rotation"][1]) == 32768 and min(G.get("Scale3D") or (1,)) > 0)      # côté gauche : le jeu tourne environ 140 roues d'un demi-tour (texte lisible), et met les autres en miroir
     # échelle négative dans la fiche = roue mise en miroir : on garde le modèle tel qu'il est dessiné, comme sur la miniature (157 roues vérifiées des deux côtés) . cotes.json : celles à tourner d'un demi-tour
     r_ = s.get("Rotation") or (0, 0, 0); s = dict(s, Scale3D=[abs(a) for a in s.get("Scale3D") or (1, 1, 1)], Rotation=(r_[0], 32768 if dos(pkg) else 0, r_[2]))
@@ -249,7 +250,7 @@ def pieces(pkg, upk, produit):
     for n in PLUS.get(pkg.lower(), ()):
         j = next((e["i"] + 1 for e in p.exports if e["classe"] == "SkeletalMesh" and e["nom"] == n), None)
         if j: R.append((f(j, ("SkeletalMesh3", ".psk")), (base, np.eye(4)), "", (_emplacements(p, j), []), None))
-    return R, tourne
+    return R, tourne, cotes
 
 
 def assembler(nom, pdir, upk, L, connues, ech):
@@ -340,10 +341,11 @@ def construire(pkg, nom, pdir, upk, produit, commun, dossier_tex, image, ech, se
     types = None
     with zipfile.ZipFile(ZIP) as z:
         if "types.json" in z.namelist(): types = json.loads(z.read("types.json").decode("utf-8"))
-    L, tourne = pieces(pkg, upk, produit); fiche = bool(L)
+    L, tourne, cotes = pieces(pkg, upk, produit); fiche = bool(L)
     if not L or not os.path.isfile(_fichier(pdir, L[0][0])): L = [(os.path.relpath(secours, pdir), np.eye(4), None, ([], []), None)]; fiche = False
     me, noms, uv2, vc, laisse = assembler(nom, pdir, upk, L, R_, ech)
     if tourne: me["rl_tourne"] = 1
+    if cotes: me["rl_cotes"] = cotes                               # MeshRadius, MeshWidth : l'addon en tire la taille de la roue sur chaque voiture (2026-12-24)
     T = Textures(pdir, dossier_tex, image, commun, types)
     for k, nj in enumerate(noms):
         r = R_[nj]; IM = {s: T.lire(t if t.get("ou") or "unie" in t or t["nom"] == "TYPES" else dict(t, unie=neutre(t["nom"]))) for s, t in r["textures"]}; sans = [t["nom"] for s, t in r["textures"] if IM[s] is None]
@@ -352,7 +354,7 @@ def construire(pkg, nom, pdir, upk, produit, commun, dossier_tex, image, ech, se
         nm = "RL %s %d" % (pkg, k)
         m, E, gn = J.matiere(nm, nm + " | Roue" + (" %d" % (k + 1) if k else ""), tr, IM, {s: t.get("param", "") for s, t in r["textures"]}, uv2=uv2, couleurs=vc, alpha=r["alpha"], defauts=df, peinture=None, inutiles=r.get("inutiles", ()))
         if E.manque: raise LookupError("entrées inconnues : " + ", ".join(sorted(map(str, E.manque))))
-        m.use_backface_culling = not r["deux"]; m["rl_mat"] = nj
+        m.use_backface_culling = not r["deux"] and r["melange"] in ("BLEND_Translucent", "BLEND_Additive"); m["rl_mat"] = nj      # visible des deux côtés, comme les voitures (2026-12-24)
         if r["melange"] in ("BLEND_Translucent", "BLEND_Additive"): m.surface_render_method = "BLENDED"
         panneau_pneu(gn.node_tree); me.materials.append(m)
     for x in bpy.data.images:

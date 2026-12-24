@@ -38,6 +38,8 @@ def variante(nom, tier, tex_dir):
     if tier:
         cand = re.sub(r"(?i)t1", "T%d" % tier, nom, count=1)
         if cand != nom and os.path.exists(os.path.join(tex_dir, cand + ".tga")): return cand
+        cand = re.sub(r"(?i)(tier_0?)\d", lambda m: m.group(1) + str(tier), nom, count=1)          # 2026-12-24 : Mudcat (« …_Tier_03_D » -> « …_Tier_01_D »)
+        if cand != nom and os.path.exists(os.path.join(tex_dir, cand + ".tga")): return cand
     return nom
 
 def charger(tex_dir, nom, taille):
@@ -84,7 +86,10 @@ def trier(cands, pkg):
     cle = re.sub(r"(?i)^skin_", "", pkg.lower().replace("_sf", ""))
     # 2026-12-06 : un MIC dont le « Skin » est la BlankSkin de la voiture = sa matière de base (Body_Backfire_MIC à côté de StreetRat_Flames_MIC,
     # MIC_Skin_GreyCar_A à côté de Livery02) : en dernier, sinon il passait pour un repeint (Flames = voiture entière) ou une forme
-    base = lambda c: "blankskin" in (c[1]["tex"].get("Skin") or "").lower()
+    # 2026-12-24 : même chose quand la matière de base a un autre nom (Komodo et Mudcat : « Melon_Blank_Skin… », Masamune : « NeoTokyo_Body_Mask ») :
+    # c'est le parent du MIC du skin, et elle ne porte pas le nom du skin. Avant : « Stripes » repeignait toute la voiture
+    parents = {c[1].get("parent", "").lower() for c in cands if cle in c[0].lower()}
+    base = lambda c: "blankskin" in (c[1]["tex"].get("Skin") or "").lower() or (c[0].lower() in parents and cle not in c[0].lower())
     cands.sort(key=lambda c: (candidat(c[1]), base(c), candidat(c[1]) == 1 and cle not in c[0].lower()))
     return cands
 
@@ -165,6 +170,14 @@ def dessin(trouve, nom_mic, pkg, tex_dir, tier, taille, n):
     S = charger(tex_dir, variante(t["Skin"], tier, tex_dir), taille)
     if S is None: return None, None, "texture skin absente"
     a = S.getchannel("A")
+    # 2026-12-24 : livrée complète rangée dans « Diffuse » (NASCAR : FedEx, Bass Pro, NAPA…), le « Skin » n'étant que la BlankSkin de la voiture. Avant : voiture
+    # d'une seule couleur, ou « apparence de base » et décal masqué. L'alpha de cette image est l'ombrage du jeu, pas un découpage -> opaque (sauf McQueen, inchangée)
+    if "blankskin" in t["Skin"].lower() and t.get("Diffuse", "").lower().startswith("skin_"):
+        D = charger(tex_dir, variante(t["Diffuse"], tier, tex_dir), taille)
+        if D is not None:
+            e, eD = a.getextrema(), D.getchannel("A").getextrema()
+            if not (pkg.lower().replace("_sf", "") in nom_mic.lower() and e[1] - e[0] < 10 and eD[1] - eD[0] >= 10): D.putalpha(255)
+            return D, "image", None
     if a.getextrema()[1] - a.getextrema()[0] < 10:          # alpha plein : repeint de carrosserie, pas un dessin...
         # ... sauf si c'est le MIC propre au skin et que son dessin est dans « Diffuse » (McQueen : Rust-eze, Cruisin, Dinoco)
         propre = pkg.lower().replace("_sf", "") in nom_mic.lower()

@@ -133,6 +133,9 @@ def communs_shaders(code):
         with zipfile.ZipFile(f) as z:
             if code.lower() + ".json" not in z.namelist(): return
             noms = json.loads(z.read("communs.json").decode("utf-8"))
+        g = BASE + r"\scripts\shaders_pieces.zip"                # pièces accrochées à cette voiture (2026-12-24)
+        if os.path.isfile(g):
+            with zipfile.ZipFile(g) as z: noms = noms + [n for n in json.loads(z.read("communs.json").decode("utf-8")).get("body_%s_sf" % code.lower(), []) if n not in noms]
         import preparer_commun
         if preparer_commun.manquantes(noms):
             print("[etape] Textures communes du jeu (une seule fois)", flush=True)
@@ -167,7 +170,7 @@ def traiter(r):
     try:
         ancien = False
         if "--si-ancien" in sys.argv and os.path.exists(blend):          # refaire si le .blend est plus vieux que les scripts de construction
-            ref = max(os.path.getmtime(os.path.join(BASE, "scripts", s)) for s in ("construire_voiture.py", "rl_voiture_auto.py", "shaders_jeu.py", "shaders_voitures.zip") if os.path.isfile(os.path.join(BASE, "scripts", s)))
+            ref = max(os.path.getmtime(os.path.join(BASE, "scripts", s)) for s in ("construire_voiture.py", "rl_voiture_auto.py", "shaders_jeu.py", "shaders_voitures.zip", "pieces_voiture.py", "shaders_pieces.zip") if os.path.isfile(os.path.join(BASE, "scripts", s)))
             ancien = os.path.getmtime(blend) < ref
         if os.path.exists(blend) and not force and not ancien: st["etat"] = "deja fait"
         else:

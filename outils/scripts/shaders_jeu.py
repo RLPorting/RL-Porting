@@ -788,7 +788,9 @@ def poser(body, noms, code, chemin_psk, exp, commun, dossier_tex, image, arm=Non
             if gv: gv.name = "ancien " + gnom                       # le nouveau groupe prend son nom exact (sinon « .001 »)
             m, E, gn = matiere(an, gnom, tr, IM, {k: t.get("param", "") for k, t in r["textures"]}, uv2=uv2, couleurs=vc, alpha=r["alpha"], defauts=df, peinture=PE, inutiles=(*inut, *(("Couleur garniture",) if carb and not peinte else ())), emplacement=avait, clarte=float(r.get("clarte", 1.0)), carbone=carb)
             if E.manque: raise RuntimeError("entrées inconnues : " + ", ".join(sorted(map(str, E.manque))))
-            m.use_backface_culling = not r["deux"]; m["rl_mat"] = nom.lower()
+            # tôles visibles des deux côtés (2026-12-24, sa demande : l'avant de la Breakout X était transparent vu de la roue) ; le jeu cache les faces de dos, on ne le garde
+            # que pour les matières mélangées (vitres). Contrôlé sur les 213 voitures : rien ne change vu de l'extérieur.
+            m.use_backface_culling = not r["deux"] and r["melange"] in ("BLEND_Translucent", "BLEND_Additive"); m["rl_mat"] = nom.lower()
             if r["melange"] == "BLEND_Translucent": m.surface_render_method = "BLENDED"
             if "Force boost" in gn.inputs and arm is not None and brancher: brancher(m.node_tree, gn, arm, an); case_lumieres(gn, case)
             if AJ.get("decal"):                                      # livrée d'origine dans l'emplacement de décal : « Décal (0/1) » à 0 pour l'enlever

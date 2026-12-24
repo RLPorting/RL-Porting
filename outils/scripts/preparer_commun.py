@@ -70,8 +70,26 @@ def textures(noms):
     with Seul(): return _textures(noms)
 
 
+JEU = {"Flow_03", "T_Tile_GrillGrid00_D"}      # rangées dans TAGame.upk : flammes de l'Emperor II: Scorched, grille du Harbinger GXT (2026-12-24)
+
+
+def _du_jeu(noms):
+    """images rangées dans TAGame.upk : paquet ouvert une seule fois, images mises avec les communes, puis paquet effacé (170 Mo)"""
+    import shutil
+    d = os.path.join(DEC, "TAGame.upk"); e = os.path.join(EXP, "TAGame"); s = os.path.join(EXP, "Startup", "Texture2D"); os.makedirs(s, exist_ok=True)
+    subprocess.run([sys.executable, "-I", os.path.join(BASE, "scripts", "unpack_rl.py"), "TAGame.upk"], env=dict(os.environ, RL_OUT=DEC, RL_COOKED=COOKED, RL_TOOLS=BASE), creationflags=BELOW)
+    for n in noms:
+        subprocess.run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", "TAGame.upk", n, "Texture2D"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW)
+        f = os.path.join(e, "Texture2D", n + ".tga")
+        if os.path.isfile(f): os.replace(f, os.path.join(s, n + ".tga"))
+    if os.path.isfile(d): os.remove(d)
+    shutil.rmtree(e, ignore_errors=True)
+
+
 def _textures(noms):
     noms = manquantes(noms)
+    if not noms: return 0
+    if JEU & set(noms): dechiffrer(); _du_jeu([n for n in noms if n in JEU]); noms = manquantes(noms)
     if not noms: return 0
     dechiffrer()
     subprocess.run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", *["-obj=" + n for n in noms], "Startup.upk"],

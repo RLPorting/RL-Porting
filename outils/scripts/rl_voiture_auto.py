@@ -114,17 +114,19 @@ def mesh_depuis_psk(nom, P, W, F, nmat, miroir=False, mat_faces=None):
     me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
     return me
 
-def positions_roues(bones):
-    """position monde (cm UE) de chaque os *_WheelTranslation_jnt, parents compris : root_jnt n'est pas toujours a l'origine
-    (2026-12-23 : NASCAR Toyota Camry, roues 21 cm trop en avant ; Thrice et Keanu, quelques cm trop bas)."""
+def positions_roues(bones, ancienne=False):
+    """position monde (cm UE) de l'attache de chaque roue, parents compris : root_jnt n'est pas toujours a l'origine
+    (2026-12-23 : NASCAR Toyota Camry, roues 21 cm trop en avant ; Thrice et Keanu, quelques cm trop bas).
+    Attache = os *_Disc_jnt, comme le jeu (valeur d'usine de ProductAsset_Body_TA : LeftWheel / RightWheel). Corrigé le 2026-12-24 : c'était
+    *_WheelTranslation_jnt, 1 à 14 cm du jeu trop à l'intérieur (213 voitures comparées à leur miniature officielle : écart restant nul, à un pixel près)."""
     from mathutils import Matrix, Quaternion
     out, monde = {}, []
     for k, (nm, par, q, p) in enumerate(bones):
         r = Quaternion((q[3], q[0], q[1], q[2]))
         loc = Matrix.Translation(p) @ (r if k == 0 else r.conjugated()).to_matrix().to_4x4()          # convention PSK : rotations des os enfants inversees
         monde.append(loc if k == 0 else monde[par] @ loc)
-        m = re.match(r"(FL|FR|BL|BR)_WheelTranslation_jnt", nm)
-        if m:
+        m = re.match(r"(FL|FR|BL|BR)_(Disc|WheelTranslation)_jnt$", nm)
+        if m and (m.group(2) == "WheelTranslation" if ancienne else m.group(2) == "Disc" or m.group(1) not in out):      # sans os de disque : l'ancienne attache
             t = tuple(monde[k].translation)
             out[m.group(1)] = p if max(abs(u - v) for u, v in zip(t, p)) < 0.02 else t               # deja bon : la valeur du jeu, au bit pres
     return out
@@ -973,7 +975,9 @@ def poser_roue_validee(roues, blend, dossier_tex):
 
 # ------------------------------------------------------------------ roues dégagées des freins (2026-11-24)
 def degager_freins(body, roues, marge=0.005):
-    """Le décalage latéral du jeu (WheelMeshOffsetSide) manque dans le paquet de certaines voitures (Breakout, Ripper, Takumi, Esper, Defender…) :
+    """Depuis le 2026-12-24, ne place plus les roues (la vraie attache, l'os du disque, laisse d'elle-même la place au frein) : retrouve seulement leur ancienne
+    place, dont le rig tire le braquage maximal de chaque voiture (construire_voiture : « rl_recul »).
+    Le décalage latéral du jeu (WheelMeshOffsetSide) manque dans le paquet de certaines voitures (Breakout, Ripper, Takumi, Esper, Defender…) :
     la roue, centrée sur l'os d'essieu, rentre dans le disque de frein. Si le disque (groupe RL_Freins) dépasse du moyeu de la roue,
     la roue est poussée vers l'extérieur juste assez (marge 0,5 cm du jeu). Les voitures déjà bonnes ne bougent pas. -> {roue : cm du jeu}"""
     depart = {o.name: o.location.y for o in roues}

@@ -471,7 +471,7 @@ def poser_roues(nom, blend):
     if not os.path.isfile(blend):
         return {"ok": False, "erreur": "roues introuvables"}
     roues = [o for o in col.all_objects if o.type == "MESH" and o.name.startswith("Roue_")]
-    if len(roues) != 4:
+    if len(roues) not in (3, 4):                        # 3 : Psyclops
         return {"ok": False, "erreur": "cette voiture n'a pas 4 roues"}
     avant_img = set(bpy.data.images.keys())
     avant_grp = set(bpy.data.node_groups.keys())
@@ -489,10 +489,14 @@ def poser_roues(nom, blend):
     # « y moyen du matériau 0 », qui donnait le même résultat sur les roues testées mais dépendait de l'ordre des matériaux).
     from mathutils import Matrix, Vector
     bpy.context.view_layer.update()
-    ctr = sum((r.matrix_world.translation for r in roues), Vector()) / 4
+    ctr = sum((r.matrix_world.translation for r in roues), Vector()) / len(roues)
     for o in roues:
         s = -1.0 if (o.matrix_world.inverted() @ ctr).y > 0 else 1.0
-        ref = bord_exterieur_pneu(o, s)                 # bord extérieur du pneu d'origine : la nouvelle roue s'y cale
+        # Règle du jeu (2026-12-24, valeurs lues dans TAGame) : la roue est posée par son origine sur l'os du disque + WheelMeshOffsetSide ; rayon = celui
+        # demandé par la voiture / MeshRadius de la roue, largeur = celle de la voiture / MeshWidth de la roue. Les voitures fabriquées avant (sans « rl_cotes »)
+        # gardent l'ancien calage sur le bord extérieur du pneu.
+        jeu = o.get("rl_cotes")
+        ref = None if jeu is not None else bord_exterieur_pneu(o, s)
         neuf = me0.copy(); neuf.name = "Roue_" + o.name[5:]
         if s > 0 and neuf.get("rl_tourne"): neuf.transform(Matrix.Rotation(3.141592653589793, 4, "Z"))      # le jeu tourne cette roue à gauche au lieu de la mettre en miroir : texte lisible des deux côtés (2026-12-23)
         elif s > 0:
@@ -507,13 +511,18 @@ def poser_roues(nom, blend):
         e_neuf = float(neuf["rl_bord"]) if "rl_bord" in neuf else _bord_ext_maillage(neuf, s)      # mesuré à la construction, sans les pièces attachées (2026-12-23)
         if ref is not None and e_neuf is not None:
             neuf.transform(Matrix.Translation((0.0, s * (ref - e_neuf), 0.0)))
+        if jeu is not None:
+            c = [float(v) for v in me0.get("rl_cotes") or (16.0, 15.0)]; kr, kl = float(jeu[0]) / c[0], float(jeu[1]) / c[1]
+            o.scale = (o.scale.x * kr, o.scale.y * kl, o.scale.z * kr); o["rl_cotes"] = c
+            for md in o.modifiers:                      # roues jumelles (Battle Bus, Tumbler) : l'écart entre les deux ne change pas
+                if md.type == "ARRAY": md.constant_offset_displace[1] /= kl
         ancien = o.data
         o.data = neuf
         if ancien.users == 0:
             bpy.data.meshes.remove(ancien)
     bpy.data.objects.remove(modele, do_unlink=True)
     neutraliser_roues([bpy.data.materials[k] for k in bpy.data.materials.keys() if k.startswith("RL wheel_")])
-    r = {"ok": True, "roues": 4}
+    r = {"ok": True, "roues": len(roues)}
     try:                                                # le nouveau pneu n'a pas la même place dans les ailes (2026-12-03)
         rv = _rig_a_jour()
         if rv is not None: r["ecrasement_max"] = rv.recalculer_ecrasement(col)
@@ -526,7 +535,7 @@ def _voiture_selectionnee():
     for o in [bpy.context.view_layer.objects.active] + list(bpy.context.selected_objects):
         if o is None: continue
         for c in o.users_collection:
-            if c.name in bpy.context.scene.collection.children and sum(1 for x in c.all_objects if x.type == "MESH" and x.name.startswith("Roue_")) == 4:
+            if c.name in bpy.context.scene.collection.children and sum(1 for x in c.all_objects if x.type == "MESH" and x.name.startswith("Roue_")) in (3, 4):
                 return c
     return None
 

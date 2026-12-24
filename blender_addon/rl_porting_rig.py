@@ -2037,6 +2037,10 @@ def _braquage_max(corps, lado, pos):
             return 25.0
         limite = float(abs(zone[:, 1]).max())                 # demi-largeur de la caisse devant la roue
         yc = abs(p.y)
+        if o.get("rl_recul") is not None:
+            # roues au ras de l'aile, comme dans le jeu, depuis le 2026-12-24 : l'angle se calcule toujours à leur ancienne place (notée à la fabrication),
+            # avec la largeur de la roue de base, pour que chaque voiture tourne aussi court qu'avant
+            yc = abs(o.matrix_world.translation.y) - float(o["rl_recul"]); hy = 0.4475 * hx
         for a in range(38, 14, -1):
             t = math.radians(a)
             if yc + hy * math.cos(t) + hx * math.sin(t) <= max(limite, yc + hy) + 0.03:

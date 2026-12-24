@@ -8,13 +8,13 @@
   "epic_appname": "rocketleague",
   "sous_dossier": "TAGame\\CookedPCConsole",
   "chemins": [
-   "C:\\Program Files\\Epic Games\rocketleague",
-   "C:\\Program Files (x86)\\Steam\\steamapps\\common\rocketleague"
+   "C:\\Program Files\\Epic Games\\rocketleague",
+   "C:\\Program Files (x86)\\Steam\\steamapps\\common\\rocketleague"
   ],
   "chemins_par_lecteur": [
-   "{L}:\\Epic Games\rocketleague",
-   "{L}:\\SteamLibrary\\steamapps\\common\rocketleague",
-   "{L}:\\Program Files\\Epic Games\rocketleague"
+   "{L}:\\Epic Games\\rocketleague",
+   "{L}:\\SteamLibrary\\steamapps\\common\\rocketleague",
+   "{L}:\\Program Files\\Epic Games\\rocketleague"
   ]
  },
  "categories": {

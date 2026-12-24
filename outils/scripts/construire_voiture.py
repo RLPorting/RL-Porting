@@ -199,7 +199,7 @@ rapport["peinture_bleue"] = bleu_octane_par_defaut(me, CODE)
 
 # ---------------- roues OEM+ ----------------
 pos = positions_roues(bones); rapport["roues"] = sorted(pos)
-if len(pos) == 4 and os.path.isdir(WHEEL_EXPORT):
+if len(pos) >= 3 and os.path.isdir(WHEEL_EXPORT):          # 3 : Psyclops, une seule roue à l'avant (2026-12-24)
     wp = os.path.join(WHEEL_EXPORT, "StaticMesh3", "SM_wheel_rl204.pskx")
     Pw, Ww, Fw, _, _ = lire_psk(wp)
     Rmax = max(((x * x + z * z) ** 0.5) for x, y, z in Pw)
@@ -215,6 +215,9 @@ if len(pos) == 4 and os.path.isdir(WHEEL_EXPORT):
                 pr = {n: v for n, t, v in pk.props(e)}
                 for cle, nom_ax in (("FrontAxle", "avant"), ("BackAxle", "arriere")):
                     if isinstance(pr.get(cle), list): axes[nom_ax] = {n: v for n, t, v in pr[cle]}
+                for x_ in pk.tableau(e, "AdditionalAxles"):          # roues jumelles (Battle Bus, Tumbler) : essieu en plus sur les mêmes disques
+                    os_ = {n: v for n, t, v in x_.get("LeftWheel") or []}.get("BoneName", "")
+                    if os_[:2] in ("FL", "BL"): axes["avant" if os_[0] == "F" else "arriere"].setdefault("Jumelles", []).append(float(x_.get("WheelMeshOffsetSide") or 0.0))
                 break
         rapport["essieux"] = axes
     except Exception as ex:
@@ -253,24 +256,37 @@ if len(pos) == 4 and os.path.isdir(WHEEL_EXPORT):
         wm.materials.append(rim); wm.materials.append(tire)
         wo = bpy.data.objects.new("Roue_" + k, wm); coll.objects.link(wo)
         A = axes["avant"] if k.startswith("F") else axes["arriere"]
-        R_vis = A.get("WheelMeshRadius") or A.get("WheelRadius") or (12.5 if k.startswith("F") else 15.0)     # valeurs absentes = heritees du jeu (non lues) : defauts usuels
-        L_vis = A.get("WheelWidth") or 13.0
-        dec = A.get("WheelMeshOffsetSide") or 0.0
-        sx = R_vis / Rmax
-        sy = sx                                                  # taille uniforme, comme le jeu (pas d'etirement en largeur)
+        # règle du jeu (2026-12-24), valeurs d'usine lues dans TAGame (Default__ProductAsset_Body_TA : 15 / 15 / 0 ; Default__ProductAsset_Wheel_TA : MeshRadius 16,
+        # MeshWidth 15) : rayon et largeur réglés à part par la voiture, roue posée par son origine sur l'os du disque + WheelMeshOffsetSide. Remplace la « taille
+        # uniforme » du 2026-11-22 (roues trop étroites ou trop larges, et 20 % trop petites à l'avant quand WheelMeshRadius manquait : Vanquish, Maple…).
+        R_vis = A.get("WheelMeshRadius") or 15.0; L_vis = A.get("WheelWidth") or 15.0
+        decs = sorted([A.get("WheelMeshOffsetSide") or 0.0] + A.get("Jumelles", [])); dec = decs[-1]          # roues jumelles : la vraie roue est celle de l'extérieur
+        sx = R_vis / 16.0; sy = L_vis / 15.0
         wo.scale = (sx, sy, sx)                                  # echelle objet : facile a corriger a la main
+        wo["rl_cotes"] = [16.0, 15.0]                            # MeshRadius, MeshWidth de la roue montée : l'addon remet l'échelle juste pour chaque autre roue
+        if len(decs) > 1:                                        # l'autre roue du même essieu : copie automatique décalée vers l'intérieur
+            ju = wo.modifiers.new("Roue jumelle", "ARRAY"); ju.count = len(decs); ju.use_relative_offset = False; ju.use_constant_offset = True
+            ju.constant_offset_displace = (0.0, (1 if y > 0 else -1) * (decs[-2] - dec) * ECH / sy, 0.0)
         y_dec = y + (dec if y > 0 else -dec)                      # decalage lateral vers l'exterieur
         wo.location = (x * ECH, y_dec * ECH, z * ECH)          # os du .psk déjà dans le repère de Blender (FL à gauche = +Y)
-        # comme le jeu : le CENTRE de la roue est sur l'os + WheelMeshOffsetSide (le modèle de roue du jeu est centré sur son origine).
-        # Corrigé le 2026-11-22 : l'ancienne règle « face intérieure sur l'os » faisait déborder les roues d'une demi-largeur (Dominus : 12 à 20 cm).
         rapport.setdefault("roues_taille", {})[k] = {"R": R_vis, "L": L_vis, "dec": dec, "echelle": [round(sx, 3), round(sy, 3)]}
     rapport["roue_rayon_m"] = round(Rmax * ECH, 3)
     lib_roue = roue_de_base(SORTIE)                              # roue OEM+ validée de la bibliothèque (shaders du jeu) au lieu de la jante simple
     if lib_roue:
         try: rapport["roue_de_base"] = poser_roue_validee([o for o in coll.objects if o.name.startswith("Roue_")], lib_roue, TEX)
         except Exception as e_: rapport["roue_de_base"] = "erreur: %s" % e_
-    try: rapport["roues_degagees_cm"] = degager_freins(body, [o for o in coll.objects if o.name.startswith("Roue_")])
-    except Exception as e_: rapport["roues_degagees_cm"] = "erreur: %s" % e_
+
+# ---------------- ancienne place des roues avant (avant le 2026-12-24 : os WheelTranslation, écartées des freins) : sert seulement au braquage maximal du rig,
+# pour que chaque voiture tourne aussi court qu'avant (rl_porting_rig._braquage_max)
+try:
+    av_ = [o for o in coll.objects if o.name.startswith("Roue_F")]; vieux_ = positions_roues(bones, True); ici_ = {o: (o.location.copy(), o.scale.copy()) for o in av_}
+    A_ = axes["avant"]; r_ = (A_.get("WheelMeshRadius") or A_.get("WheelRadius") or 12.5) / Rmax
+    for o in av_:
+        y_ = vieux_[o.name[5:7]][1]; o.location.y = (y_ + (A_.get("WheelMeshOffsetSide") or 0.0) * (1 if y_ > 0 else -1)) * ECH; o.scale = (r_, r_, r_)
+    degager_freins(body, av_)
+    for o in av_: o["rl_recul"] = (abs(ici_[o][0].y) - abs(o.location.y)) * ECHELLE; o.location, o.scale = ici_[o]
+    bpy.context.view_layer.update()
+except Exception as e_: rapport["braquage"] = "erreur: %s" % e_
 
 # ---------------- asset + vignette ----------------
 coll["roues_placees"] = True          # roues deja placees comme le jeu (roues_placement.py n'y retouchera pas)
@@ -359,6 +375,14 @@ try:
 except Exception as e_:
     import traceback as _tb
     rapport["shaders_jeu"] = {"erreur": "%s" % e_, "trace": _tb.format_exc()[-600:]}
+
+# ---------------- pièces accrochées par le jeu : ailerons, kits, verres de phares, filets, hologrammes (2026-12-24) ----------------
+try:
+    import pieces_voiture
+    rapport["pieces"] = pieces_voiture.poser(body, globals().get("arm_"), EXP_PAQUET, EXP, os.path.join(_TOOLS, "decrypte_voitures", EXP_PAQUET + ".upk"), EXP_COMMUN, TEX, image, ECH, ECHELLE)
+except Exception as e_:
+    import traceback as _tb
+    rapport["pieces"] = {"erreur": "%s" % e_, "trace": _tb.format_exc()[-600:]}
 
 # ---------------- enregistrement (chemins relatifs) ----------------
 cible = os.path.join(SORTIE, LABEL.replace("/", "-") + ".blend")

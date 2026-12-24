@@ -50,9 +50,9 @@ for tfc in [f for f in os.listdir(RL) if f.lower().startswith("textures") and f.
         _lier_tfc(os.path.join(RL, tfc), t)
 
 def base_et_tier(code):
-    m = re.search(r"(?i)_?(?:t|tier)(\d+)$", code)
+    m = re.search(r"(?i)_?(?:tier|t)_?(\d+)$", code)          # 2026-12-24 : « Melon_Tier_02 » (Mudcat G1, GXT) n'était pas reconnu : aucun décal
     tier = int(m.group(1)) if m else 0
-    base = re.sub(r"(?i)_?(?:t|tier)\d+$", "", code)
+    base = re.sub(r"(?i)_?(?:tier|t)_?\d+$", "", code)
     return base.lower(), tier
 
 def version_liste(ddec):
@@ -92,7 +92,7 @@ for r in rows:
         elif os.path.exists(os.path.join(ddec, "decals.json")) and not force and version_liste(ddec) >= 2: st["etat"] = "deja fait"
         else:                                                                       # liste + vignettes seulement : aucun skin exporté
             base, tier = base_et_tier(code)
-            pk = {f for f in skins_all if f.lower().startswith("skin_%s_" % base)}
+            pk = {f for f in skins_all if f.lower().startswith(("skin_%s_" % base, "skin_%s_" % code.lower()))}      # code entier : « skin_ryzarevt1_… » (2026-12-24)
             pk |= {dispo[p + "_sf.upk"] for p in par_voiture.get(nom.lower(), []) if (p + "_sf.upk") in dispo and "_t_sf" not in p}
             pk = sorted(pk, key=str.lower)
             if not pk: st["etat"] = "aucun skin"

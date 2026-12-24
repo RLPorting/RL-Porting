@@ -593,7 +593,7 @@ def lire_asset(dossier):
 
 # ------------------------------------------------------------------ bibliothèque : compter / vider (2026-11-22)
 # Seulement les catégories qui se refont toutes seules à l'import (voitures : lote.py ; les autres : extraire_objet.py).
-BIB_CATS = [("output", "Voitures", ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "rig_os_du_jeu.py", "shaders_jeu.py", "shaders_voitures.zip")),
+BIB_CATS = [("output", "Voitures", ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "rig_os_du_jeu.py", "shaders_jeu.py", "shaders_voitures.zip", "pieces_voiture.py", "shaders_pieces.zip")),
             ("roues", "Roues", ("construire_roues.py", "shaders_roues.py", "shaders_roues.zip")), ("toppers", "Toppers", ("construire_objets.py",)), ("antennes", "Antennes", ("construire_objets.py",)),
             ("boosts", "Boosts", ("construire_objets.py",)), ("trainees", "Traînées", ("construire_objets.py",)), ("explosions", "Explosions", ("construire_objets.py",)),
             ("finitions", "Finitions", ("construire_images.py",)), ("bannieres", "Bannières", ("construire_images.py",)), ("bordures", "Bordures", ("construire_images.py",))]
@@ -641,7 +641,7 @@ def voiture_perimee(code):
     """.blend construit AVANT la dernière version de l'export (scripts ou groupes modèles) -> à reconstruire (mise à jour 2026-11-22)"""
     b = blend_de(code)[2]
     if not b or not os.path.isfile(b): return False
-    refs = [sc(s) for s in ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "recettes_voitures.json", "rig_os_du_jeu.py", "shaders_jeu.py", "shaders_voitures.zip")]
+    refs = [sc(s) for s in ("construire_voiture.py", "rl_voiture_auto.py", "Groupes RL simplifiés.blend", "recettes_voitures.json", "rig_os_du_jeu.py", "shaders_jeu.py", "shaders_voitures.zip", "pieces_voiture.py", "shaders_pieces.zip")]
     refs = [os.path.getmtime(r) for r in refs if os.path.isfile(r)]
     return bool(refs) and os.path.getmtime(b) < max(refs)
 

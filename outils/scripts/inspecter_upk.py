@@ -48,6 +48,24 @@ class Pkg:
             if res: return res
         return []
 
+    def tableau(self, e, nom):
+        """tableau de structures étiquetées d'un export (ProductAsset_Body_TA.AdditionalAxles : roues jumelles) -> [{champ: valeur}] ; [] s'il n'y en a pas"""
+        b = self.b; fin = e["offset"] + e["taille"]; o = e["offset"]; R = []
+        if nom not in self.names: return R
+        i = self.names.index(nom)
+        def saute(x):                                              # fin d'un flux de propriétés étiquetées
+            while True:
+                j = struct.unpack_from("<i", b, x)[0]
+                if self.names[j] == "None": return x + 8
+                t = self.fname(x + 8); s = struct.unpack_from("<i", b, x + 16)[0]; x += 24 + (1 if t == "BoolProperty" else s + (8 if t in ("StructProperty", "ByteProperty") else 0))
+        while o < fin - 28:
+            if struct.unpack_from("<ii", b, o) == (i, 0) and self.fname(o + 8) == "ArrayProperty":
+                s, _, n = struct.unpack_from("<iii", b, o + 16); x = o + 28
+                for _ in range(n): R.append({a: v for a, t, v in self._flux(x, o + 24 + s) or []}); x = saute(x)
+                return R
+            o += 1
+        return R
+
     def _flux(self, p, fin):
         b = self.b; out = []
         try:
