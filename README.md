@@ -4,7 +4,7 @@
 
 *Lamborghini Huracán STO envoyée par RL Porting, rendue avec Cycles.*
 
-Envoie des voitures, roues, antennes et toppers de **Rocket League** dans **Blender**, déjà prêts à rendre :
+Envoie des voitures, roues, antennes, toppers et **maps** de **Rocket League** dans **Blender**, déjà prêts à rendre :
 chaque voiture arrive avec son rig (braquage, roues, suspension, freins), les **shaders du jeu** traduits en nœuds Blender et réglables (peinture, phares,
 décalcomanies) et, si tu veux, sa roue dédiée, une antenne et un topper posés au bon endroit. Un onglet **Tenue** assemble tout et l'envoie en un clic. Un onglet **Sons** fait écouter
 et enregistrer moteurs, hymnes, boosts et autres sons du jeu.
@@ -12,6 +12,7 @@ et enregistrer moteurs, hymnes, boosts et autres sons du jeu.
 > **Important.** Ce dépôt ne contient aucun fichier du jeu : ni modèles, ni textures, ni miniatures, ni sons, ni clés.
 > Tout est extrait de **ta propre copie** de Rocket League, sur ta machine. Rocket League, ses voitures et leurs marques appartiennent à leurs propriétaires ;
 > les contenus extraits servent à un usage personnel et ne doivent pas être redistribués.
+> Pour les maps, il contient les calculs, les réglages, le plan de chaque niveau et de petites vues floues rendues dans Blender pour les reflets ; les modèles et les images viennent de ton jeu.
 
 ## Installation (2 minutes)
 
@@ -28,6 +29,8 @@ Il faut une connexion internet au premier lancement (liste des clés de la commu
 ## Utilisation
 
 - Clique sur un objet, choisis sa décalcomanie dans le panneau de droite, puis **Envoyer dans Blender**.
+- Onglet **Maps** : choisis une map et son ambiance, puis **Envoyer dans Blender**. L'application la fabrique avec ton jeu (une à trois minutes) et l'ajoute à ton projet
+  dans sa propre scène, avec son ciel, ses lumières et ses matériaux ; les voitures envoyées ensuite arrivent dessus.
 - Onglet **Tenue** : voiture, roues, antenne, topper, décal et peinture, puis *Envoyer la tenue dans Blender*.
 - Ce qui n'est pas encore extrait du jeu l'est automatiquement avant l'envoi (suivi en bas de la page).
 - **Mode jeu** (Réglages) : une seule extraction à la fois, pour garder le PC libre quand tu joues.
@@ -69,7 +72,8 @@ python app.py
 ## Limites connues
 
 - Quelques voitures n'ont pas de peinture réglable ou de décalcomanie, faute de données exploitables dans les fichiers du jeu (Homer's Car, The Mystery Machine…).
-- Les cartes (maps) ne sont pas incluses dans cette version.
+- Maps : il faut Blender 5 ou plus. Le décor est figé : pas de pluie ni de neige qui tombe, pas de particules, un public immobile.
+- Si l'application et Rocket League sont sur deux disques différents, un dossier « RL Porting (travail) » est créé à la racine du disque du jeu ; tu peux le supprimer si tu désinstalles l'application.
 - Testé avec Blender 5.2 ; Windows seulement.
 
 ## Licence

@@ -15,7 +15,7 @@ PROFIL_DEFAUT = {"id": "rocketleague", "nom": "Rocket League", "moteur": "UE3",
     "detection": {"epic_appname": "rocketleague", "sous_dossier": r"TAGame\CookedPCConsole",
                   "chemins": [r"C:\Program Files\Epic Games\rocketleague", r"C:\Program Files (x86)\Steam\steamapps\common\rocketleague"],
                   "chemins_par_lecteur": [r"{L}:\Epic Games\rocketleague", r"{L}:\SteamLibrary\steamapps\common\rocketleague", r"{L}:\Program Files\Epic Games\rocketleague"]},
-    "categories": None, "bibliotheques": ["output", "balles", "roues", "toppers", "antennes", "bannieres", "bordures", "boosts", "trainees", "explosions", "finitions"]}
+    "categories": None, "bibliotheques": ["output", "balles", "roues", "toppers", "antennes", "bannieres", "bordures", "maps", "boosts", "trainees", "explosions", "finitions"]}
 def charger_profil(jeu="rocketleague"):
     p = dict(PROFIL_DEFAUT)
     try: p.update(json.load(open(os.path.join(APP, "jeux", jeu, "profil.json"), encoding="utf-8")))
@@ -65,7 +65,7 @@ def load_cfg():
 
 SOUS_DOSSIERS = {"output": "Voitures", "miniatures": "Miniatures", "balles": "Balles", "roues": "Roues", "toppers": "Toppers", "antennes": "Antennes",
                  "boosts": "Boosts", "trainees": "Traînées", "explosions": "Explosions", "finitions": "Finitions", "bannieres": "Bannières",
-                 "bordures": "Bordures", "sons": "Sons"}
+                 "bordures": "Bordures", "maps": "Maps", "sons": "Sons"}
 def appliquer_destination(cfg):
     for k, n in SOUS_DOSSIERS.items(): cfg[k] = os.path.join(cfg["destination"], n)
 
@@ -86,8 +86,37 @@ save_cfg()
 # l'utilisateur (extensions\.local, ex. Higgsfield : 119 paquets) : on leur donne un dossier d'extensions à part.
 EXT_VIDE = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting", "blender_ext_vide")
 SERVICE = [None]          # Blender de travail gardés ouverts tant que l'appli l'est (service_blender.py, 2026-12-05)
+# Jeu installé sur un autre disque que l'appli (2026-12-28). Les textures du jeu (21 Go) sont « liées » dans outils\\decrypte_*, sans prendre de place, mais Windows ne lie
+# que sur un même disque : ailleurs, les scripts les recopiaient à CHAQUE envoi. Ces dossiers de travail sont donc posés sur le disque du jeu (jonctions, aucun droit
+# particulier à avoir) : plus aucune copie. Ils ne contiennent rien d'utile à garder.
+TRAVAIL = ("voitures", "commun", "roues", "maps", "balles", "toppers", "antennes", "boosts", "trainees", "explosions", "finitions", "bannieres", "bordures", "catalogue", "icones", "icones_objets", "decals")
+_DISQUE = {}
+def travail_sur_le_disque_du_jeu():
+    jeu, outils = CFG["cooked"], CFG["tools"]
+    if os.name != "nt" or not jeu or not os.path.isdir(jeu) or _DISQUE.get("cle") == (jeu, outils): return
+    try:
+        dj = os.stat(jeu).st_dev; _DISQUE["cle"] = (jeu, outils)
+        if dj == os.stat(outils).st_dev: return
+        import _winapi
+        base = os.path.join(os.path.splitdrive(os.path.abspath(jeu))[0] + os.sep, "RL Porting (travail)"); vrai = os.path.realpath(outils)
+        for n in TRAVAIL:
+            d, c = os.path.join(outils, "decrypte_" + n), os.path.join(base, "decrypte_" + n)
+            if os.path.isdir(d) and os.stat(d).st_dev == dj: continue                 # déjà posé sur le disque du jeu
+            os.makedirs(c, exist_ok=True)
+            if os.path.lexists(d):
+                if os.path.realpath(d) == os.path.join(vrai, "decrypte_" + n): shutil.rmtree(d)      # anciennes copies des textures
+                else: os.rmdir(d)                                                      # jonction vers un disque où le jeu n'est plus : le lien seul est retiré
+            _winapi.CreateJunction(c, d)
+        note = os.path.join(base, "LISEZ-MOI.txt")
+        if not os.path.isfile(note):
+            with open(note, "w", encoding="utf-8-sig") as g: g.write("Dossier de travail de RL Porting, posé ici parce que l'application et Rocket League sont sur deux disques.\n"
+                "Les gros fichiers Textures*.tfc sont des liens vers ceux du jeu : ils ne prennent pas de place en plus.\nSi tu désinstalles RL Porting, tu peux supprimer ce dossier : le jeu n'est pas touché.\n")
+    except Exception as e: print("dossiers de travail laissés sur le disque de l'appli : %s" % e, flush=True)
+
 def env_outils(usine=True):
     e = dict(os.environ, RL_TOOLS=CFG["tools"], RL_COOKED=CFG["cooked"], RL_BLENDER=CFG["blender"], RL_PYTHON=CFG["python"], RL_MINIATURES=CFG["miniatures"], RL_BALLES=CFG["balles"], RL_VOITURES=CFG["output"], RL_WORKERS=str(nb_workers()))
+    if CFG.get("mode_jeu"): e["RL_CALME"] = "1"                              # [maps] une map se fabrique alors en priorité minimale
+    travail_sur_le_disque_du_jeu()
     if usine:
         os.makedirs(EXT_VIDE, exist_ok=True); e["BLENDER_USER_EXTENSIONS"] = EXT_VIDE
         if SERVICE[0] is not None: e["RL_BLENDER_SERVICE"] = SERVICE[0].adresse()
@@ -107,7 +136,7 @@ def demarrer_service():
         SERVICE[0] = None; print("Blender de travail indisponibles (%s) : un Blender neuf par objet" % e, flush=True)
 
 # ------------------------------------------------------------------ vignettes (réduites + détourées, en cache disque)
-# Les miniatures du jeu sont des PNG sur fond noir (256 px) et certaines vues font 2048 px : la page recevait tout en
+# Les miniatures du jeu sont des PNG sur fond noir (256 px) et les vues des maps font 2048 px : la page recevait tout en
 # taille réelle et détourait chaque image elle-même à chaque ouverture. Le serveur fabrique une fois pour toutes une
 # version à la taille affichée, avec le noir des bords rendu transparent (la couleur de rareté passe derrière l'objet).
 VIGN = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting", "vignettes")
@@ -455,7 +484,8 @@ def _cars():
 CATS = {"balles": ["lote_balles.py"], "roues": ["lote_roues.py"],
         "toppers": ["lote_objets.py", "export_toppers", "Topper", "Topper"], "antennes": ["lote_objets.py", "export_antennes", "Antenna", "Antenne"],
         "bannieres": ["lote_objets.py", "export_bannieres", "Player Banner", "Bannière", "--script=construire_images.py"],
-        "bordures": ["lote_objets.py", "export_bordures", "Avatar Border", "Bordure", "--script=construire_images.py"]}
+        "bordures": ["lote_objets.py", "export_bordures", "Avatar Border", "Bordure", "--script=construire_images.py"],
+        "maps": ["maps_jeu.py"]}
 if isinstance(PROFIL.get("categories"), dict) and PROFIL["categories"]: CATS = PROFIL["categories"]
 def cat_de(v): return v if v in CATS else "balles"
 def nom_simple(l):
@@ -472,6 +502,7 @@ def catalogue(cat):
 def balles(cat="balles"):
     """objets d'un onglet : construits (un dossier « Nom (code) » avec son .blend) + catalogue. Gardés en mémoire tant que rien ne change (2026-12-22)."""
     cat = cat_de(cat)
+    if cat == "maps": return maps_liste()                                     # [maps]
     root = CFG[cat]; cata = os.path.join(APP, "Catalogue", cat)
     def date(p):
         try: return os.stat(p).st_mtime_ns
@@ -503,13 +534,134 @@ def _balles(cat, root, cata):
         mq = re.match(r"(.*) \((.*)\)$", e["dossier"])
         it = {"code": e["dossier"], "nom": e["nom"], "fichier": "", "etat": "afaire", "catalogue": True,
               "qualite": e.get("qualite") or qualite(mq.group(2) if mq else "", e["nom"])}
-        s_ = re.sub(r'[<>:"/\|?*]', "", code_de(e["dossier"]))
+        s_ = re.sub(r'[<>:"/\|?*]', "", code_de(e["dossier"]) if cat != "maps" else e["dossier"])
         v_ = version_image(dm.get(s_ + ".webp") or dm.get(s_ + ".jpg"))
         if v_: it["iv"] = v_
         if e.get("variantes"): it["variantes"] = [{"code": v["code"], "nom": v["nom"]} for v in e["variantes"]]; it["blends"] = True
         out.append(it)
     out.sort(key=lambda x: x["code"].lower())
     return out
+
+# >>> maps (2026-12-28) : onglet Maps, même système que les voitures. shaders_maps.zip (calculs et réglages, aucun fichier du jeu) donne la liste ;
+# l'appli fabrique la map choisie avec le jeu installé (outils\scripts\maps_jeu.py), la met dans Blender, puis n'en garde rien.
+# Une bibliothèque de maps déjà prêtes passe avant : ces fichiers-là partent tels quels, ne sont jamais refaits et jamais effacés.
+# Maps\maps_validees.json : [{"code", "nom", "ambiances": [{"code", "nom", "blend", "miniature"}]}], chemins à partir du dossier Maps.
+_MAPS = {}
+def maps_connues():
+    """[{code, nom, ambiances: [{code, nom, chemin (None = à fabriquer), image, refaite}]}] ; vide = l'onglet reste caché"""
+    racine = os.path.abspath(CFG["maps"]); f, z = os.path.join(racine, "maps_validees.json"), sc("shaders_maps.zip")
+    def date(p):
+        try: return os.stat(p).st_mtime_ns
+        except OSError: return 0
+    cle = (f, date(f), z, date(z))
+    if _MAPS.get("cle") == cle and time.time() - _MAPS["t"] < 30: return _MAPS["v"]
+    def dedans(p, ext):                                                     # le fichier doit exister et rester dans le dossier Maps
+        q = os.path.abspath(os.path.join(racine, str(p or "")))
+        return q if os.path.normcase(q).startswith(os.path.normcase(racine) + os.sep) and q.lower().endswith(ext) and os.path.isfile(q) else None
+    biblio, paquet, out = [], [], []
+    try: biblio = json.load(open(f, encoding="utf-8")) if cle[1] else []
+    except Exception as e: print("maps_validees.json illisible : %s" % e, flush=True)
+    try:
+        if cle[3]:
+            import zipfile
+            with zipfile.ZipFile(z) as q: paquet = json.loads(q.read("index.json").decode("utf-8"))
+    except Exception as e: print("shaders_maps.zip illisible : %s" % e, flush=True)
+    try:
+        pretes = {str(a["code"]): a for m in biblio for a in m["ambiances"] if dedans(a.get("blend"), ".blend")}
+        for m, sait in [(m, True) for m in paquet] + [(m, False) for m in biblio]:      # ce que l'appli sait fabriquer, puis ce que la bibliothèque a en plus
+            g = next((x for x in out if x["code"] == str(m["code"])), None)
+            if g is None: g = {"code": str(m["code"]), "nom": str(m["nom"]), "ambiances": []}; out.append(g)
+            for a in m["ambiances"]:
+                c = str(a["code"]); p = pretes.get(c)
+                if not (p or sait) or any(x["code"] == c for x in g["ambiances"]): continue
+                jpg = os.path.join(APP, "Catalogue", "maps", c + ".jpg")
+                g["ambiances"].append({"code": c, "nom": str(a["nom"]), "chemin": dedans((p or a).get("blend"), ".blend"), "refaite": not p,
+                                       "image": dedans((p or {}).get("miniature"), ".png") or (jpg if os.path.isfile(jpg) else None)})
+        out = [g for g in out if g["ambiances"]]
+    except Exception as e: print("liste des maps illisible : %s" % e, flush=True)
+    _MAPS.update(cle=cle, t=time.time(), v=out); return out
+
+def maps_liste():
+    """les mêmes, sous la forme attendue par la page (une carte par map, une ambiance par version)"""
+    res = []
+    for m in maps_connues():
+        im = m["ambiances"][0]["image"]
+        res.append({"code": m["code"], "nom": m["nom"], "fichier": "", "etat": "fait" if all(a["chemin"] for a in m["ambiances"]) else "afaire", "qualite": "", "blends": True,
+                    "variantes": [{"code": a["code"], "nom": a["nom"]} for a in m["ambiances"]]})
+        if im: res[-1]["iv"] = version_image(os.path.getmtime(im))
+    return res
+
+def ambiance_map(l, v=None):
+    """(map, ambiance choisie, ou la première) ; (None, None) si elle n'est pas dans la liste"""
+    m = next((x for x in maps_connues() if x["code"] == l), None)
+    return (m, next((a for a in m["ambiances"] if a["code"] == v), m["ambiances"][0])) if m else (None, None)
+
+def image_map(l, v=None):
+    f = (ambiance_map(l, v)[1] or {}).get("image") or ""
+    return f, "image/png" if f.lower().endswith(".png") else "image/jpeg"
+
+def images_maps():
+    """images officielles des maps, lues une seule fois dans le jeu (quelques secondes) ; celles de la bibliothèque passent avant"""
+    if not os.path.isdir(CFG["cooked"]) or not os.path.isfile(sc("maps_jeu.py")) or all(a["image"] for m in maps_connues() for a in m["ambiances"]): return
+    subprocess.run([CFG["python"], "-I", sc("maps_jeu.py"), "--images", os.path.join(APP, "Catalogue", "maps")], env=env_outils(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW, timeout=600)
+    _MAPS.clear(); listes_perimees()
+
+def poser_map(m, a):
+    """une map arrive en entier (ciel, lumières, étalonnage, sol) dans SA scène du projet ouvert dans Blender ; rien n'y est effacé.
+    Fabriquée par l'appli, elle n'est pas gardée sur le disque ensuite (même règle que les voitures) ; un fichier de la bibliothèque n'est jamais touché.
+    Renvoie (phrase, None) ou (None, erreur), ou (None, None) s'il faut d'abord la fabriquer."""
+    nom = "%s - %s" % (m["nom"], a["nom"]); r = pont({"action": "map", "blend": a["chemin"] or "", "code": a["code"]}, 180)
+    if r and r.get("ok"):
+        if a["refaite"] and a["chemin"]:
+            try: os.remove(a["chemin"]); os.rmdir(os.path.dirname(a["chemin"]))
+            except OSError: pass
+            _MAPS.clear()
+        return "%s est déjà dans ton projet : je l'ai affichée" % nom if r.get("deja") else "%s ajoutée à ton projet, dans sa propre scène : les voitures que tu envoies maintenant arrivent dessus" % nom, None
+    e = (r or {}).get("erreur") or "Blender ne répond pas"
+    if not a["chemin"] and e == "fichier introuvable": return None, None
+    return None, "%s : %s" % (nom, "erreur, l'addon de Blender est à mettre à jour (Réglages > Installer l'addon, puis relance Blender)" if "action inconnue" in e else e)
+
+def envoyer_maps(codes, variantes):
+    """les maps prêtes partent tout de suite ; les autres sont d'abord fabriquées avec le jeu, en arrière-plan, puis partent toutes seules"""
+    ok, err, info, faire, lance = [], [], [], [], False
+    for l in codes:
+        m, a = ambiance_map(l, (variantes or {}).get(l))
+        if not m: err.append("%s : introuvable" % l); continue
+        t, e = poser_map(m, a)
+        if t: ok.append(l); info.append(t)
+        elif e: err.append(e)
+        else: faire.append((l, a["code"], "%s - %s" % (m["nom"], a["nom"])))
+    if faire:
+        def suite():
+            _MAPS.clear(); faits, rates = [], []
+            for l, v, nom in faire:
+                m, a = ambiance_map(l, v); t, e = poser_map(m, a) if m and a["chemin"] else (None, None)
+                if t: faits.append(nom)
+                else:
+                    r_ = next((x for x in reversed(JOB["log"]) if x.startswith(v + " -> echec (")), "")
+                    rates.append(e or "%s : %s" % (nom, "pas fabriquée, " + r_.split("echec (", 1)[1].rstrip(")") if r_ else "arrêtée avant la fin"))
+            if rates:                                                       # tâche arrêtée en cours de route : rien ne doit rester sur le disque
+                try: subprocess.run([CFG["python"], "-I", sc("maps_jeu.py"), "--menage"], env=env_outils(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW, timeout=120)
+                except Exception: pass
+            return faits, rates
+        n = len(faire); noms = ", ".join(x[2] for x in faire)
+        if not umodel_ok(): err.append("%s : impossible sans UModel (voir Réglages)" % noms)
+        else:
+            lance = lancer("Map" if n == 1 else "%d maps" % n, [CFG["python"], "-I", sc("maps_jeu.py"), CFG["maps"]] + [x[1] for x in faire], n, apres_fn=suite)
+            if lance: info.append("%s : je %s fabrique avec ton jeu (%s), %s toute%s seule%s dans Blender" % (noms, "la" if n == 1 else "les", "une à trois minutes" if n == 1 else "une à trois minutes chacune", "elle arrivera" if n == 1 else "elles arriveront", *("s" if n > 1 else "",) * 2))
+            else: err.append("%s : impossible maintenant, une tâche est déjà en cours" % noms)
+    return {"ok": True, "envoyees": ok, "erreurs": err, "a_exporter": [x[0] for x in faire], "export_lance": bool(lance), "info": " | ".join(info + err)}
+
+def ouvrir_map(l, v):
+    """nouvelle fenêtre Blender, comme un projet neuf sans nom : Ctrl+S demande où enregistrer, la map d'origine reste propre"""
+    m, a = ambiance_map(l, v)
+    if not m: return {"ok": False, "erreur": "introuvable"}
+    if not a["chemin"]: return {"ok": False, "erreur": "Impossible d'ouvrir une map pas encore fabriquée : clique sur « Envoyer dans Blender »"}
+    autre = bool((pont({"action": "ping"}, 1.5) or {}).get("ok"))
+    subprocess.Popen([CFG["blender"], "--python", sc("ouvrir_map.py"), "--", a["chemin"]], creationflags=0x00000008 | 0x00000200)
+    return {"ok": True, "info": "%s - %s s'ouvre dans un nouveau projet : Ctrl+S te demandera un nom, la map d'origine ne bouge pas%s" % (m["nom"], a["nom"],
+            ". Un autre Blender est déjà ouvert : les voitures envoyées iront dans celui-là, ferme-le si tu les veux sur la map" if autre else "")}
+# <<< maps
 
 def element_connu(cat, l):
     """nom d'objet reçu de la page -> le même s'il existe vraiment dans l'onglet, sinon None. Rien d'autre qu'un objet connu ne devient un chemin ou un argument
@@ -522,9 +674,10 @@ def voiture_connue(code): return isinstance(code, str) and any(x["code"] == code
 def image_objet(cat, l):
     """(chemin, type) de l'image d'un objet : miniature OFFICIELLE du jeu, sinon celle du catalogue ;
     l'aperçu rendu ne sert plus que pour ce qui n'a aucune miniature dans le jeu (balles…)"""
+    if cat_de(cat) == "maps": return image_map(l)                              # [maps]
     l = nom_simple(l); cat_ = cat_de(cat); dd = os.path.join(CFG[cat_], l)
     if os.path.exists(os.path.join(dd, "miniature.png")): return os.path.join(dd, "miniature.png"), "image/png"
-    stem = re.sub(r'[<>:"/\|?*]', "", code_de(l))
+    stem = re.sub(r'[<>:"/\|?*]', "", code_de(l) if cat_ != "maps" else l)
     jpg = os.path.join(APP, "Catalogue", cat_, stem + ".jpg")
     if os.path.isfile(jpg[:-4] + ".webp"): return jpg[:-4] + ".webp", "image/webp"
     if not os.path.exists(jpg) and os.path.exists(os.path.join(dd, "apercu.png")): return os.path.join(dd, "apercu.png"), "image/png"
@@ -721,6 +874,7 @@ def poser_decal(code, n, collection=None):
 # Restent seulement : la liste et les vignettes des décals de chaque voiture (choix avant l'envoi) et la roue OEM+ (roue de base des voitures).
 def nettoyer_apres_envoi(dossier, garder_decals=False):
     d = os.path.abspath(dossier or ""); dest = os.path.abspath(CFG["destination"])
+    if (os.path.normcase(d) + os.sep).startswith(os.path.normcase(os.path.abspath(CFG["maps"])) + os.sep): return False      # [maps] les maps ont leur propre règle (poser_map) : la bibliothèque n'est jamais touchée
     if not d.startswith(dest + os.sep) or not os.path.isdir(d): return False          # garde-fou : jamais hors du dossier de destination
     if os.path.normcase(os.path.dirname(d)) not in {os.path.normcase(os.path.abspath(CFG[k])) for k in SOUS_DOSSIERS}: return False      # ni un dossier de catégorie entier (2026-12-22)
     if re.search(r"\(wheel_oemplus_SF\)$", os.path.basename(d), re.I): return False     # roue de base de toutes les voitures
@@ -1033,6 +1187,7 @@ class H(BaseHTTPRequestHandler):
             etat_ = ({"cfg": CFG, "umodel_inconnu": UMODEL_INCONNU[0], "jeu_ok": os.path.isdir(CFG["cooked"]), "blender_ok": os.path.isfile(CFG["blender"]), "outils_ok": os.path.isfile(sc("lote.py")), "umodel_ok": installer_umodel(),
                                "miniatures_ok": os.path.isfile(os.path.join(CFG["miniatures"], "Index des voitures.csv")),
                                "pont_ok": bool(pg and pg.get("ok")), "pont_info": (pg or {}).get("fichier", "")})
+            etat_["maps"] = len(maps_connues())                               # [maps] la page montre l'onglet s'il y en a
             return self._json(etat_)
         if u.path == "/api/cars": return self._json(cars())
         if u.path == "/api/job": return self._json({k: JOB.get(k) for k in ("running", "nom", "done", "total", "fin", "etape")} | {"log": JOB["log"][-60:]})
@@ -1040,6 +1195,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/balleimg":
             f, ct = image_objet(q.get("cat", ["balles"])[0], q.get("l", [""])[0])
             return self._file(f, ct)
+        if u.path == "/varmini" and q.get("cat", [""])[0] == "maps": return self._file(*image_map(q.get("l", [""])[0], q.get("v", [""])[0]))      # [maps]
         if u.path == "/varmini":
             l = nom_simple(q.get("l", [""])[0]); v = nom_simple(q.get("v", [""])[0])
             f = os.path.join(CFG[cat_de(q.get("cat", ["toppers"])[0])], l, "miniatures_variantes", v + ".png")
@@ -1125,12 +1281,14 @@ class H(BaseHTTPRequestHandler):
             if not (pont({"action": "ping"}, 2.0) or {}).get("ok"):
                 return self._json({"ok": False, "erreur": "Blender ne répond pas. Ouvre Blender (addon « RL Porting Bridge » activé) puis réessaie."})
             cat = cat_de(body.get("cat")); codes = [x for x in body.get("codes", []) if element_connu(cat, x)]
+            if cat == "maps": return self._json(envoyer_maps(codes, body.get("variantes")))      # [maps]
             faits = [l for l in codes if os.path.isfile(os.path.join(CFG[cat_de(cat)], l, l + ".blend")) or os.path.isfile(os.path.join(CFG[cat_de(cat)], l, "variantes.json"))]
             manquants = [l for l in codes if l not in faits]
             ok, err = envoi_objets(cat, faits, body.get("variantes"))
             lance = False
             if manquants: lance = extraire_et_envoyer(cat_de(cat), manquants, body.get("variantes"))
             return self._json({"ok": True, "envoyees": ok, "erreurs": err, "a_exporter": manquants, "export_lance": lance})
+        if self.path == "/api/open_balle" and body.get("cat") == "maps": return self._json(ouvrir_map(body.get("code"), body.get("variante")))      # [maps]
         if self.path == "/api/open_balle":
             l = nom_simple(body.get("code", "")); b = os.path.join(CFG[cat_de(body.get("cat"))], l, l + ".blend")
             bv = blend_variante(body.get("cat"), l, body.get("variante")) if body.get("variante") else None
@@ -1228,10 +1386,11 @@ def prechauffer():
         for c in liste:
             if c.get("fichier"): vignette(os.path.join(CFG["miniatures"], os.path.basename(c["fichier"])), 256, True); time.sleep(0.002)
         catalogue_sons()
-        for cat in ("roues", "toppers", "antennes", "balles", "bannieres", "bordures"):
+        images_maps()                                         # [maps]
+        for cat in ("roues", "toppers", "antennes", "balles", "bannieres", "bordures", "maps"):
             for it in balles(cat):
                 f, _ = image_objet(cat, it["code"])
-                if os.path.isfile(f): vignette(f, 256, cat not in ("bannieres", "bordures")); time.sleep(0.002)
+                if os.path.isfile(f): vignette(f, 520 if cat == "maps" else 256, cat not in ("maps", "bannieres", "bordures")); time.sleep(0.002)
         menage_caches()                                       # après : ce qui vient de servir est daté d'aujourd'hui
     except Exception as e:
         print("préchauffage interrompu : %s" % e, flush=True)

@@ -31,7 +31,7 @@ def lier_tfc(dec):
     for f in os.listdir(COOKED):
         if f.lower().endswith(".tfc") and f.lower().startswith("textures"):
             t = os.path.join(dec, f)
-            if os.path.exists(t) and not os.path.samefile(t, os.path.join(COOKED, f)):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
+            if os.path.exists(t) and not (os.path.samefile(t, os.path.join(COOKED, f)) or (os.path.getsize(t) == os.path.getsize(os.path.join(COOKED, f)) and os.path.getmtime(t) >= os.path.getmtime(os.path.join(COOKED, f)))):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
                 try: os.remove(t)
                 except OSError: pass
             if not os.path.exists(t):

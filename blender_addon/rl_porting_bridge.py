@@ -266,11 +266,11 @@ def _afficher_scene(s):
 def importer_map(blend, code):
     """map complète (2026-12-24) : sa SCÈNE entière (décor, ciel, lumières, étalonnage, compositeur, sol de conduite) est ajoutée au projet ouvert et affichée.
     Les scènes déjà là ne sont pas touchées ; la même map envoyée deux fois est seulement réaffichée."""
-    if not blend.lower().endswith(".blend") or not os.path.isfile(blend):
-        return {"ok": False, "erreur": "fichier introuvable"}
-    s = next((x for x in bpy.data.scenes if code and x.get("rl_map") == code), None)
+    s = next((x for x in bpy.data.scenes if code and x.get("rl_map") == code), None)          # déjà là : affichée sans rien fabriquer ni charger
     deja = s is not None
     if s is None:
+        if not blend.lower().endswith(".blend") or not os.path.isfile(blend):
+            return {"ok": False, "erreur": "fichier introuvable"}
         with bpy.data.libraries.load(blend, link=False) as (src, dst):
             if not src.scenes:
                 return {"ok": False, "erreur": "aucune scène dans ce fichier"}

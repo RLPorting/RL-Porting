@@ -49,7 +49,7 @@ def telecharger(nom, dest):
 os.makedirs(DEC, exist_ok=True); os.makedirs(EXP, exist_ok=True)
 for tfc in [f for f in os.listdir(COOKED) if f.lower().startswith("textures") and f.lower().endswith(".tfc")]:
     t = os.path.join(DEC, tfc)
-    if os.path.exists(t) and not os.path.samefile(t, os.path.join(COOKED, tfc)):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
+    if os.path.exists(t) and not (os.path.samefile(t, os.path.join(COOKED, tfc)) or (os.path.getsize(t) == os.path.getsize(os.path.join(COOKED, tfc)) and os.path.getmtime(t) >= os.path.getmtime(os.path.join(COOKED, tfc)))):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
         try: os.remove(t)
         except OSError: pass
     if not os.path.exists(t):

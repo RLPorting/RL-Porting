@@ -25,11 +25,16 @@ Un seul point d'entrée : `python pipeline.py <commande>` (détail dans le fichi
 
 ## Les scripts (`scripts\`)
 
-**Déchiffrement et lecture** : `unpack_rl.py` (déchiffre un `.upk`), `inspecter_upk.py` (lit tables et propriétés), `lire_particules.py`, `lire_map.py`.
+**Déchiffrement et lecture** : `unpack_rl.py` (déchiffre un `.upk`), `inspecter_upk.py` (lit tables et propriétés), `lire_particules.py`.
 
-**Voitures** : `lote.py` (pilote : déchiffre → exporte → construit → aperçu), `construire_voiture.py` (le .blend d'une voiture), `rl_voiture_auto.py` (classement des matières, groupes de shader), `rl_shader_groups.py`, `rl_bmw_materials.py` et `rl_bmw_panneaux.py` (groupes de base), `decals_voiture.py` et `lote_decals.py` (décalcomanies), `decal_projetee2.py` (décal sur mesure à partir de rendus), `roues_propres.py` et `roues_propres_lot.py` (roue dédiée d'une voiture), `sockets_voitures.py` (points d'accroche).
+**Voitures** : `lote.py` (pilote : déchiffre → exporte → construit → aperçu), `construire_voiture.py` (le .blend d'une voiture), `rl_voiture_auto.py` (classement des matières, groupes de shader), `rl_shader_groups.py`, `rl_bmw_materials.py` et `rl_bmw_panneaux.py` (groupes de base), `decals_voiture.py` et `lote_decals.py` (décalcomanies), `roues_propres.py` et `roues_propres_lot.py` (roue dédiée d'une voiture), `sockets_voitures.py` (points d'accroche).
 
-**Autres catégories** : `lote_roues.py`, `construire_roues.py`, `export_roues.py`, `lote_balles.py`, `construire_balles.py`, `lote_objets.py` + `construire_objets.py` + `extraire_objet.py` (toppers, antennes, bannières, bordures), `construire_images.py`, `groupes_toppers.py`, `icones_objets.py`, `make_icones.py`, `lote_maps.py`, `lote_toutes_maps.py`, `lance_map_multi.py`, `extraire_map.py`, `construire_map.py`.
+**Autres catégories** : `lote_roues.py`, `construire_roues.py`, `export_roues.py`, `lote_balles.py`, `construire_balles.py`, `lote_objets.py` + `construire_objets.py` + `extraire_objet.py` (toppers, antennes, bannières, bordures), `construire_images.py`, `icones_objets.py`, `make_icones.py`.
+
+**Maps** : rien n'est préparé d'avance, chaque map est fabriquée au moment de l'envoi puis effacée du disque.
+`maps_jeu.py` (pilote : ouvre les paquets de la map, en sort les images, les modèles et la lumière cuite, puis lance le montage),
+`maps_donnees.py` (couleurs, lumière cuite et reflets lus dans les paquets), `maps_animaux.py` (requins et raie d'AquaDome), `maps_montage.py` (le .blend, dans Blender 5 ou plus),
+`ouvrir_map.py`, avec les lecteurs `upklib.py`, `matiere.py` et `pskx.py`. `shaders_maps.zip` contient les calculs des shaders, les réglages, le plan de chaque niveau et de petites vues floues rendues dans Blender pour les reflets ; aucune image ni aucun modèle du jeu.
 
 **Application et Blender** : `installer_addon.py`, `bib_prefs.py`, `maj_catalogue.py`, `apercu_voiture.py`, `apercu_roues.py`.
 

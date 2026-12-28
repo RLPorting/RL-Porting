@@ -18,7 +18,7 @@ DEC, EXP = BASE + r"\decrypte_" + NOMD, BASE + r"\export_" + NOMD
 os.makedirs(DEC, exist_ok=True); os.makedirs(EXP, exist_ok=True)
 for tfc in [f for f in os.listdir(RL) if f.lower().startswith("textures") and f.lower().endswith(".tfc")]:
     t = os.path.join(DEC, tfc)
-    if os.path.exists(t) and not os.path.samefile(t, os.path.join(RL, tfc)):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
+    if os.path.exists(t) and not (os.path.samefile(t, os.path.join(RL, tfc)) or (os.path.getsize(t) == os.path.getsize(os.path.join(RL, tfc)) and os.path.getmtime(t) >= os.path.getmtime(os.path.join(RL, tfc)))):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
         try: os.remove(t)
         except OSError: pass
     if not os.path.exists(t):

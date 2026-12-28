@@ -51,7 +51,7 @@ def dechiffrer():
         subprocess.run([sys.executable, "-I", os.path.join(BASE, "scripts", "unpack_rl.py"), "Startup.upk"],
                        env=dict(os.environ, RL_OUT=DEC, RL_COOKED=COOKED, RL_TOOLS=BASE), creationflags=BELOW)
     for f in os.listdir(COOKED):                       # textures en pleine resolution : fichiers .tfc du jeu (liens, pas de copie)
-        if f.lower().startswith("textures") and f.lower().endswith(".tfc") and os.path.exists(os.path.join(DEC, f)) and not os.path.samefile(os.path.join(DEC, f), os.path.join(COOKED, f)):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
+        if f.lower().startswith("textures") and f.lower().endswith(".tfc") and os.path.exists(os.path.join(DEC, f)) and not (os.path.samefile(os.path.join(DEC, f), os.path.join(COOKED, f)) or (os.path.getsize(os.path.join(DEC, f)) == os.path.getsize(os.path.join(COOKED, f)) and os.path.getmtime(os.path.join(DEC, f)) >= os.path.getmtime(os.path.join(COOKED, f)))):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
             try: os.remove(os.path.join(DEC, f))
             except OSError: pass
         if f.lower().startswith("textures") and f.lower().endswith(".tfc") and not os.path.exists(os.path.join(DEC, f)):

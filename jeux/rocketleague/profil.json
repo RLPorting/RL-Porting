@@ -49,6 +49,9 @@
    "Avatar Border",
    "Bordure",
    "--script=construire_images.py"
+  ],
+  "maps": [
+   "maps_jeu.py"
   ]
  },
  "bibliotheques": [
@@ -59,6 +62,7 @@
   "antennes",
   "bannieres",
   "bordures",
+  "maps",
   "boosts",
   "trainees",
   "explosions",
