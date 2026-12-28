@@ -293,7 +293,7 @@ def decal_forme_blanche(img):
     """Décal « forme » (dessin d'une seule couleur, posée par l'appli) : l'image est mise en BLANC et sa couleur est rendue (linéaire)
     pour aller dans « Couleur décal » / « Teinte du décal ». Sinon la teinte multipliait la couleur déjà dans l'image (rouge x vert = noir,
     2026-12-04). Image en couleurs (vraie image du jeu) : rien ne change, renvoie None."""
-    if img is None: return None
+    if img is None or img.get("rl_equipe"): return None        # décal d'équipe : ses couleurs sont dans ses réglages
     c = img.get("rl_forme_couleur_srgb")
     if c is None:
         try:
@@ -349,6 +349,126 @@ def bascule_couleur_decal(nt):
     return True
 
 
+# ------------------------------------------------------------------ décals d'équipes (2026-12-28)
+# Un seul dessin pour toutes les voitures (RLCS 2025, 2026, 2027). Le jeu le lit sur le 2e dépliage de la carrosserie (« UV2 ») et pose l'écusson
+# à la place que chaque voiture lui donne. L'outil decals_universelles.py écrit ces réglages (.json) et l'écusson à côté de l'image du dessin.
+def equipe(img, png):
+    """attache à l'image d'un décal d'équipe ses réglages et son écusson, intégrés au .blend avec elle (sans effet sur les autres décals)"""
+    base = os.path.splitext(png or "")[0]
+    if img is None or img.get("rl_equipe") or not os.path.isfile(base + ".json"):
+        return
+    with open(base + ".json", encoding="utf-8") as f:
+        d = json.load(f)
+    if os.path.isfile(base + "_ecusson.png"):
+        e = bpy.data.images.load(base + "_ecusson.png", check_existing=False)
+        e.alpha_mode = "CHANNEL_PACKED"
+        e.colorspace_settings.name = "sRGB"
+        e.pack()
+        img["rl_ecusson"] = e
+    img["rl_equipe"] = json.dumps(d)
+
+
+def debrancher_equipe(nt):
+    """remet le montage normal du décal, tel qu'il était avant le décal d'équipe"""
+    if not nt.get("rl_equipe"):
+        return
+    for n in [n for n in nt.nodes if n.get("rl_equipe")]:
+        nt.nodes.remove(n)
+    for a, i, b, j in json.loads(nt["rl_equipe"]):
+        a, b = nt.nodes.get(a), nt.nodes.get(b)
+        if a and b:
+            nt.links.new(a.outputs[i], b.inputs[j])
+    del nt["rl_equipe"]
+
+
+def brancher_equipe(nt, img):
+    """monte un décal d'équipe dans le groupe de carrosserie, avec le calcul du jeu : le dessin, ses parties réglables, l'écusson par-dessus.
+    Les nœuds ajoutés sont rangés sous les autres et marqués « rl_equipe », les liens remplacés sont notés sur le groupe : debrancher_equipe remet tout."""
+    import math
+    debrancher_equipe(nt)
+    d, ecusson, N, L, notes = json.loads(img["rl_equipe"]), img.get("rl_ecusson"), nt.nodes, nt.links, []
+    tex = N["Décal"]
+    couleur, transparence = tex.outputs["Color"], tex.outputs["Alpha"]
+    teinte = next((l.to_node for l in L if l.from_socket == couleur and l.to_node.type == "MIX" and l.to_node.data_type == "RGBA" and l.to_socket == l.to_node.inputs[6]
+                   and l.to_node.blend_type == "MULTIPLY"), None)
+    depart = teinte.outputs[2] if teinte else couleur
+    vers_couleur, vers_opacite = [l.to_socket for l in L if l.from_socket == depart], [l.to_socket for l in L if l.from_socket == transparence]
+    x0, y0 = tex.location.x - 900, min(n.location.y for n in N) - 450
+
+    def noeud(genre, nom, x, y, **reglages):
+        n = N.new(genre)
+        n["rl_equipe"] = 1
+        n.label, n.location = nom, (x0 + x, y0 + y)
+        for k, v in reglages.items():
+            setattr(n, k, v)
+        return n
+
+    def melange(nom, x, y, dose, a, b):
+        n = noeud("ShaderNodeMix", nom, x, y, data_type="RGBA")
+        for prise, v in ((n.inputs[0], dose), (n.inputs[6], a), (n.inputs[7], b)):
+            if isinstance(v, bpy.types.NodeSocket):
+                L.new(v, prise)
+            else:
+                prise.default_value = v
+        return n.outputs[2]
+
+    def remplacer(prise, source):
+        for l in list(prise.links):
+            notes.append([l.from_node.name, list(l.from_node.outputs).index(l.from_socket), prise.node.name, list(prise.node.inputs).index(prise)])
+        L.new(source, prise)
+
+    uv = noeud("ShaderNodeUVMap", "2e dépliage (décals d'équipes)", 0, 0, uv_map="UV2").outputs[0]
+    fini = depart
+    if d.get("zone"):                                  # 2027 : parties dont le joueur choisit la couleur (transparence de l'image = 1 - zone)
+        g = noeud("NodeGroupInput", "Réglages du décal", 560, 330)
+        noms = [teinte.inputs[k].links[0].from_socket.name if teinte and teinte.inputs[k].is_linked else "" for k in (0, 7)]
+        for o in g.outputs:
+            o.hide = o.name not in noms
+        dose, choix = [g.outputs[n] if n else v for n, v in zip(noms, (0.0, (1.0, 1.0, 1.0, 1.0)))]
+        zone = melange("Couleur des parties réglables", 820, 330, dose, (*d["depart"], 1.0) if d.get("depart") else couleur, choix)
+        fini = melange("Dessin et parties réglables", 1060, 330, transparence, zone, couleur)
+    if ecusson is not None:
+        (sx, sy, ox, oy), rotation = d["place"], math.radians(d.get("rotation") or 0.0)
+
+        def place(nom, y, ox, r):
+            """coordonnées de l'écusson : 0..1 = dedans ; formule du jeu, avec l'axe vertical de Blender"""
+            m = noeud("ShaderNodeMapping", nom, 220, y)
+            a, b = 12 / sx, 12 / sy
+            u, v = a * 0.5 * (1 + ox), b * 0.5 * (1 - oy)
+            m.inputs["Scale"].default_value = (a, b, 1.0)
+            m.inputs["Rotation"].default_value = (0.0, 0.0, r)
+            m.inputs["Location"].default_value = (0.5 - (u * math.cos(r) - v * math.sin(r)), 0.5 - (u * math.sin(r) + v * math.cos(r)), 0.0)
+            L.new(uv, m.inputs["Vector"])
+            return m.outputs[0]
+        p = place("Place de l'écusson", 0, ox, -rotation)
+        if d.get("miroir"):                              # deux écussons, un par côté de la voiture
+            q = place("Place de l'écusson (autre côté)", -400, -ox, rotation)
+            c = noeud("ShaderNodeSeparateXYZ", "", 220, 160)
+            L.new(uv, c.inputs[0])
+            t = noeud("ShaderNodeMath", "Quel côté ?", 420, 160, operation="LESS_THAN")
+            L.new(c.outputs[0], t.inputs[0])
+            t.inputs[1].default_value = 0.5
+            k = noeud("ShaderNodeMix", "Écusson du bon côté", 600, 0, data_type="VECTOR")
+            for a, b in ((t.outputs[0], k.inputs[0]), (p, k.inputs[4]), (q, k.inputs[5])):
+                L.new(a, b)
+            p = k.outputs[1]
+        e = noeud("ShaderNodeTexImage", "Écusson de l'équipe", 820, 0, image=ecusson, extension="CLIP")
+        L.new(p, e.inputs[0])
+        fini = melange("Écusson par-dessus", 1300, 200, e.outputs["Alpha"], fini, e.outputs["Color"])
+    plein = noeud("ShaderNodeValue", "Le décal couvre toute la peinture", 1060, 60)
+    plein.outputs[0].default_value = 1.0
+    if tex.inputs[0].is_linked:
+        remplacer(tex.inputs[0], uv)
+    else:
+        L.new(uv, tex.inputs[0])
+    for prise in vers_opacite:
+        remplacer(prise, plein.outputs[0])
+    if fini != depart:
+        for prise in vers_couleur:
+            remplacer(prise, fini)
+    nt["rl_equipe"] = json.dumps(notes)
+
+
 def poser_decal(nom, png):
     """Pose l'image `png` dans l'emplacement « Décal » du materiau de carrosserie de la voiture (png vide = aucune decalcomanie)."""
     col = _collection(nom)
@@ -361,6 +481,7 @@ def poser_decal(nom, png):
         img = bpy.data.images.load(png, check_existing=True)
         img.alpha_mode = "CHANNEL_PACKED"
         img.colorspace_settings.name = "sRGB"
+        equipe(img, png)
     return poser_decal_objets(list(col.all_objects), img)
 
 
@@ -369,6 +490,14 @@ def poser_decal_objets(objets, img):
     vide = bpy.data.images.get("RL décal vide")
     teinte = decal_forme_blanche(img)
     n = 0
+    eq = json.loads(img["rl_equipe"]) if img is not None and img.get("rl_equipe") else None      # décal d'équipe (2026-12-28)
+    if eq:
+        porte = [o for o in objets if o.type == "MESH" and any(g.type == "GROUP" and g.node_tree and "Décal" in g.node_tree.nodes
+                                                              for s in o.material_slots if s.material and s.material.node_tree for g in s.material.node_tree.nodes)]
+        if porte and not any("UV2" in o.data.uv_layers for o in porte):
+            return {"ok": False, "erreur": "voiture envoyée avec une ancienne version : renvoie-la depuis RL Porting pour lui mettre un décal d'équipe"}
+        if eq.get("zone"):
+            teinte = (*eq["couleur"], 1.0)              # « Changer sa couleur » part de la couleur de l'équipe
     a_elle = {s.material.name for o in objets for s in o.material_slots if s.material}
     copies = {}
     def seule(g):
@@ -386,6 +515,7 @@ def poser_decal_objets(objets, img):
             for g in m.node_tree.nodes:
                 if g.type == "GROUP" and g.node_tree and "Décal" in g.node_tree.nodes and g.node_tree.nodes["Décal"].type == "TEX_IMAGE":
                     seule(g)
+                    debrancher_equipe(g.node_tree)
                     g.node_tree.nodes["Décal"].image = img or vide
                     for cle_ in ("Opacité du décal", "Décal (0/1)"):      # « Décal (0/1) » : groupe Carrosserie (paillettes)
                         if cle_ in g.inputs:
@@ -395,6 +525,8 @@ def poser_decal_objets(objets, img):
                             g.inputs[cle_].default_value = teinte or (1.0, 1.0, 1.0, 1.0)
                     if bascule_couleur_decal(g.node_tree) and BASCULE_DECAL in g.inputs:
                         g.inputs[BASCULE_DECAL].default_value = 0       # couleurs de base ; 1 = teinte (couleur du jeu pour une forme)
+                    if eq:
+                        brancher_equipe(g.node_tree, img)
                     n += 1
     return {"ok": n > 0, "materiaux": n, "erreur": None if n else "cette voiture n'a pas d'emplacement de décalcomanie"}
 
@@ -580,7 +712,7 @@ def _executer(data, racines):
         if not _chemin_permis(data.get(cle, ""), racines):
             return {"ok": False, "erreur": "refusé : fichier hors de la bibliothèque RL Porting"}
     if act == "ping":
-        return {"ok": True, "blender": bpy.app.version_string, "fichier": os.path.basename(bpy.data.filepath) or "(non enregistré)", "capacites": ["lot", "roue", "map"]}
+        return {"ok": True, "blender": bpy.app.version_string, "fichier": os.path.basename(bpy.data.filepath) or "(non enregistré)", "capacites": ["lot", "roue", "map", "equipes"]}
     if act == "peinture":
         return poser_peinture(data.get("collection", ""), data.get("peinture") or {})
     if act == "map":

@@ -114,7 +114,7 @@ def cuite(p, S, dossier, PK, marge=0):
             cle = lambda v: tuple(round(float(x), 4) for x in v)
             if not COMP: COMP.update({cle(r["ech"][1]): r for r in (lod(p, e, PK) for e in p.exports if e["classe"] == "InstancedStaticMeshComponent") if r and r["type"] == 2}); COMP[None] = None      # les échelles de l'image de lumière désignent le groupe
             r = COMP.get(cle(s["lm"]["scale"])) if s.get("lm") else None; r = dict(r, cb=tuple(s["lm"]["cb"])) if r else None
-        else: r = lod(p, p.exports[s["i"]], PK)
+        else: r = lod(p, p.exports[s["i"]], PK) if s["i"] < len(p.exports) else None      # pièce d'un acteur animé (trou noir de Starbase ARC Darc) : posée sans composant dans le niveau, donc sans lumière cuite
         if not r or r["type"] == 0: continue
         if r["type"] == 1:
             n = i32(b, r["o"] + 4); q = r["o"] + 12; d = np.frombuffer(b[q:q + 8 * n], np.uint8).reshape(n, 2, 4); f = q + 8 * n; ech = [struct.unpack_from("<3f", b, f + 12 * k) for k in range(3)]
@@ -188,6 +188,9 @@ def calculer(W, paquets, src, dit=lambda *a: None):
             if n is None or x.get("src") == "banc" or not 0 <= x["i"] < len(p.exports): continue
             e = p.exports[x["i"]]; j = b.find(struct.pack("<4i", 4, n, 4, n), e["offset"], e["offset"] + e["taille"])
             if j >= 0 and j + 16 + 4 * n <= e["offset"] + e["taille"]: COULO[str(x["i"] + PAS * k)] = np.frombuffer(b[j + 16:j + 16 + 4 * n], np.uint8).reshape(-1, 4)[:, [2, 1, 0, 3]]
+        for x in L:                                                             # pièces d'un effet fixe posées une à une (trou noir de Starbase ARC Darc) : une couleur pour toute la pièce
+            c = (src.get("peints") or {}).get(str(x["i"] + PAS * k)); n = NB.get(bas.get(x["maillage"].lower()))
+            if c and n: COULO[str(x["i"] + PAS * k)] = np.tile(np.array(c, np.float32), (n, 1))
         LU.append((k, *cuite(p, L, "%s/exp/%s/LightMapTexture2D" % (W, pq), PK)))
     G = (LU[0][1], LU[0][2], LU[0][3]) if len(LU) == 1 else reunir(LU); G[2].update(LA); sans = src.get("sans") or {}
     for z, k in ((NORM, "normales"), (COUL, "couleurs"), (COULO, "couleurs_objets"), (G[2], "lumiere")): [z.pop(x, None) for x in sans.get(k, ())]      # absents de la map validée

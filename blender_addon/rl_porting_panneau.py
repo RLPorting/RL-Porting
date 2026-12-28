@@ -7,9 +7,10 @@ import bpy.utils.previews
 
 _pont = None                                  # module rl_porting_bridge, donné par register()
 _vignettes = None                             # vignettes des décals déjà affichées
-_etat = {"prises": {}, "message": "", "travail": None, "caches": {}, "listes": {}, "chemins": (None, {}), "dossiers": {}}
+_etat = {"prises": {}, "message": "", "travail": None, "caches": {}, "listes": {}, "chemins": (None, {}), "dossiers": {}, "jsons": {}}
 PAR_PAGE = 10
 ORIGINE, AUCUN = -1, 0                        # « D'origine » : dessin livré avec la voiture (Lightning McQueen)
+EQUIPES = 9001                                # décals d'équipes, communs à toutes les voitures : leurs numéros commencent là (decals_universelles.py, 2026-12-28)
 
 
 # ------------------------------------------------------------------ la voiture sélectionnée
@@ -194,8 +195,27 @@ def dossier(code):
     return None
 
 
+def _json(*chemin):
+    """un .json de l'appli, relu seulement s'il a changé ; {} s'il manque"""
+    f = os.path.join(chemins().get("outils") or "", *chemin)
+    try:
+        date = os.stat(f).st_mtime_ns
+        if _etat["jsons"].get(f, (None,))[0] != date:
+            with open(f, encoding="utf-8") as g:
+                _etat["jsons"][f] = (date, json.load(g))
+        return _etat["jsons"][f][1]
+    except (OSError, ValueError):
+        return {}
+
+
+def equipes(code):
+    """[(numéro, nom)] des décals d'équipes, si le jeu les accepte sur cette voiture"""
+    v = _json("scripts", "decals_universelles.json").get("voitures", {}).get(code.lower()) or _json("decals_universelles", "voitures.json").get(code.lower())
+    return [(int(x["n"]), x["nom"]) for x in _json("decals_universelles", "decals.json").get("decals", [])] if v and v[6] else []
+
+
 def liste(code):
-    """[(numéro, nom)] des décals de la voiture, comme dans l'appli ; None si elle n'a pas encore de liste"""
+    """[(numéro, nom)] des décals de la voiture puis de ceux des équipes, comme dans l'appli ; None si elle n'a pas encore de liste"""
     d = dossier(code)
     if d is None:
         return None
@@ -210,7 +230,7 @@ def liste(code):
         raison = ("jamais sortis dans le jeu" if any(x.get("jamais_sorti") for x in L) else "ils sont animés, pas reproductibles" if any(x.get("non_reproductible") for x in L)
                   else "le seul est son look d'origine" if L else "le jeu n'en a pas")
         _etat["listes"][f] = (date, [(int(x["n"]), x["nom"].split(": ", 1)[-1]) for x in L if not (x.get("jamais_sorti") or x.get("non_reproductible") or x.get("rien_a_poser"))], raison)
-    return [x for x in _etat["listes"][f][1] if (code, x[0]) not in _etat["caches"]]
+    return [x for x in _etat["listes"][f][1] if (code, x[0]) not in _etat["caches"]] + equipes(code)
 
 
 def pourquoi_vide(code):
@@ -220,8 +240,8 @@ def pourquoi_vide(code):
 
 
 def vignette(code, n):
-    d = dossier(code)
-    f = os.path.join(d, "decals", "mini", "decal_%04d.png" % n) if d else ""
+    d = os.path.join(chemins().get("outils") or "", "decals_universelles") if n >= EQUIPES else dossier(code)
+    f = os.path.join(d, *([] if n >= EQUIPES else ["decals"]), "mini", "decal_%04d.png" % n) if d else ""
     if not os.path.isfile(f):
         return 0
     if f not in _vignettes:
@@ -282,13 +302,14 @@ def _charger(png, code, n):
         im.alpha_mode = "CHANNEL_PACKED"
         im.colorspace_settings.name = "sRGB"
         im["rl_decal"] = cle
+        _pont.equipe(im, png)                          # décal d'équipe : ses réglages et son écusson
         im.pack()
     return im
 
 
 RAISONS = (("pas de parametre de skin", "effet animé du jeu, pas reproductible en décal"), ("finition chrome", "ce décal ne change que la finition (chrome)"),
            ("repeint vide", "ce décal ne peint rien sur la carrosserie"), ("apparence de base", "c'est l'apparence d'origine de la voiture"),
-           ("export impossible", "décal illisible (pas encore sorti dans le jeu ?)"), ("paquet absent", "décal absent du jeu"))
+           ("n'accepte pas", "le jeu ne l'accepte pas sur cette voiture"), ("export impossible", "décal illisible (pas encore sorti dans le jeu ?)"), ("paquet absent", "décal absent du jeu"))
 
 
 def _preparer(v, n, nom):
@@ -337,10 +358,11 @@ def _suivre():
             r = _poser(objets, im)
             _etat["message"] = "" if r.get("ok") else r.get("erreur") or "Décal non posé"
             if im.packed_file is not None:                 # intégré au .blend : l'image de la bibliothèque ne sert plus
-                try:
-                    os.remove(t["png"])
-                except OSError:
-                    pass
+                for f in (t["png"], t["png"][:-4] + ".json", t["png"][:-4] + "_ecusson.png"):
+                    try:
+                        os.remove(f)
+                    except OSError:
+                        pass
             fen = bpy.context.window_manager.windows
             if r.get("ok") and fen:
                 with bpy.context.temp_override(window=fen[0]):

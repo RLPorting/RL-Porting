@@ -22,7 +22,7 @@ MINIA = os.environ.get("RL_MINIATURES", os.path.join(os.path.dirname(os.path.dir
 DEC, EXP = BASE + r"\decrypte_decals", BASE + r"\export_decals"
 BELOW = 0x00004000
 sys.path.insert(0, BASE + r"\scripts")
-import decals_voiture
+import decals_voiture, decals_universelles
 
 args = sys.argv[1:]; sortie = args.pop(0); force = "--force" in args; codes = [a for a in args if not a.startswith("--")]
 AVANT = "--avant-construction" in args
@@ -49,6 +49,14 @@ for tfc in [f for f in os.listdir(RL) if f.lower().startswith("textures") and f.
     if not os.path.exists(t):
         _lier_tfc(os.path.join(RL, tfc), t)
 
+def liste_equipes():
+    """décals d'équipes, communs à toutes les voitures (2026-12-28) : liste et vignettes refaites seulement si le jeu ou les clés ont changé"""
+    try: return decals_universelles.assurer(BASE, RL, run, DEC, EXP_ICO)
+    except Exception as e: print("décals d'équipes : liste impossible (%s)" % e, flush=True); return 0
+EQUIPE = DECAL_N >= decals_universelles.PREMIER
+if not DECAL_N or EQUIPE: nb_eq = liste_equipes()
+if "--equipes" in args: print("décals d'équipes : %d" % nb_eq, flush=True); sys.exit(0)
+
 def base_et_tier(code):
     m = re.search(r"(?i)_?(?:tier|t)_?(\d+)$", code)          # 2026-12-24 : « Melon_Tier_02 » (Mudcat G1, GXT) n'était pas reconnu : aucun décal
     tier = int(m.group(1)) if m else 0
@@ -70,9 +78,11 @@ for r in rows:
     st = {"code": code, "nom": nom, "t": time.strftime("%H:%M:%S")}; t0 = time.time()
     try:
         if DECAL_N:                                                                # un seul décal, celui demandé à l'envoi (mode léger, 2026-11-24)
-            dj = json.load(open(os.path.join(ddec, "decals.json"), encoding="utf-8"))
+            dj = {"decals": decals_universelles.liste(BASE)} if EQUIPE else json.load(open(os.path.join(ddec, "decals.json"), encoding="utf-8"))
+            place = decals_universelles.connaitre(BASE, RL, code, run, DEC) if EQUIPE else None
             e_ = next((x for x in dj.get("decals", []) if int(x["n"]) == DECAL_N), None)
             if e_ is None: st["etat"] = "decal %d inconnu" % DECAL_N
+            elif EQUIPE and not (place and place[6]): st["etat"] = "le jeu n'accepte pas ce décal sur cette voiture"
             else:
                 pq = dispo.get((e_["paquet"] + ".upk").lower())
                 if not pq: st["etat"] = "paquet absent du jeu"
@@ -83,7 +93,9 @@ for r in rows:
                     if os.path.exists(os.path.join(DEC, pq)) and not os.path.isdir(ed):
                         run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap", pq])
                     base, tier = base_et_tier(code)
-                    kind, raison = decals_voiture.fabriquer_un(tier, ddec, ed, DECAL_N) if os.path.isdir(ed) else (None, "export impossible (cle ?)")
+                    if not os.path.isdir(ed): kind, raison = None, "export impossible (cle ?)"
+                    elif EQUIPE: kind, raison = decals_universelles.fabriquer(BASE, code, DECAL_N, ddec, ed, place)
+                    else: kind, raison = decals_voiture.fabriquer_un(tier, ddec, ed, DECAL_N)
                     import shutil as _shutil
                     _shutil.rmtree(ed, ignore_errors=True)
                     try: os.remove(os.path.join(DEC, pq))
@@ -95,7 +107,12 @@ for r in rows:
             pk = {f for f in skins_all if f.lower().startswith(("skin_%s_" % base, "skin_%s_" % code.lower()))}      # code entier : « skin_ryzarevt1_… » (2026-12-24)
             pk |= {dispo[p + "_sf.upk"] for p in par_voiture.get(nom.lower(), []) if (p + "_sf.upk") in dispo and "_t_sf" not in p}
             pk = sorted(pk, key=str.lower)
-            if not pk: st["etat"] = "aucun skin"
+            place = decals_universelles.connaitre(BASE, RL, code, run, DEC)              # voiture sortie après la table : lue une fois
+            if not pk:
+                st["etat"] = "aucun skin"
+                if place and place[6]:                                            # rien à elle, mais elle accepte les décals d'équipes : liste vide, pour que Blender la connaisse
+                    os.makedirs(ddec, exist_ok=True)
+                    with open(os.path.join(ddec, "decals.json"), "w", encoding="utf-8") as g_: json.dump({"code": code, "tier": tier, "taille": 1024, "version": 2, "decals": [], "ignores": []}, g_, ensure_ascii=False, indent=1)
             else:
                 # icônes officielles du jeu : skin_x_T_SF.upk -> *_TThumbnail.tga (petites, gardées en cache)
                 icones = {}
@@ -131,7 +148,7 @@ for r in rows:
                     except OSError: pass
                 os.makedirs(os.path.join(ddec, "mini"), exist_ok=True)
                 for f_ in os.listdir(ddec):
-                    if re.match(r"decal_\d+\.png$", f_): os.remove(os.path.join(ddec, f_))
+                    if re.match(r"decal_[0-8]\d+\.png$", f_): os.remove(os.path.join(ddec, f_))
                 index = []; minis = []
                 for n_, p in enumerate(pk, 1):
                     pq = os.path.splitext(p)[0]

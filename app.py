@@ -414,6 +414,31 @@ def nb_decals(j):
         except Exception: _NBDEC[j] = (m, 0)
     return _NBDEC[j][1]
 
+# 2026-12-28 : décals d'équipes (RLCS 2025, 2026, 2027...) : un seul dessin pour toutes les voitures qui les acceptent. Liste et vignettes communes, numéros à partir
+# de 9001 (outils\scripts\decals_universelles.py) ; dans l'appli, ils viennent après les décals de la voiture.
+EQUIPES = 9001; _EQ = []
+def equipes():
+    """le module des décals d'équipes, None s'il manque"""
+    if not _EQ:
+        try:
+            import importlib.util
+            s_ = importlib.util.spec_from_file_location("decals_universelles", sc("decals_universelles.py")); m_ = importlib.util.module_from_spec(s_); s_.loader.exec_module(m_); _EQ.append(m_)
+        except Exception as e: print("décals d'équipes indisponibles : %s" % e, flush=True); _EQ.append(None)
+    return _EQ[0]
+def decals_equipes(code):
+    """les décals d'équipes que le jeu accepte sur cette voiture"""
+    m = equipes(); return m.liste(CFG["tools"]) if m and code and m.accepte(CFG["tools"], code) else []
+def maj_equipes():
+    """liste et vignettes communes refaites quand le jeu ou les clés changent (3 s, en arrière-plan au lancement)"""
+    m = equipes()
+    if m and not m.a_jour(CFG["tools"], CFG["cooked"]):
+        subprocess.run([CFG["python"], "-I", sc("lote_decals.py"), CFG["output"], "--equipes"], capture_output=True, env=env_outils(), creationflags=BELOW, timeout=300); listes_perimees()
+def addon_trop_ancien(n):
+    """raison si l'addon ouvert dans Blender ne connaît pas encore les décals d'équipes, sinon une chaîne vide"""
+    if int(n or 0) < EQUIPES or "equipes" in ((PONT_ETAT.get("r") or {}).get("capacites") or []): return ""
+    p = pont({"action": "ping"}, 2.0)
+    return "" if p is None or "equipes" in (p.get("capacites") or []) else "l'addon de Blender est à mettre à jour (Réglages > Installer l'addon, puis relance Blender)"
+
 def _noms(d):
     """noms des éléments d'un dossier (vide s'il n'existe pas) : une seule lecture au lieu d'une question par fichier"""
     try: return {e.name for e in os.scandir(d)}
@@ -467,6 +492,7 @@ def _cars():
     if not os.path.exists(idx): return []
     rap = etats_rapport(); res = []; jeu = paquets_jeu(); la = _noms(CFG["output"]); dm = _dates(CFG["miniatures"])
     rv = roues_voitures(); lr = balles("roues"); dispo = {x["code"] for x in lr}; par_nom = {x["nom"].strip().lower(): x["code"] for x in lr if x.get("nom")}
+    m = equipes(); eq = m.voitures(CFG["tools"]) if m else {}; nb_eq = len(m.liste(CFG["tools"])) if m else 0
     for r in csv.DictReader(open(idx, encoding="utf-8-sig")):
         # 2026-12-06 : vignette en double rangée dans le paquet d'icônes d'une vraie voiture (dub_t1_02, enspier_tier1_02, Lemonade_Tier2…) :
         # sans nom et sans carrosserie dans le jeu (body_<code>_SF absent, lote.py dit « pas de package ») -> jamais envoyable, pas montrée
@@ -476,7 +502,7 @@ def _cars():
         fait = lb + ".blend" in dedans
         etat = "fait" if fait else ("cle" if "cle" in rap.get(r["Code"], "") else ("erreur" if rap.get(r["Code"], "ok") not in ("ok", "deja fait", "?") else "afaire"))
         res.append({"code": r["Code"], "nom": r["Nom"] or "", "fichier": r["Fichier"], "etat": etat, "iv": version_image(dm.get(r["Fichier"])),
-                    "qualite": qualite(r.get("Paquet", ""), r["Nom"]), "nb_decals": nb_decals(os.path.join(d, "decals", "decals.json")) if "decals" in dedans else 0})
+                    "qualite": qualite(r.get("Paquet", ""), r["Nom"]), "nb_decals": (nb_decals(os.path.join(d, "decals", "decals.json")) if "decals" in dedans else 0) + (nb_eq if (eq.get(r["Code"].lower()) or [0] * 7)[6] else 0)})
         ro = roue_de(r["Code"], r["Nom"], rv, dispo, par_nom)
         if ro: res[-1]["roue"] = ro
     return res
@@ -599,6 +625,18 @@ def ambiance_map(l, v=None):
 def image_map(l, v=None):
     f = (ambiance_map(l, v)[1] or {}).get("image") or ""
     return f, "image/png" if f.lower().endswith(".png") else "image/jpeg"
+
+# [style] images des menus du jeu (boutons, onglets, accueil), lues une seule fois dans le jeu installé (outils\scripts\style_jeu.py) ; sans elles, la page garde un habillage simple
+STYLE = os.path.join(APP, "Catalogue", "style"); STYLE_N = 12
+def style_pret():
+    """version des images des menus quand elles sont toutes là, sinon une chaîne vide"""
+    try: L = [e.stat().st_mtime for e in os.scandir(STYLE) if e.name.endswith((".png", ".jpg"))]
+    except OSError: return ""
+    return str(int(max(L))) if len(L) >= STYLE_N else ""
+def images_style():
+    if style_pret() or not os.path.isdir(CFG["cooked"]) or not os.path.isfile(sc("style_jeu.py")) or not os.path.isfile(os.path.join(CFG["tools"], "umodel", "umodel_64.exe")): return
+    try: subprocess.run([CFG["python"], "-I", sc("style_jeu.py"), STYLE], env=env_outils(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BELOW, timeout=600)
+    except Exception as e: print("images des menus : %s" % e, flush=True)
 
 def images_maps():
     """images officielles des maps, lues une seule fois dans le jeu (quelques secondes) ; celles de la bibliothèque passent avant"""
@@ -823,7 +861,7 @@ RAISONS_DECAL = (("pas de parametre de skin", "ce skin est un effet calculé par
                  ("export impossible", "paquet du jeu illisible (pas de clé : skin pas encore sorti ?)"),
                  ("repeint vide", "ce skin ne peint aucune zone de la carrosserie"),
                  ("apparence de base", "ce skin est l'apparence d'origine de la voiture (identique sans décalcomanie) : rien à poser"),
-                 ("paquet absent du jeu", "paquet absent du jeu"))
+                 ("n'accepte pas", "le jeu n'accepte pas les décals d'équipes sur cette voiture"), ("paquet absent du jeu", "paquet absent du jeu"))
 
 def raison_decal(code, n):
     e = RAISON_DECAL.get((code, int(n or 0)), "")
@@ -864,6 +902,8 @@ def poser_decal(code, n, collection=None):
     if not c: return {"ok": False, "erreur": "voiture inconnue"}
     png = ""
     if int(n) > 0:
+        vieux = addon_trop_ancien(n)
+        if vieux: return {"ok": False, "erreur": vieux, "definitif": True}
         png = preparer_decal(code, n)
         if not png: return {"ok": False, "erreur": raison_decal(code, n), "definitif": True, "masque": masquer_si_vide(code, n)}
     r = pont({"action": "decal", "collection": collection or lb, "png": png})
@@ -921,8 +961,9 @@ def _tenue_en_lot(b, blend, lb, c):
     actions, etiq, manque, avert = [{"action": "importer", "blend": blend, "collection": lb}], ["voiture"], [], []
     dec = int(b.get("decal") or 0)
     if dec > 0:
-        png_ = preparer_decal(b.get("voiture"), dec)
-        if png_: actions.append({"action": "decal", "collection": "$collection", "png": png_}); etiq.append("décal")
+        vieux = addon_trop_ancien(dec); png_ = None if vieux else preparer_decal(b.get("voiture"), dec)
+        if vieux: avert.append("décal : " + vieux)
+        elif png_: actions.append({"action": "decal", "collection": "$collection", "png": png_}); etiq.append("décal")
         else: avert.append("décal : " + raison_decal(b.get("voiture"), dec))      # avant : « manquants », jamais affiché après une construction
     pe = b.get("peinture")
     if isinstance(pe, dict) and (pe.get("c") or pe.get("metal") is not None or pe.get("vernis") is not None):
@@ -971,7 +1012,7 @@ def envoyer_tenue(b):
             cmds.append([CFG["python"], "-I", sc("extraire_objet.py"), cat, CFG[cat], code_de(l)]); a_faire.append(cle)
     if not cmds: return _envoyer_tenue_construite(b)
     dec = int(b.get("decal") or 0)
-    if dec > 0 and decals_de(code)[0] is not None and not os.path.isfile(os.path.join(CFG["output"], lb, "decals", "decal_%04d.png" % dec)):
+    if dec > 0 and (dec >= EQUIPES or decals_de(code)[0] is not None) and not os.path.isfile(os.path.join(CFG["output"], lb, "decals", "decal_%04d.png" % dec)):
         # la liste des décals existe (le décal a été choisi dedans) : son image se fabrique en même temps que le reste (dossiers à part)
         cmds.append([CFG["python"], "-I", sc("lote_decals.py"), CFG["output"], "--decal=%d" % dec, code]); a_faire.append("décal")
     NL = chr(10)
@@ -1187,6 +1228,7 @@ class H(BaseHTTPRequestHandler):
             etat_ = ({"cfg": CFG, "umodel_inconnu": UMODEL_INCONNU[0], "jeu_ok": os.path.isdir(CFG["cooked"]), "blender_ok": os.path.isfile(CFG["blender"]), "outils_ok": os.path.isfile(sc("lote.py")), "umodel_ok": installer_umodel(),
                                "miniatures_ok": os.path.isfile(os.path.join(CFG["miniatures"], "Index des voitures.csv")),
                                "pont_ok": bool(pg and pg.get("ok")), "pont_info": (pg or {}).get("fichier", "")})
+            etat_["style"] = style_pret()                                     # [style]
             etat_["maps"] = len(maps_connues())                               # [maps] la page montre l'onglet s'il y en a
             return self._json(etat_)
         if u.path == "/api/cars": return self._json(cars())
@@ -1195,6 +1237,7 @@ class H(BaseHTTPRequestHandler):
         if u.path == "/balleimg":
             f, ct = image_objet(q.get("cat", ["balles"])[0], q.get("l", [""])[0])
             return self._file(f, ct)
+        if u.path.startswith("/style/"): f = nom_simple(u.path[7:]); return self._file(os.path.join(STYLE, f), "image/png" if f.endswith(".png") else "image/jpeg")      # [style]
         if u.path == "/varmini" and q.get("cat", [""])[0] == "maps": return self._file(*image_map(q.get("l", [""])[0], q.get("v", [""])[0]))      # [maps]
         if u.path == "/varmini":
             l = nom_simple(q.get("l", [""])[0]); v = nom_simple(q.get("v", [""])[0])
@@ -1210,8 +1253,11 @@ class H(BaseHTTPRequestHandler):
             return self._file(w, "audio/wav") if w else self._json({"erreur": "son introuvable"}, 404)
         if u.path == "/api/decals":
             dj, d = decals_de(q.get("code", [""])[0])
-            return self._json({"ok": bool(dj), "decals": [{"n": x["n"], "nom": x["nom"].split(": ", 1)[-1], "type": x.get("type", ""), "qualite": x.get("qualite", "")} for x in (dj or {}).get("decals", []) if not (x.get("jamais_sorti") or x.get("non_reproductible") or x.get("rien_a_poser"))]})   # 2026-12-06 : skins jamais sortis + animés/procéduraux masqués (decals_sans_cle.py)
+            eq = decals_equipes(q.get("code", [""])[0])                     # « partiel » : seulement ceux des équipes, la voiture n'a pas encore la liste des siens
+            return self._json({"ok": bool(dj or eq), "partiel": not dj, "decals": [{"n": x["n"], "nom": x["nom"].split(": ", 1)[-1], "type": x.get("type", ""), "qualite": x.get("qualite", "")} for x in (dj or {}).get("decals", []) + eq if not (x.get("jamais_sorti") or x.get("non_reproductible") or x.get("rien_a_poser"))]})   # 2026-12-06 : skins jamais sortis + animés/procéduraux masqués (decals_sans_cle.py)
         if u.path == "/decalmini":
+            n = int(q.get("n", ["0"])[0] or 0)
+            if n >= EQUIPES and equipes(): return self._file(equipes().vignette(CFG["tools"], n), "image/png")
             dj, d = decals_de(q.get("code", [""])[0])
             if d: return self._file(os.path.join(d, "mini", "decal_%04d.png" % int(q.get("n", ["0"])[0])), "image/png")
         if u.path == "/thumb": return self._file(os.path.join(CFG["miniatures"], nom_simple(q.get("f", [""])[0])), "image/png")
@@ -1380,7 +1426,9 @@ def prechauffer():
     Mêmes tailles que la page (web/index.html, vsrc) pour retomber sur les mêmes fichiers du cache."""
     try:
         installer_umodel()
+        images_style()                                        # [style]
         qualite("")
+        maj_equipes()                                         # décals d'équipes : les nouveaux du jeu entrent dans la liste
         liste = cars()
         purger_liens_jeu(); compacter_rapport(); purger_anciennes_roues()
         for c in liste:

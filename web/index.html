@@ -422,6 +422,161 @@ body.jCad .card.sel{border-color:transparent;box-shadow:none}body.jCad .card.sel
 body.vopt.jCo #drawer{background:linear-gradient(180deg,color-mix(in srgb,var(--pc,#111215) 20%,#111215),#111215 55%)}
 /* mode jeu : plus rien ne tourne en boucle (GPU libre) ; les animations au clic restent */
 body.bbJeu .chip.ok::before,body.bbJeu footer.actif .prog i,body.bbJeu .card.bb-sq,body.bbJeu .card::before{animation:none!important}
+:root{--i-hexa:url(/style/hexa.png);--i-nav:url(/style/nav.png);--i-n1:url(/style/n1.png);--i-n2:url(/style/n2.png);--i-n3:url(/style/n3.png);--i-chev:url(/style/chev.png);--i-case:url(/style/case.png);--i-carte:url(/style/carte.png);--i-o1:url(/style/o1.png);--i-o2:url(/style/o2.png);--i-fond:url(/style/fond.jpg)}
+/* ===== Style « menu Rocket League » (maquette validée le 2026-12-28) : images du jeu, durées lues dans le code de ses menus.
+   Bouton : le nouvel état apparaît en 0,2 s, l'ancien s'efface en 0,3 s ; carte : passe devant et grossit en 0,2 s ; écran : fondu 0,2 s puis 0,2 s. Courbe du jeu : Quad.easeOut ===== */
+:root{--qo:cubic-bezier(.25,.46,.45,.94);--sb:0px;--dr:348px;--haut:58px;--gx:22px;--gl:clamp(430px,41vw,760px);--bg:#050d18;--panel:#071a2e;--card:#071423;--line:#163a5c;--txt:#fff;--mut:#8fb8d8;--acc:#35a8ff;--or:#ff8a1e}
+body{font-family:Bahnschrift,"Segoe UI",sans-serif;font-stretch:80%;font-size:15px;background:#050d18}
+body::before{content:"";position:fixed;inset:0;z-index:-2;background:radial-gradient(circle at 56% 42%,#1f68aa,#0a2747 46%,#050d18 82%)}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:var(--i-hexa) 0 0/192px 96px;opacity:.28;-webkit-mask-image:radial-gradient(circle at 56% 42%,#000,#0000 62%);mask-image:radial-gradient(circle at 56% 42%,#000,#0000 62%)}
+button,input,select{font-family:inherit;font-stretch:inherit}
+button.pri,.pill.on,.card.sel .tick{color:#fff}
+/* onglets du haut */
+header{left:0;right:0;top:0;bottom:auto;width:auto;height:var(--haut);flex-direction:row;align-items:stretch;justify-content:center;gap:0;padding:4px 60px 0;border:0;background:var(--i-nav) 0 0/100% 100%;overflow:visible;z-index:30}
+header .logo,header .cap,header .ic,header #bbIndic,header .bbIndic{display:none!important}
+header .onglets{flex-direction:row;gap:0;flex:none;position:static}
+header .onglet{position:relative;isolation:isolate;width:auto;min-width:0;height:54px;padding:0 clamp(14px,1.9vw,34px);margin:0 -5px;border:0;border-radius:0;background:var(--i-n1) center/100% 100% no-repeat!important;box-shadow:none!important;color:#a9d6f7;font-size:clamp(15px,1.3vw,20px);font-weight:400;text-transform:uppercase;justify-content:center;transform:none!important}
+header .onglet::before,header .onglet::after{content:"";position:absolute;inset:0;z-index:-1;background:var(--i-n2) center/100% 100% no-repeat;opacity:0;transition:opacity .3s var(--qo);border-radius:0;transform:none;animation:none}
+header .onglet::after{background-image:var(--i-n3)}
+header .onglet:hover::before{opacity:.75;transition-duration:.2s}
+header .onglet.on::before{opacity:1;transition-duration:.2s;filter:brightness(1.45)}
+header .onglet.rlbas::after{opacity:1;transition-duration:.05s}
+header .onglet.on,header .onglet:hover{color:#fff}header .onglet.on{font-weight:600}
+#rlRetour{position:fixed;left:8px;top:3px;width:52px;height:52px;border:0;background:var(--i-chev) center/contain no-repeat;z-index:31;transition:transform .2s var(--qo)}#rlRetour:hover{transform:scale(1.15) translateX(-3px)}
+header .onglets.rlsons{position:fixed;top:var(--haut);left:0;right:0;height:44px;justify-content:center;background:linear-gradient(180deg,#0a2442f2,#061626f2);border-bottom:2px solid #1c5f96;opacity:0;visibility:hidden;transition:opacity .2s var(--qo),visibility .2s}
+body.modesons header .onglets.rlsons{opacity:1;visibility:visible}
+header .rlsons .onglet{height:42px;font-size:15px;margin:0;padding:0 16px;background:none!important}header .rlsons .onglet::before{background:linear-gradient(90deg,#0000,#2f9bff88 50%,#0000);filter:none!important}header .rlsons .onglet::after{display:none}
+header .bas{position:fixed;right:14px;bottom:0;height:var(--pied);margin:0;padding:0;border:0;flex-direction:row;align-items:center;gap:8px;z-index:32}
+header .bas .lien{width:auto;color:#a9d6f7;font-size:16px;background:none;border:0}header .bas .lien:hover{color:#fff}
+body:not(.rljournal){--log:0px}body:not(.rljournal) #logbox{display:none!important}header .bas{bottom:var(--log)!important}
+/* panneaux */
+.bar{top:calc(var(--haut) + 14px);left:var(--gx);right:auto;width:var(--gl);margin:0;padding:10px 16px 8px;flex-wrap:wrap;gap:8px 10px;background:linear-gradient(180deg,#071a2ef2,#06172aef);border-top:4px solid #35a8ff;height:104px;align-content:flex-start;overflow:hidden;box-sizing:border-box}
+.bar h2,.titretenue h2{font-family:inherit;font-size:34px!important;font-weight:600;line-height:1;letter-spacing:0;flex:1 0 auto}
+.bar select,.bar input[type=search],.bar .favf{height:34px;border-radius:0;background:#04101d;border:1px solid #1f5688;color:#fff;font-size:15px;padding:0 9px}
+.bar input[type=search]{order:3;flex:1 1 140px;max-width:none;border:2px solid #2a7fc4}.bar input[type=search]:focus{outline:0;border-color:#8fe0ff;box-shadow:0 0 14px #35a8ff88}
+.bar #tri{order:1;max-width:170px}.bar .tsz{order:2}.bar #fq{order:4;max-width:150px}.bar #fFav{order:5}
+.bar .favf.on{background:linear-gradient(90deg,#fff,#9fdcff)!important;color:#052340!important;border-color:#fff}
+main{top:calc(var(--haut) + 118px);left:var(--gx);right:auto;width:var(--gl);margin:0;padding:12px 16px 18px;background:linear-gradient(180deg,#06172aef,#040e1aef);bottom:calc(var(--log) + var(--pied) + 14px)}
+body:not(.rlscene) .bar,body:not(.rlscene) main{width:auto;right:calc(var(--dr) + 34px)}
+body.modesons .bar,body.modesons main{margin-top:44px}
+main,#drawer,#declist{scrollbar-color:#2a7fc4 #04101d;scrollbar-width:thin}
+#drawer{top:calc(var(--haut) + 14px);right:var(--gx);bottom:calc(var(--log) + var(--pied) + 14px);background:linear-gradient(180deg,#071a2ef2,#040e1aef);border:0;border-top:4px solid #35a8ff;z-index:4}
+#drawer h3{color:#fff;font-size:18px;font-weight:600;letter-spacing:0}#drawer .nomv{font-size:24px;font-weight:600}
+#drawer .dsel,#drawer .ac{border-radius:0;background:#081a2d;border:0;border-left:5px solid #2a6da8;font-size:16px;transition:background .3s var(--qo),border-color .3s var(--qo)}
+#drawer .dsel:hover,#drawer .ac:hover,#drawer.ouvert .dsel{background:#0f3357;border-left-color:#8fe0ff;transition-duration:.2s}
+#drawer input{border-radius:0;background:#04101d;border:1px solid #1f5688}
+body.rlscene #drawer .tete img{display:none}
+/* vignettes */
+.card{border-radius:0;border:0;background:#071423;border-bottom:4px solid var(--qc,#5d6b78);overflow:visible;transition:transform .2s var(--qo);box-shadow:none}
+.card[data-q=Uncommon]{--qc:#7fd7ff}.card[data-q=Rare]{--qc:#4a7dff}.card[data-q=VeryRare]{--qc:#a55bff}.card[data-q=Import]{--qc:#ff5b5b}.card[data-q=Exotic]{--qc:#ffd84a}.card[data-q=BlackMarket]{--qc:#ff3df0}.card[data-q=Limited]{--qc:#ff8a1e}.card[data-q=Common]{--qc:#9aa4ad}
+.card img{border-radius:0;background:none}.card .n{font-size:15px;font-weight:600}
+.card::after{content:"";position:absolute;inset:-9px;z-index:3;pointer-events:none;border:18px solid;border-image:var(--i-case) 19 fill/18px stretch;opacity:0;transition:opacity .3s var(--qo);background:none;transform:none;animation:none}
+.card:hover{transform:scale(1.07);z-index:5;border-color:var(--qc,#5d6b78);box-shadow:none}
+.card:hover::after{opacity:.55;transition-duration:.2s}.card.sel::after{opacity:1;transition-duration:.2s}
+.card.sel{box-shadow:0 0 24px #35a8ff66;border-color:#dff6ff;z-index:4}
+.card .dot{border-radius:0;background:#03101ecc;font-size:12px;top:4px;right:4px}
+body.modemaps .card{clip-path:none;background:none;border:0}
+body.modemaps .card img{clip-path:polygon(5.5% 0,100% 0,94.5% 100%,0 100%);aspect-ratio:16/9}
+body.modemaps .card .t{position:absolute;left:6%;bottom:4%;padding:0;text-shadow:0 2px 6px #000,0 0 3px #000}body.modemaps .card .n{font-size:24px;font-weight:700;text-transform:uppercase;white-space:normal;line-height:1}body.modemaps .card .c{display:none}
+body.modemaps .card .dot{background:none;right:7%;color:#fff;font-size:14px;text-shadow:0 1px 4px #000,0 0 3px #000;backdrop-filter:none}
+body.modemaps .card::after{inset:-22px -24px;border:0;background:var(--i-carte) center/100% 100% no-repeat;z-index:-1}
+body.modemaps .grid{gap:20px 14px;padding:10px 14px}
+main.fondu #grid{animation:rlEntre .2s var(--qo)}@keyframes rlEntre{from{opacity:0}to{opacity:1}}
+/* grands boutons */
+#dEnvoi,#bTenue{position:relative;isolation:isolate;border:0!important;border-radius:0;background:none!important;box-shadow:none!important;color:#3a1500!important;font-size:22px;font-weight:700;text-transform:uppercase;height:76px;padding:0 34px 8px;letter-spacing:0;animation:none;overflow:visible}
+#dEnvoi{flex:1 0 100%;width:100%}#bTenue{width:430px;font-size:21px;height:98px}
+#dEnvoi::before,#bTenue::before,#dEnvoi::after,#bTenue::after{content:"";position:absolute;inset:0;z-index:-1;background:var(--i-o1) center/100% 100% no-repeat;opacity:1;transform:none;animation:none;width:auto;height:auto;border-radius:0}
+#dEnvoi::after,#bTenue::after{background-image:var(--i-o2);opacity:0;transition:opacity .3s var(--qo)}
+#dEnvoi:hover::after,#bTenue:hover::after{opacity:1;transition-duration:.2s;filter:drop-shadow(0 0 14px #ffb13e)}
+#dEnvoi.rlbas::after,#bTenue.rlbas::after{opacity:1;filter:brightness(1.35) drop-shadow(0 0 22px #ffd27a);transition-duration:.05s}
+.rlbas{transform:scale(.96)!important}
+.dact{flex-wrap:wrap;gap:8px}.dact #dTenue,.dact #dOuvrir{flex:1;border-radius:0;background:#0b2440;border:1px solid #1f5688;font-size:16px;text-transform:uppercase}.dact #dTenue:hover,.dact #dOuvrir:hover{background:linear-gradient(90deg,#fff,#9fdcff);color:#052340;border-color:#fff}
+/* onde de lumière du bouton pressé */
+.rleclat{position:fixed;z-index:90;pointer-events:none;background:linear-gradient(100deg,#0000 20%,#fff9 48%,#9fe4ffcc 54%,#0000 80%);background-size:260% 100%;animation:rlEclat .42s var(--qo) forwards;mix-blend-mode:screen}@keyframes rlEclat{from{background-position:130% 0;opacity:1}to{background-position:-60% 0;opacity:0}}
+/* bas */
+footer{left:0;background:linear-gradient(180deg,#0c1a29,#04080e);border-top:2px solid #1c4c78;padding:0 330px 0 22px;font-size:16px}
+footer #bSend{display:none}
+/* voiture au milieu */
+#rlScene{position:fixed;left:calc(var(--gx) + var(--gl));right:calc(var(--dr) + 34px);top:calc(var(--haut) + 14px);bottom:calc(var(--log) + var(--pied) + 14px);z-index:3;display:none;flex-direction:column;align-items:center;padding:8px 18px 4px;min-width:0}
+body.rlscene #rlScene{display:flex}
+#rlScene h2{align-self:flex-start;margin:0;font-weight:300;font-size:clamp(30px,3.6vw,64px);line-height:1;color:#8fd6ff;text-transform:uppercase}
+#rlScene p{align-self:flex-start;margin:6px 0 0;font-size:19px;color:#cfe8fb}#rlScene p b{display:inline-block;width:14px;height:14px;margin-right:8px;background:var(--qc,#9aa4ad)}
+#rlScene .im{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}#rlScene img{max-width:100%;max-height:100%;width:min(100%,620px);object-fit:contain;filter:drop-shadow(0 26px 22px #000a);transition:opacity .2s var(--qo),transform .2s var(--qo)}
+#rlScene.change img{opacity:0;transform:scale(.94)}
+#rlScene nav{display:flex;gap:26px}#rlScene nav button{border:0;background:none;color:#a9d6f7;font-size:18px;transition:color .2s,transform .2s var(--qo)}#rlScene nav button:hover{color:#fff;transform:scale(1.07)}
+/* accueil */
+#rlAccueil{position:fixed;left:0;right:0;top:0;bottom:0;z-index:40;background:linear-gradient(90deg,#050d18f0 8%,#050d1866 42%,#050d1800 62%,#050d1888),linear-gradient(0deg,#050d18dd,#050d1800 34%),var(--i-fond) center/cover;opacity:1;visibility:visible;transition:opacity .2s var(--qo),visibility .2s;overflow:hidden}
+#rlAccueil.parti{opacity:0;visibility:hidden}
+#rlAccueil h1{position:absolute;left:6vw;top:7vh;font-size:clamp(48px,5.8vw,92px);line-height:1;text-transform:uppercase;margin:0}#rlAccueil h1 small{display:block;margin:6px 0 0 4px;font-size:.34em;color:#8fd6ff;font-weight:400;text-transform:none}
+#rlMenu{position:absolute;left:6.5vw;top:29vh;width:clamp(300px,25vw,420px);display:flex;flex-direction:column;gap:10px;z-index:2}
+.rlb{position:relative;isolation:isolate;height:clamp(42px,6vh,56px);width:100%;border:0!important;border-left:5px solid #2a6da8!important;border-radius:0;transform:skewX(-12deg);background:#020810db;box-shadow:0 2px 10px #0008;color:#fff;text-align:left;padding:0 26px;font-size:clamp(24px,2.1vw,34px);font-weight:600;text-transform:uppercase;transition:color .3s var(--qo),transform .2s var(--qo),box-shadow .3s var(--qo)}
+.rlb::before{content:"";position:absolute;inset:0 0 0 -5px;z-index:-1;background:linear-gradient(90deg,#fff,#9fdcff);opacity:0;transition:opacity .3s var(--qo)}
+.rlb span{display:block;transform:skewX(12deg)}
+.rlb:hover,.rlb:focus-visible{outline:0;color:#052340;transform:skewX(-12deg) translateX(10px);box-shadow:0 0 28px #5fc1ff;transition-duration:.2s}.rlb:hover::before,.rlb:focus-visible::before{opacity:1;transition-duration:.2s}
+.rlb.rlbas{transform:skewX(-12deg) translateX(10px) scale(.97)!important}
+#rlDit{position:absolute;left:6.6vw;top:calc(29vh + 6 * (clamp(42px,6vh,56px) + 10px) + 14px);font-size:24px;max-width:30vw;color:#fff}
+@keyframes rlVoit{from{opacity:0;transform:translateX(40px)}}
+.rlpan{position:absolute;right:4.5vw;width:clamp(260px,22vw,350px);background:linear-gradient(180deg,#071a2ef0,#040e1af0);border-top:4px solid #35a8ff;padding:12px 18px 16px;transition:transform .2s var(--qo)}.rlpan h3{margin:0 0 10px;font-size:26px;font-weight:600;text-transform:uppercase}
+#rlDer{top:10vh}#rlDer div{display:flex;gap:10px}#rlDer button{flex:1;max-width:33%;padding:4px;border:0;border-bottom:4px solid #35a8ff;border-radius:0;background:#071423;transition:transform .2s var(--qo)}#rlDer button:hover{transform:scale(1.08)}#rlDer img{width:100%;aspect-ratio:1;object-fit:contain;display:block}
+#rlNouv{bottom:12vh;cursor:pointer;color:#bfe3ff;font-size:18px}#rlNouv:hover{transform:scale(1.04)}#rlNouv img{width:100%;display:block;margin-bottom:10px}#rlNouv h3{color:#fff;margin:0 0 2px}
+body:not(.rlscene) .bar{height:58px;flex-wrap:nowrap}body:not(.rlscene) main{top:calc(var(--haut) + 72px)}
+/* tenue, fenêtres */
+#tenue,.titretenue{margin:0 var(--gx)}.titretenue{padding-top:calc(var(--haut) + 16px)}.titretenue span{font-size:18px;color:#cfe8fb}#tenue{top:calc(var(--haut) + 104px);padding:6px 10px 24px;bottom:calc(var(--log) + var(--pied))}
+.titretenue h2{font-size:52px!important;font-weight:300;color:#8fd6ff}
+#slots{display:flex;flex-direction:column;flex-wrap:nowrap;gap:10px;width:430px;max-width:none}
+#slots .slot{display:flex;flex-direction:row;align-items:center;gap:14px;width:430px;height:76px;min-height:0;margin:0;padding:0 16px;box-sizing:border-box;border-radius:0;background:linear-gradient(90deg,#020810db,#0a2442db);border:0;border-left:5px solid #2a6da8;text-align:left;overflow:hidden;transition:transform .2s var(--qo),box-shadow .3s var(--qo),background .2s}
+#slots .slot:hover{transform:translateX(10px);border-left-color:#fff;box-shadow:0 0 24px #35a8ff88;background:linear-gradient(90deg,#0f3357,#164a7c)}
+#slots .slot img{width:66px;height:66px;object-fit:contain;flex:none;border-radius:0;background:none}
+#rlTen{position:fixed;left:500px;right:40px;top:calc(var(--haut) + 40px);bottom:calc(var(--pied) + 40px);display:none;align-items:center;justify-content:center;z-index:1;pointer-events:none}body.modetenue #rlTen.vu{display:flex}#rlTen img{width:min(100%,680px);max-height:100%;object-fit:contain;filter:drop-shadow(0 26px 24px #000b);animation:rlVoit .4s var(--qo)}
+#tenue .peint{max-width:430px}#tenue button:not(.slot):not(#bTenue),#tenue input{border-radius:0;font-size:16px}
+#bTenue:disabled{opacity:.55}
+.modal .box{border-radius:0;border:0;border-top:4px solid #35a8ff;background:linear-gradient(180deg,#0a2442,#050f1c)}.modal{z-index:60}#toast{z-index:95}
+@media (prefers-reduced-motion:reduce){.rleclat{animation:none;opacity:0}}
+
+#drawer{overflow-y:auto;overflow-x:hidden}#drawer .dact{position:sticky;bottom:0;z-index:3;margin-top:auto;background:linear-gradient(180deg,#040e1a00,#040e1a 22%)}#drawer #declist{min-height:120px}
+@media (max-height:820px){body:not(.modemaps) #drawer .tete img{aspect-ratio:auto;height:120px;object-fit:contain}#drawer .tete{padding:8px 16px 6px}#dEnvoi{height:62px;font-size:20px}}
+.titretenue{background:none!important}
+#slots .slot .im{flex:none;width:64px;height:64px;aspect-ratio:auto;background:none;font-size:34px}#slots .slot .tx{flex:1;min-width:0;padding:0}#slots .slot .tx small{font-size:15px;color:#8fc6ee}#slots .slot .tx b{font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}#slots .slot .rm{font-size:14px}
+#tenue .tbas{position:fixed;right:24px;bottom:calc(var(--log) + var(--pied) + 6px);z-index:6;margin:0;flex-direction:column-reverse;align-items:center;gap:2px}#tenue #tinfo{font-size:17px;color:#cfe8fb}
+#rlTen{bottom:calc(var(--log) + var(--pied) + 110px)}#rlTen img{width:min(100%,620px)}
+@media (max-height:820px){#slots{gap:6px}#slots .slot{height:62px}#slots .slot .im{width:52px;height:52px}}
+#grid .card.rlbas{transform:scale(.95)!important;animation:none!important}
+
+/* retours du 28/12 au soir : pas de cadre blanc, centre réglable, rien qui se chevauche */
+header button:focus,header button:focus-visible,#rlRetour:focus-visible,#rlScene button:focus-visible,.card:focus-visible{outline:0!important}
+header .onglet:focus-visible::before{opacity:.75}
+header .onglet{margin:0}header .onglets{gap:0}
+header .onglet:hover,header .onglet.on{z-index:auto}
+#grid{gap:18px 16px;padding:10px 8px 14px}
+#grid .card::after{inset:-7px}#grid .card:hover{transform:scale(1.035)}#grid .card.sel{box-shadow:0 0 14px #35a8ff55}
+body.modemaps #grid .card::after{inset:-18px -20px}body.modemaps #grid{gap:26px 22px;padding:14px 20px}
+main{overflow-x:hidden}
+body.rlscene #dRar{display:none!important}
+#rlScene .im{overflow:hidden}#rlScene img{width:min(94%,460px)}
+#rlScene h2{max-width:100%;overflow-wrap:anywhere;font-size:clamp(26px,2.9vw,50px)}
+#rlScene.vide .im,#rlScene.vide nav{visibility:hidden}
+#rlSep{position:fixed;top:calc(var(--haut) + 14px);bottom:calc(var(--log) + var(--pied) + 14px);left:calc(var(--gx) + var(--gl));width:16px;z-index:6;cursor:col-resize;display:none;touch-action:none}
+body.rlpeut #rlSep{display:block}body.rlpeut:not(.rlscene) #rlSep{left:auto;right:calc(var(--dr) + 26px);width:10px}
+#rlSep::before{content:"";position:absolute;left:5px;top:50%;height:74px;width:5px;margin-top:-37px;background:#2a7fc4;transition:background .3s var(--qo),box-shadow .3s var(--qo),height .2s var(--qo),margin .2s var(--qo)}
+#rlSep:hover::before,#rlSep.tire::before{background:#dff6ff;box-shadow:0 0 14px #5fc1ff;height:130px;margin-top:-65px;transition-duration:.2s}
+body.rltire,body.rltire *{cursor:col-resize!important;user-select:none}
+footer .job{overflow:hidden}
+/* bouton d'envoi : rien ne se voit derrière lui ; image étroite : flèches sur une ligne, titre plus petit */
+.dact{background:#04101f!important;z-index:4;box-shadow:0 -10px 14px #04101f}
+#rlScene{container-type:inline-size}
+#rlScene nav button{white-space:nowrap}
+@container (max-width:330px){#rlScene h2{font-size:28px;line-height:1.05}#rlScene nav{gap:6px;justify-content:space-between}#rlScene nav button{font-size:14px;padding-left:4px;padding-right:4px}}
+
+/* sans les images du jeu (premier lancement, jeu introuvable) : mêmes formes, dessinées simplement */
+body.rlsans header{background:linear-gradient(180deg,#0d2b4b,#081a30);border-bottom:1px solid #2a7fc4}
+body.rlsans header .onglet{background:#0c2745!important;clip-path:polygon(7% 0,93% 0,100% 100%,0 100%)}
+body.rlsans header .onglet::before,body.rlsans header .onglet::after{background:linear-gradient(180deg,#3aa4f5,#176fc0)}
+body.rlsans #rlRetour::before{content:"\2039";color:#ffb547;font:700 46px/44px Bahnschrift,sans-serif}
+body.rlsans .card::after{border:3px solid #a9e1ff;border-image:none}
+body.rlsans #dEnvoi::before,body.rlsans #bTenue::before,body.rlsans #dEnvoi::after,body.rlsans #bTenue::after{background:linear-gradient(180deg,#ffb04a,#f08a1c);clip-path:polygon(0 0,100% 0,90% 100%,10% 100%)}
+body.rlsans #dEnvoi::after,body.rlsans #bTenue::after{background:linear-gradient(180deg,#ffd08a,#ffa63a)}
+body.rlsans #rlAccueil{background:radial-gradient(circle at 70% 35%,#1b5fa3,#0a2745 45%,#050d18 80%)}
+body.rlsans #rlNouv img{display:none}
 </style>
 </head>
 <body>
@@ -632,7 +787,7 @@ $('#grid').onclick=e=>{const c=e.target.closest('.card');if(!c)return;const k=c.
   const f=e.target.closest('.fav');if(f){basculerFav(k);const on=FAV.has(MODE+':'+k);f.classList.toggle('on',on);f.textContent=on?'★':'☆';BB.rejouer(f,'bbStar');if(on)BB.gerbe(f,10,['#ffd24a','#fff1a8','#ffb000']);if(panCode===k)majFavPanneau();if(FAVONLY&&!on)render();return}
   if(e.ctrlKey||e.metaKey){SEL.has(k)?SEL.delete(k):SEL.add(k)}else{SEL=new Set([k])}
   marquer();footer();panneau();BB.rejouer(c,'bbClic')};
-let panCode=null,panDecals=[],panLu=false;     /* panLu : la liste existe (même si tout y est masqué) */
+let panCode=null,panDecals=[],panLu=false,panPartiel=false;     /* panLu : la liste existe (même si tout y est masqué) */
 const VAR={},VARALL={};
 function groupeCourant(){return MODE!=='voitures'&&SEL.size===1?CARS.find(x=>x.code===[...SEL][0]&&x.variantes):null}
 function panneauVar(c){
@@ -689,7 +844,7 @@ async function panneau(){
   panDecals=[];panLu=false;majSel('','Lecture des décalcomanies…');$('#declist').innerHTML='<div class="empty" style="padding:30px 10px">Lecture des décalcomanies…</div>';
   const r=await j('/api/decals?code='+encodeURIComponent(code));panDecals=r.ok?r.decals:[];
   if(panCode!==code)return;
-  panLu=!!r.ok;
+  panLu=!!r.ok;panPartiel=!!r.partiel;
   listeDecals();
 }
 function listeDecals(){
@@ -698,6 +853,7 @@ function listeDecals(){
   if(!panDecals.length){majSel('',CARS.find(x=>x.code===panCode)?.etat==='fait'?'Pas de décalcomanie préparée':'Envoie la voiture une fois pour voir ses décalcomanies');L.innerHTML='<div class="empty" style="padding:30px 10px">'+(CARS.find(x=>x.code===panCode)?.etat==='fait'?"Pas de décalcomanies préparées pour cette voiture.":"Envoie cette voiture une fois dans Blender pour avoir la liste de ses décalcomanies.")+'</div>';return}
   const items=[{n:0,nom:'Aucun'}].concat(panDecals.filter(d=>!q||d.nom.toLowerCase().includes(q)));
   L.innerHTML=items.map((d,i)=>`<div class="dec ${d.n===cur?'on':''}" data-n="${+d.n}" style="--i:${Math.min(i,16)}">`+(d.n?`<img loading="lazy" decoding="async" src="/decalmini?code=${encodeURIComponent(panCode)}&n=${+d.n}&w=64" alt="">`:'<div class="aucun">✕</div>')+`<b>${E(d.nom)}</b><i>${d.n?E(d.qualite||'—'):'&nbsp;'}</i></div>`).join('');
+  if(panPartiel&&!q)L.insertAdjacentHTML('beforeend','<div class="empty" style="padding:20px 10px">Envoie cette voiture une fois dans Blender pour voir aussi ses propres décalcomanies.</div>');     /* 2026-12-28 : les décals d’équipes sont communs, ceux de la voiture viennent avec elle */
   const dc=panDecals.find(d=>d.n===cur);
   majSel(dc?`/decalmini?code=${encodeURIComponent(panCode)}&n=${dc.n}`:'',dc?dc.nom:'Aucun');
 }
@@ -1129,5 +1285,62 @@ $('#vCoul').addEventListener('click',e=>{const b=e.target.closest('[data-vc]');i
 $('#vCoul').addEventListener('change',e=>{if(e.target.id!=='vLibre')return;const r=e.target.closest('.libre').getBoundingClientRect();eclabousse(r.left+r.width/2,r.top+r.height/2,e.target.value)});
 })();
 </script>
+<button id="rlRetour" type="button" title="Accueil" aria-label="Accueil"></button>
+<div id="rlScene"><h2></h2><p></p><div class="im"><img alt=""></div><nav><button type="button" data-s="-1">◀&nbsp; Précédent</button><button type="button" data-s="1">Suivant &nbsp;▶</button></nav></div>
+<div id="rlSep" title="Glisse pour agrandir la liste ou l'image. Double-clic : taille d'origine"></div>
+<div id="rlTen"><img alt=""></div>
+<div id="rlAccueil"><h1>RL Porting<small>Rocket League vers Blender</small></h1>
+  <div id="rlMenu"><button class="rlb" type="button" data-v="voitures" data-t="Choisis une voiture, sa couleur et ses pièces."><span>Voitures</span></button><button class="rlb" type="button" data-v="roues" data-t="Roues, toppers, antennes, balles, bannières et bordures."><span>Pièces</span></button><button class="rlb" type="button" data-v="maps" data-t="Les stades du jeu, prêts à rouler."><span>Maps</span></button><button class="rlb" type="button" data-v="moteurs" data-t="Moteurs, hymnes, boosts, musiques et effets du jeu."><span>Sons</span></button><button class="rlb" type="button" data-v="tenue" data-t="Compose ta voiture complète et envoie-la d'un clic."><span>Tenue</span></button><button class="rlb" type="button" data-v="" data-t="Dossiers, lien avec Blender et mises à jour."><span>Réglages</span></button></div>
+  <div id="rlDit">Choisis une voiture, sa couleur et ses pièces.</div>
+  <div class="rlpan" id="rlDer" hidden><h3>Derniers envois</h3><div></div></div>
+  <div class="rlpan" id="rlNouv"><img alt=""><h3>Nouvelles maps</h3>Rocket Labs, Knockout, Neon Fields…</div>
+</div>
+<script>
+/* style « menu Rocket League » : accueil, voiture au milieu, états des boutons. N'appelle aucune commande de l'appli : clique sur ses boutons. */
+(()=>{const B=document.body,A=$('#rlAccueil'),S=$('#rlScene'),D=$('#drawer'),T=document.querySelectorAll('header .onglets');
+T[1].classList.add('rlsons');const son=document.createElement('button');son.type='button';son.className='onglet';son.id='rlSons';son.textContent='Sons';T[0].appendChild(son);
+let der='moteurs';const vers=m=>{const b=document.querySelector('.onglet[data-m="'+m+'"]');if(b&&!b.hidden)b.click()};
+son.onclick=()=>vers(der);
+/* écran : on efface en 0,2 s, puis le nouveau apparaît (AnimatingViewsMenu du jeu) */
+document.querySelectorAll('.onglet[data-m]').forEach(b=>b.addEventListener('click',()=>{const m=b.dataset.m;if(estSon(m))der=m;son.classList.toggle('on',estSon(m));setTimeout(voir,0)}));
+/* bouton pressé, relâché, éclat */
+const Q='button,.card,.rlpan,.slot';let bas=null;
+addEventListener('pointerdown',e=>{const b=e.target.closest(Q);if(!b||b.disabled||e.button)return;bas=b;b.classList.add('rlbas')},true);
+addEventListener('pointerup',()=>{if(bas)bas.classList.remove('rlbas');bas=null},true);addEventListener('pointercancel',()=>{if(bas)bas.classList.remove('rlbas');bas=null},true);
+addEventListener('click',e=>{const b=e.target.closest('.rlb,.onglet,.card,#dEnvoi,#bTenue,.rlpan,.slot,#rlScene nav button');if(!b||b.disabled||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const r=b.getBoundingClientRect();if(!r.width)return;const i=document.createElement('i');i.className='rleclat';i.style.cssText='left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px;height:'+r.height+'px';B.appendChild(i);setTimeout(()=>i.remove(),450)},true);
+/* voiture ou objet choisi, au milieu */
+/* partage liste / image : réglable à la souris, retenu ; tout à droite = image fermée */
+const peut=()=>innerWidth>=1080&&['voitures','roues','toppers','antennes','balles'].includes(MODE)&&SEL.size<2;let part=.62;try{const p=+localStorage.getItem('rlPart');if(p>=.3&&p<=1)part=p}catch(e){}
+const place=()=>innerWidth-22*2-348-12,avec=()=>peut()&&place()*(1-part)>=190;
+function regler(){B.classList.toggle('rlpeut',peut());document.documentElement.style.setProperty('--gl',Math.round(Math.max(330,place()*part))+'px')}
+let src='';
+function voir(){regler();B.classList.toggle('rlscene',avec());if(!avec())return;if(SEL.size!==1){S.classList.add('vide');src='';S.querySelector('h2').textContent='';S.querySelector('p').textContent='Clique sur une vignette pour la voir ici.';return}S.classList.remove('vide');const s=vsrc($('#dImg').getAttribute('src')||'',620),c=CARS.find(x=>x.code===[...SEL][0]);if(!c)return;
+  const pose=()=>{S.querySelector('h2').textContent=c.nom||c.code;const p=S.querySelector('p');p.textContent='';const q=QLAB[c.qualite];if(q){const b=document.createElement('b');b.style.setProperty('--qc',QCOL[c.qualite]||'#9aa4ad');p.append(b,q)}if(MODE==='voitures'&&c.nb_decals)p.append((q?'  ·  ':'')+c.nb_decals+(c.nb_decals>1?' décalcomanies':' décalcomanie'));S.querySelector('img').src=s};
+  if(s===src){pose();return}src=s;S.classList.add('change');setTimeout(()=>{const i=S.querySelector('img');i.onload=i.onerror=()=>S.classList.remove('change');pose()},200)}
+new MutationObserver(voir).observe($('#dImg'),{attributes:true,attributeFilter:['src']});$('#grid').addEventListener('click',()=>setTimeout(voir,0));addEventListener('resize',voir);
+S.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const L=[...document.querySelectorAll('#grid .card')],k=L.findIndex(c=>c.dataset.c===[...SEL][0]),n=L[(k+ +b.dataset.s+L.length)%L.length];if(n){n.click();n.scrollIntoView({block:'nearest'})}});
+const P=$('#rlSep'),garde=()=>{try{localStorage.setItem('rlPart',part.toFixed(3))}catch(e){}};
+P.onpointerdown=e=>{if(e.button)return;e.preventDefault();P.setPointerCapture(e.pointerId);P.classList.add('tire');B.classList.add('rltire')};
+P.onpointermove=e=>{if(!P.classList.contains('tire'))return;let p=(e.clientX-22-8)/place();p=Math.max(330/place(),.3,Math.min(1,p));if(place()*(1-p)<190)p=1;part=p;voir()};
+P.onpointerup=P.onpointercancel=()=>{if(!P.classList.contains('tire'))return;P.classList.remove('tire');B.classList.remove('rltire');garde()};
+P.ondblclick=()=>{part=.62;voir();garde()};
+/* images des menus : lues dans le jeu par l'appli ; en attendant, habillage simple (classe rlsans) */
+const habiller=async()=>{let v='';try{v=(await (await fetch('/api/state')).json()).style||''}catch(e){}if(!v){B.classList.add('rlsans');setTimeout(habiller,6000);return}
+  const E=document.documentElement.style;for(const [k,f] of Object.entries({hexa:'hexa.png',nav:'nav.png',n1:'n1.png',n2:'n2.png',n3:'n3.png',chev:'chev.png','case':'case.png',carte:'carte.png',o1:'o1.png',o2:'o2.png',fond:'fond.jpg'}))E.setProperty('--i-'+k,'url(/style/'+f+'?v='+v+')');
+  $('#rlNouv img').src='/style/nouv.jpg?v='+v;B.classList.remove('rlsans')};habiller();
+/* accueil */
+const ouvrir=()=>{derniers();A.classList.remove('parti')},fermer=()=>A.classList.add('parti');$('#rlRetour').onclick=ouvrir;
+A.querySelectorAll('.rlb').forEach(b=>{b.onmouseenter=b.onfocus=()=>{$('#rlDit').textContent=b.dataset.t};b.onclick=()=>{if(!b.dataset.v){$('#bCfg').click();return}vers(b.dataset.v);fermer()}});
+$('#rlNouv').onclick=()=>{vers('maps');fermer()};
+const lire=()=>{try{return JSON.parse(localStorage.getItem('rlDerniers')||'[]')}catch(e){return []}};
+$('#dEnvoi').addEventListener('click',()=>{if(estSon(MODE)||SEL.size!==1)return;const c=CARS.find(x=>x.code===[...SEL][0]);if(!c)return;const o={m:MODE,c:c.code,n:c.nom||c.code,i:$('#dImg').getAttribute('src')};try{localStorage.setItem('rlDerniers',JSON.stringify([o,...lire().filter(x=>x.c!==o.c||x.m!==o.m)].slice(0,3)))}catch(e){}});
+function derniers(){const L=lire(),d=$('#rlDer');d.hidden=!L.length;const z=d.querySelector('div');z.textContent='';for(const o of L){const b=document.createElement('button'),i=document.createElement('img');b.type='button';b.title=o.n;i.src=String(o.i).startsWith('/')?o.i:'';i.alt=o.n;b.append(i);b.onclick=()=>{vers(o.m);fermer();let n=0;const t=setInterval(()=>{const c=[...document.querySelectorAll('#grid .card')].find(x=>x.dataset.c===o.c);if(c&&MODE===o.m){clearInterval(t);c.click();c.scrollIntoView({block:'center'})}else if(++n>40)clearInterval(t)},100)};z.append(b)}}
+const J=document.createElement('button');J.type='button';J.className='lien';J.id='rlJournal';J.textContent='Journal';J.onclick=()=>B.classList.toggle('rljournal');document.querySelector('header .bas').insertBefore(J,$('#bCfg'));
+$('#bLog').addEventListener('click',()=>B.classList.toggle('rljournal'));
+const ten=()=>{const i=$('#slots .slot img'),t=$('#rlTen'),s=i&&i.getAttribute('src');t.classList.toggle('vu',!!s);if(s){const u=s+(s.includes('?')?'&':'?')+'w=620&d=1';if(t.firstChild.getAttribute('src')!==u)t.firstChild.src=u}};new MutationObserver(ten).observe($('#slots'),{childList:true,subtree:true,attributes:true,attributeFilter:['src']});ten();
+derniers();const cm=()=>{const m=document.querySelector('.onglet[data-m="maps"]').hidden;A.querySelector('[data-v=maps]').hidden=m;$('#rlNouv').hidden=m};cm();new MutationObserver(cm).observe(document.querySelector('.onglet[data-m="maps"]'),{attributes:true,attributeFilter:['hidden']});
+if(/^#[a-z]+$/.test(location.hash)&&location.hash!=='#voitures')fermer();son.classList.toggle('on',estSon(MODE));voir()})();
+</script>
+
 </body>
 </html>

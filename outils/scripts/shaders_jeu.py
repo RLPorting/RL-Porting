@@ -497,15 +497,21 @@ def psk(f):
     q = open(f, "rb").read(); a = 0; C = {}
     while a < len(q) - 31: n, _, s, c = struct.unpack_from("<20siii", q, a); C[n.strip(b"\0").decode("latin1")] = (a + 32, s, c); a += 32 + s * c
     g = lambda k, fmt: [struct.unpack_from(fmt, q, C[k][0] + i * C[k][1]) for i in range(C[k][2])] if k in C else None
-    o, s, c = C["VTXW0000"]; Wd = [struct.unpack_from("<iff", q, o + i * s) for i in range(c)]; return Wd, g("EXTRAUVS0", "<ff"), g("VERTEXCOLOR", "<4B")
+    o, s, c = C["VTXW0000"]; Wd = [struct.unpack_from("<iff", q, o + i * s) for i in range(c)]; return Wd, g("EXTRAUVS0", "<ff"), g("VERTEXCOLOR", "<4B"), g("FACE0000", "<3H") or g("FACE3200", "<3I") or []
 def extras(me, f):
     """deuxieme jeu d'UV et couleurs de sommets, retrouves par (point, UV)"""
-    Wd, U2, VC = psk(f); T = {}; [T.setdefault((p & 0xffffff, round(u, 4), round(v, 4)), i) for i, (p, u, v) in enumerate(Wd)]
+    Wd, U2, VC, Fa = psk(f); T = {}; W1 = [T.setdefault((p & 0xffffff, round(u, 4), round(v, 4)), i) for i, (p, u, v) in enumerate(Wd)]
     uv = me.uv_layers[0].data; ix = []; rate = 0
     for l in me.loops:
         u = uv[l.index].uv; k = (l.vertex_index, round(u.x, 4), round(1 - u.y, 4)); i = T.get(k)
         if i is None: i = next((T[(k[0], round(k[1] + a * 1e-4, 4), round(k[2] + b * 1e-4, 4))] for a in (-1, 0, 1) for b in (-1, 0, 1) if (k[0], round(k[1] + a * 1e-4, 4), round(k[2] + b * 1e-4, 4)) in T), None)
         rate += i is None; ix.append(i or 0)
+    # 2026-12-28 : aux coutures du 2e dépliage, un même (point, UV) a plusieurs coins : c'est le triangle entier qui dit lequel (6 % de la peinture de l'Octane avait un coin d'à côté : décals d'équipes étirés là)
+    D = {}; [D.setdefault(tuple(sorted((W1[a], W1[b], W1[c]))), (a, b, c)) for a, b, c in Fa]
+    for p in me.polygons:
+        L = list(p.loop_indices); t = D.get(tuple(sorted(ix[j] for j in L)))
+        if t:
+            for j in L: ix[j] = next(w for w in t if W1[w] == ix[j])
     if rate > len(ix) * 0.02: return False, False, "points retrouves %d%%" % (100 - 100 * rate / len(ix))
     if U2: a = me.uv_layers.new(name="UV2"); a.data.foreach_set("uv", [x for i in ix for x in (U2[i][0], 1 - U2[i][1])]); me.uv_layers.active_index = 0
     if VC: a = me.attributes.new("Couleurs jeu", "FLOAT_COLOR", "CORNER"); a.data.foreach_set("color", [x / 255 for i in ix for x in (VC[i][2], VC[i][1], VC[i][0], VC[i][3])])

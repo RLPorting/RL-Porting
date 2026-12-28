@@ -45,6 +45,27 @@ def ouvrir(dec, noms):
         if f.lower().startswith("textures") and f.lower().endswith(".tfc"): lier(os.path.join(JEU, f), os.path.join(dec, f))
 
 
+def separer(dec, paquets):
+    """modèles différents portant exactement le même nom dans un paquet (pelouse de Champions Field Nike FC, toits de The Block) : UModel n'en sort qu'un.
+    On donne un numéro à chacun, dans la copie ouverte seulement ; toujours le même numéro pour le même paquet, donc sans effet la deuxième fois"""
+    import struct
+    for n in paquets:
+        f = os.path.join(dec, n + ".upk"); b = bytearray(open(f, "rb").read()); u = lambda o: struct.unpack_from("<i", b, o)[0]; o = 16 + u(12) + 4; nc, no, ec, eo, ic, io = [u(o + 4 * i) for i in range(6)]; noms = []; p = no
+        for _ in range(nc):
+            k = u(p); p += 4; s = bytes(b[p:p + k]).split(b"\0")[0].decode("latin1") if k >= 0 else bytes(b[p:p - 2 * k]).decode("utf-16le").rstrip("\0"); p += (k if k >= 0 else -2 * k) + 8; noms.append(s)
+        imp = [struct.unpack_from("<iiiiiii", b, io + 28 * k) for k in range(ic)]; G = {}; p = eo; k = 900; change = False
+        for i in range(ec):
+            ci, si, ou, nm, nn, ar = struct.unpack_from("<iiiiii", b, p); t = u(p + 32); d = struct.unpack_from("<q", b, p + 36)[0]
+            if ci < 0 and noms[imp[-ci - 1][5]] == "StaticMesh": G.setdefault((nm, nn), []).append((p, d, t))
+            p += 48 + 4 + 4 * u(p + 48) + 16 + 4
+        for L in G.values():
+            if len({bytes(b[d + 8:d + t]) for _, d, t in L}) < 2: continue            # copies identiques : sans importance
+            for q, _, _ in L[1:]: k += 1; struct.pack_into("<i", b, q + 16, k + 1); change = True
+        if change:
+            with open(f + ".neuf", "wb") as h: h.write(b)
+            os.replace(f + ".neuf", f)
+
+
 def umodel(dec, exp, paquet, noms, *options):
     """ces objets-là d'un paquet, par lots (une ligne de commande Windows est limitée) -> True si UModel est allé au bout"""
     bien = True
@@ -107,7 +128,7 @@ def preparer(code, W, dec):
         for n, t in F.get("binaires", {}).items():
             with open(os.path.join(W, n), "wb") as g: g.write(base64.b64decode(t))
         with open(os.path.join(W, "reflets.bin"), "wb") as g: g.write(z.read("reflets/%s.bin" % code))
-    src = F["sources"]; json.dump(src, open(os.path.join(W, "sources.json"), "w", encoding="utf-8")); etape("%s : ouverture des fichiers du jeu" % F["nom"]); ouvrir(dec, [*src["morceaux"], *[p for p in COMMUNS if p not in src["morceaux"]]])
+    src = F["sources"]; json.dump(src, open(os.path.join(W, "sources.json"), "w", encoding="utf-8")); etape("%s : ouverture des fichiers du jeu" % F["nom"]); ouvrir(dec, [*src["morceaux"], *[p for p in COMMUNS if p not in src["morceaux"]]]); separer(dec, src.get("jumeaux") or ())
     etape("%s : images et modèles du jeu" % F["nom"]); exp = os.path.join(W, "exp"); manque = extraire(dec, exp, src); return F, src, manque
 
 
@@ -123,10 +144,10 @@ def images_officielles(dossier):
         for c, f in L:
             try:
                 b = open(os.path.join(T, f), "rb").read()
-                bc = 3 if b"PF_DXT5" in b else 1                                    # deux formats d'image dans le jeu
+                bc = 3 if b"PF_DXT5" in b else 0 if b"PF_A8R8G8B8" in b else 1                                    # trois formats d'image dans le jeu
                 for w, h in ((2048, 1024), (1024, 512), (1024, 1024), (512, 512), (512, 256)):
-                    k = w * h if bc == 3 else w * h // 2; o = b.find(struct.pack("<2i", k, k))
-                    if o >= 0 and o + 8 + k <= len(b): Image.frombytes("RGBA", (w, h), b[o + 8:o + 8 + k], "bcn", bc).convert("RGB").resize((1024, 512), Image.LANCZOS).save(os.path.join(dossier, c + ".jpg"), quality=90); n += 1; break
+                    k = w * h * 4 if bc == 0 else w * h if bc == 3 else w * h // 2; o = b.find(struct.pack("<2i", k, k))
+                    if o >= 0 and o + 8 + k <= len(b): Image.frombytes("RGBA", (w, h), b[o + 8:o + 8 + k], *(("bcn", bc) if bc else ("raw", "BGRA"))).convert("RGB").resize((1024, 512), Image.LANCZOS).save(os.path.join(dossier, c + ".jpg"), quality=90); n += 1; break
             except Exception as e: print("image de %s : %s" % (c, e), flush=True)
     finally: shutil.rmtree(T, ignore_errors=True)
     print("images officielles des maps : %d" % n, flush=True); return n
