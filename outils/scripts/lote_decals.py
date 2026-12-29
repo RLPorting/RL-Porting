@@ -68,6 +68,18 @@ def version_liste(ddec):
     try: return int(json.load(open(os.path.join(ddec, "decals.json"), encoding="utf-8")).get("version", 1))
     except Exception: return 0
 
+def paquets_de(code, nom, base):
+    """paquets du jeu qui sont des décals de cette voiture"""
+    pk = {f for f in skins_all if f.lower().startswith(("skin_%s_" % base, "skin_%s_" % code.lower()))}      # code entier : « skin_ryzarevt1_… » (2026-12-24)
+    return sorted(pk | {dispo[p + "_sf.upk"] for p in par_voiture.get(nom.lower(), []) if (p + "_sf.upk") in dispo and "_t_sf" not in p}, key=str.lower)
+def numeros(ddec):
+    """{paquet: numéro} de la liste déjà faite (version 2), sinon {}"""
+    try: d = json.load(open(os.path.join(ddec, "decals.json"), encoding="utf-8")); return {x["paquet"].lower(): int(x["n"]) for x in d["decals"]} if int(d.get("version", 1)) >= 2 else {}
+    except Exception: return {}
+def a_ajouter(ddec, code, nom):
+    """vrai si le jeu a de nouveaux décals pour cette voiture depuis sa liste"""
+    return any(os.path.splitext(p)[0].lower() not in numeros(ddec) for p in paquets_de(code, nom, base_et_tier(code)[0]))
+
 rap = open(BASE + r"\lote_decals_rapport.jsonl", "a", encoding="utf-8")
 rows = list(csv.DictReader(open(MINIA + r"\Index des voitures.csv", encoding="utf-8-sig")))
 if codes: rows = [r for r in rows if r["Code"] in codes]
@@ -101,12 +113,11 @@ for r in rows:
                     try: os.remove(os.path.join(DEC, pq))
                     except OSError: pass
                     st.update(etat="ok" if kind else "pas de dessin : %s" % raison, decal=DECAL_N, type=kind)
-        elif os.path.exists(os.path.join(ddec, "decals.json")) and not force and version_liste(ddec) >= 2: st["etat"] = "deja fait"
+        elif os.path.exists(os.path.join(ddec, "decals.json")) and not force and version_liste(ddec) >= 2 and not a_ajouter(ddec, code, nom): st["etat"] = "deja fait"
         else:                                                                       # liste + vignettes seulement : aucun skin exporté
             base, tier = base_et_tier(code)
-            pk = {f for f in skins_all if f.lower().startswith(("skin_%s_" % base, "skin_%s_" % code.lower()))}      # code entier : « skin_ryzarevt1_… » (2026-12-24)
-            pk |= {dispo[p + "_sf.upk"] for p in par_voiture.get(nom.lower(), []) if (p + "_sf.upk") in dispo and "_t_sf" not in p}
-            pk = sorted(pk, key=str.lower)
+            pk = paquets_de(code, nom, base); avant = numeros(ddec)                     # les décals déjà numérotés gardent leur numéro, les nouveaux du jeu suivent (2026-12-28)
+            pk.sort(key=lambda p: avant.get(os.path.splitext(p)[0].lower(), 10 ** 6))
             place = decals_universelles.connaitre(BASE, RL, code, run, DEC)              # voiture sortie après la table : lue une fois
             if not pk:
                 st["etat"] = "aucun skin"
@@ -150,7 +161,10 @@ for r in rows:
                 for f_ in os.listdir(ddec):
                     if re.match(r"decal_[0-8]\d+\.png$", f_): os.remove(os.path.join(ddec, f_))
                 index = []; minis = []
-                for n_, p in enumerate(pk, 1):
+                L_ = [avant.get(os.path.splitext(p)[0].lower()) for p in pk]; k_ = max([x for x in L_ if x] + [0])
+                for i_, x in enumerate(L_):
+                    if not x: k_ += 1; L_[i_] = k_
+                for n_, p in zip(L_, pk):
                     pq = os.path.splitext(p)[0]
                     info = noms_decal.get(pq.lower().replace("_sf", ""), pq.replace("_SF", ""))
                     nom_aff = info["nom"] if isinstance(info, dict) else info

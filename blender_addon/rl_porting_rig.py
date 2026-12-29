@@ -7,8 +7,12 @@
 #   - un panneau « Voiture » (N > Voiture) : conduire à la manette (pygame : PS4/PS5/Xbox), enregistrer en animation, remettre à zéro
 # Manette : stick gauche = direction, R2 = accélérer, L2 = freiner puis reculer, Carré tenu = drift, Croix = boost,
 #   Triangle = retour au départ, Rond ou Échap = arrêter. Sans manette : flèches du clavier, Espace, Maj.
-import bpy, math, os, sys, time
-from mathutils import Vector, Matrix
+import bpy, math, os, re, sys, time, json
+from mathutils import Vector, Matrix, Quaternion, Euler
+try: from rl_porting_langue import TRAD           # affichage en anglais si l'appli est réglée sur English (2026-12-29)
+except ImportError:
+    def TRAD(s): return s
+    TRAD.ui, TRAD.props, TRAD.poser = (lambda l: l), bpy.props, bpy.utils.register_class
 
 try:
     MODULES = bpy.utils.user_resource("SCRIPTS", path="modules")
@@ -405,6 +409,7 @@ def construire(arm=None):
             dd = bd.driver_add("location", i).driver; dd.type = "SCRIPTED"; dd.expression = f"k*{kb[i]:.5f}"
             vv = dd.variables.new(); vv.name = "k"; vv.type = "TRANSFORMS"; t = vv.targets[0]
             t.id = arm; t.bone_target = "C_Caisse"; t.transform_type = "LOC_Z"; t.transform_space = "LOCAL_SPACE"
+    monter_amplitude(arm)
     bpy.ops.object.mode_set(mode="OBJECT")
     creer_collision(arm)
     bpy.context.view_layer.update()
@@ -778,7 +783,8 @@ def capteurs(scene, depsgraph=None):
         cible["Sol tangage"] = math.degrees(math.atan(a_))
         for n, dx, dy, zg in pts:
             res = zg - (c + b_ * dy - a_ * dx)                  # le sol est plus haut que le plan : la roue doit monter
-            cible[f"Sol susp {n}"] = max(-(SUSP_MAX + 0.03) * K, min((SUSP_MAX + 0.03) * K, res + pb.get("Suspension saut", 0.0)))
+            am = float(pb.get(AMPLI_AV if n.startswith("AV") else AMPLI_AR, 1.0))
+            cible[f"Sol susp {n}"] = max(-(SUSP_MAX + 0.03) * K * am, min((SUSP_MAX + 0.03) * K * am, res + pb.get("Suspension saut", 0.0)))
     _SOL.update(cible)
     if pb.get("En l'air", 0.0) > 0.5:
         return                                        # en l'air : c'est le saut qui pilote la hauteur et l'attitude
@@ -881,6 +887,182 @@ SUPERPOSITIONS = ("show_overlays", "show_bones", "show_outline_selected", "show_
                   "show_wireframes", "show_xray_bone")
 CLES = ("Direction", "Rotation roues", "Rotation roues AR", "Roulis", "Tangage", "En l'air", "Suspension saut", "Frein", "Boost",
         "Sol hauteur", "Sol roulis", "Sol tangage", "Sol susp AVD", "Sol susp AVG", "Sol susp ARD", "Sol susp ARG")
+
+
+AMPLI_AV, AMPLI_AR = "Amplitude avant", "Amplitude arrière"
+ASSIETTE = "Assiette du jeu"                                   # 0 = caisse à plat (comme avant), 1 = posée sur ses roues comme dans le jeu
+PIVOT = "Pivot caisse"
+CACHEES = ("Descente avant", "Descente arrière", "Assiette avant", "Assiette arrière")      # part de chaque bout quand la caisse descend ; abaissement (m)
+
+
+def monter_amplitude(arm):
+    """Amplitude de la suspension, avant et arrière (2026-12-28) : 1 = course d'origine, 2 = le double, 0 = bloquée. Elle multiplie la course des roues,
+    la descente de la caisse (chaque bout de la sienne) et, en moyenne, le roulis et le tangage. À 1 rien ne change. Marche aussi sur les anciens rigs."""
+    P = arm.pose.bones; r = P.get("C_Racine"); B = arm.data.bones
+    if r is None or AMPLI_AV in r.keys() or not arm.animation_data:
+        return False
+    for k, ou in ((AMPLI_AV, "à l'avant"), (AMPLI_AR, "à l'arrière")):
+        r[k] = 1.0
+        r.id_properties_ui(k).update(min=0.0, max=5.0, soft_min=0.0, soft_max=5.0, default=1.0,
+                                     description="De combien la suspension bouge %s : 1 = d'origine, 2 = le double, 0 = bloquée. Trop haut, les pneus rentrent dans les ailes" % ou)
+
+    r["Descente avant"] = r["Descente arrière"] = 1.0; r["Assiette avant"] = r["Assiette arrière"] = 0.0
+    r[ASSIETTE] = 0.0
+    r.id_properties_ui(ASSIETTE).update(min=0.0, max=1.0, soft_min=0.0, soft_max=1.0, default=0.0,
+                                        description="1 = la caisse s'abaisse sur ses roues comme dans le jeu, 0 = caisse à plat")
+
+    def var(d, nom, chemin):
+        v = d.variables.new(); v.name = nom; v.type = "SINGLE_PROP"; v.targets[0].id = arm; v.targets[0].data_path = chemin
+
+    pr = lambda k: f'pose.bones["C_Racine"]["{k}"]'
+
+    def bouts(d):
+        for n, k in zip("fgmns", CACHEES + (ASSIETTE,)): var(d, n, pr(k))
+    xa, xr = B["axle_pivot_fr_r"].head_local.x, B["axle_pivot_bk_r"].head_local.x
+    r[PIVOT] = (B["body"].head_local.x - xr) / (xa - xr)       # où la caisse pivote, entre l'essieu arrière (0) et l'avant (1)
+    for fc in arm.animation_data.drivers:
+        d, dp = fc.driver, fc.data_path
+        if dp.startswith('pose.bones["axle_pivot_') and dp.endswith("].location"):
+            k = re.match(r"\(max\(-([\d.]+),min\(([\d.]+),c\)\)\+s\)\*(.+)$", d.expression)
+            if k:
+                var(d, "am", pr(AMPLI_AV if "_fr_" in dp else AMPLI_AR)); d.expression = "(max(-%s*am,min(%s*am,c))+s)*%s" % k.groups()
+        elif dp == 'pose.bones["body"].rotation_euler' and fc.array_index in (0, 2):
+            var(d, "av", pr(AMPLI_AV)); var(d, "ar", pr(AMPLI_AR)); e = "(%s)*(av+ar)/2" % d.expression
+            if fc.array_index == 2:                             # l'avant et l'arrière ne descendent pas pareil : la caisse s'incline
+                v = d.variables.new(); v.name = "z"; v.type = "TRANSFORMS"; c = v.targets[0]
+                c.id = arm; c.bone_target = "C_Caisse"; c.transform_type = "LOC_Z"; c.transform_space = "LOCAL_SPACE"
+                bouts(d); e += "+atan((z*(av*f-ar*g)-s*(m-n))/%.5f)" % (xa - xr)
+            d.expression = e
+        elif dp == 'pose.bones["body"].location' and d.expression.startswith("k*"):
+            var(d, "av", pr(AMPLI_AV)); var(d, "ar", pr(AMPLI_AR)); bouts(d); q = d.expression[2:]
+            d.expression = "((k*ar*g-s*n)*(1-p)+(k*av*f-s*m)*p)*%s" % q; var(d, "p", pr(PIVOT))
+    for nom, a in (("C_Roue_AVD", AMPLI_AV), ("C_Roue_AVG", AMPLI_AV), ("C_Roue_ARD", AMPLI_AR), ("C_Roue_ARG", AMPLI_AR)):
+        for c in P[nom].constraints if nom in P else ():
+            if c.type == "LIMIT_LOCATION" and c.use_max_z:
+                for q in ("min_z", "max_z"):
+                    v = getattr(c, q); d = c.driver_add(q).driver; d.type = "SCRIPTED"; var(d, "am", pr(a)); d.expression = "%.6f*am" % v
+    arm.update_tag()
+    return True
+
+
+def poser_assiette(cmd):
+    """Assiette du jeu : une roue plus petite ne touche pas le sol sur les os au repos (rig_os_du_jeu.poser_au_sol la descend, ce qui ouvre un vide sous l'aile).
+    Dans le jeu c'est la caisse qui s'abaisse : on retient de combien, à l'avant et à l'arrière."""
+    monter_amplitude(cmd)
+    r = cmd.pose.bones["C_Racine"]; jeu = next((o for o in cmd.children_recursive if o.type == "ARMATURE" and "rig_os_du_jeu" in o.keys()), None)
+    if jeu is None or ASSIETTE not in r.keys():
+        return
+    M = cmd.matrix_world.to_3x3().inverted() @ jeu.matrix_world.to_3x3(); B = cmd.data.bones
+    if "chassis_jnt" in jeu.data.bones:                         # la caisse du jeu tourne autour de son os à elle
+        x = (cmd.matrix_world.inverted() @ jeu.matrix_world @ jeu.data.bones["chassis_jnt"].head_local).x
+        xa, xr = B["axle_pivot_fr_r"].head_local.x, B["axle_pivot_bk_r"].head_local.x; r[PIVOT] = (x - xr) / (xa - xr)
+    for k, cotes in (("Assiette avant", ("FL", "FR")), ("Assiette arrière", ("BL", "BR"))):
+        L = []
+        for p in cotes:
+            b = jeu.pose.bones.get(p + "_WheelTranslation_jnt")
+            if b is not None: L.append(max(0.0, -(M @ b.bone.matrix_local.to_3x3() @ Vector((0, 0, float(b.get("sol", 0.0))))).z))
+        r[k] = sum(L) / len(L) if L else 0.0
+    cmd.update_tag()
+
+
+def _place_restante(cmd, corps, roues, jeu):
+    """place (m) au-dessus des roues de l'essieu le plus serré, une fois la caisse posée sur son assiette (_place_ailes mesure toujours la caisse à plat)"""
+    r = cmd.pose.bones["C_Racine"]
+    if ASSIETTE not in r.keys():
+        return _place_ailes(corps, roues, jeu)
+    inv = cmd.matrix_world.inverted()
+    X = sorted(roues, key=lambda o: sum((inv @ (o.matrix_world @ Vector(q))).x for q in o.bound_box)); s = float(r[ASSIETTE])
+    L = [g - s * float(r[k]) for g, k in ((_place_ailes(corps, X[2:], jeu), "Assiette avant"), (_place_ailes(corps, X[:2], jeu), "Assiette arrière")) if g is not None]
+    return max(0.005, min(L)) if L else None
+
+
+VOLETS, SOUPLESSE = "Volets de boost", "Souplesse de caisse"
+
+
+def _fiche(coll):
+    """mouvements de cette voiture dans le jeu (rl_fiches_voitures.json : souplesse de la caisse, sorties de boost, volets) ; None si elle n'y est pas"""
+    m = re.search(r"\(([^()]+)\)(?:\.\d+)?$", coll.name)
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rl_fiches_voitures.json")
+    if not m or not os.path.isfile(f):
+        return None
+    with open(f, encoding="utf-8") as h:
+        return json.load(h).get(m.group(1).lower())
+
+
+def poser_fiche(coll, cmd):
+    """Données du jeu (2026-12-29) : souplesse de la caisse pour la conduite, volets de boost à leur angle (réglage + « Boost »), repères aux sorties de boost."""
+    F = _fiche(coll); jeu = next((o for o in cmd.children_recursive if o.type == "ARMATURE" and "rig_os_du_jeu" in o.keys()), None)
+    if F is None or jeu is None:
+        return
+    r = cmd.pose.bones["C_Racine"]
+    r["Tangage du jeu"], r["Roulis du jeu"] = float(F["tangage"]), float(F["roulis"])
+    r[SOUPLESSE] = 1.0
+    r.id_properties_ui(SOUPLESSE).update(min=0.0, max=3.0, soft_min=0.0, soft_max=3.0, default=1.0, description="En conduite : 1 = la caisse penche comme dans le jeu pour cette voiture, 0 = elle ne penche pas")
+    K = float(coll.get("echelle", 3.0)) * 0.01
+    V = {n: v for n, v in F.get("volets", {}).items() if n in jeu.pose.bones}
+    if V:
+        r[VOLETS] = 0.0
+        r.id_properties_ui(VOLETS).update(min=0.0, max=1.0, soft_min=0.0, soft_max=1.0, default=0.0, description="0 = fermés, 1 = ouverts à l'angle du jeu. Ils s'ouvrent aussi tout seuls avec « Boost »")
+        cmd.update_tag(); bpy.context.view_layer.update()           # le réglage doit exister avant ses pilotes, sinon Blender les déclare invalides
+
+        def pilote(b, canal, i, val):
+            d = b.driver_add(canal, i).driver; d.type = "SCRIPTED"
+            for n, k in (("v", VOLETS), ("b", "Boost")):
+                x = d.variables.new(); x.name = n; x.type = "SINGLE_PROP"; x.targets[0].id = cmd; x.targets[0].data_path = 'pose.bones["C_Racine"]["%s"]' % k
+            d.expression = "%.6f*max(v,b)" % val
+            d.is_valid = True
+        for n, (angle, dep) in V.items():
+            b = jeu.pose.bones[n]; b.rotation_mode = "XYZ"
+            pilote(b, "rotation_euler", 1, -math.radians(angle))
+            for i, x in enumerate(dep or ()):
+                if x: pilote(b, "location", i, (-x if i == 1 else x) * K)
+        jeu.update_tag(); bpy.context.view_layer.update()
+        for d in jeu.animation_data.drivers:
+            if any('"%s"' % n in d.data_path for n in V): d.driver.is_valid = True
+    for i, (n, (x, y, z), rot) in enumerate(F.get("sorties", ())):
+        o_ = jeu.data.bones.get(n)
+        if o_ is None: continue
+        e = bpy.data.objects.new("Sortie boost" + (" gauche" if y < 0 else " droite" if y > 0 else ""), None)
+        e.empty_display_type = "SINGLE_ARROW"; e.empty_display_size = 0.10 * K * 100; e.hide_render = True
+        coll.objects.link(e); e.parent = jeu; e.parent_type = "BONE"; e.parent_bone = n
+        # flèche (axe Z) vers l'arrière, d'où sort la flamme ; l'os est pris au repos : le repère suit ensuite la caisse
+        e.matrix_parent_inverse = Matrix.Translation((0, o_.length, 0)).inverted()
+        q = (o_.matrix_local.to_3x3().inverted() @ Vector((-1, 0, 0))).to_track_quat("Z", "Y")
+        e.matrix_basis = Matrix.Translation((x * K, -y * K, z * K)) @ q.to_matrix().to_4x4()
+
+
+def amplitude_aux_ailes(cmd):
+    """Caisse tout en bas, chaque essieu arrive au ras de SES ailes (avant, l'essieu le plus serré arrêtait les deux). Renvoie la place (avant, arrière) ou None."""
+    P = cmd.pose.bones; r, cc = P["C_Racine"], P["C_Caisse"]
+    objs = list(cmd.children_recursive)
+    jeu = next((o for o in objs if o.type == "ARMATURE" and "rig_os_du_jeu" in o.keys()), None)
+    if jeu is None:
+        return None
+    corps = [o for o in objs if o.type == "MESH" and o.parent == jeu and o.parent_type == "OBJECT"]
+    roues = [o for o in objs if o.type == "MESH" and o.name.startswith("Roue_")]
+    if not corps or len(roues) != 4:
+        return None
+    poser_assiette(cmd)
+    garde = [(b, b.location.copy()) for b in [cc] + [P[n] for n in ("C_Roue_AVD", "C_Roue_AVG", "C_Roue_ARD", "C_Roue_ARG") if n in P]]
+    for b, _ in garde: b.location = (0, 0, 0)
+    bpy.context.view_layer.update()
+    try:
+        inv = cmd.matrix_world.inverted()
+        X = sorted(roues, key=lambda o: sum((inv @ (o.matrix_world @ Vector(q))).x for q in o.bound_box))
+        g = [_place_ailes(corps, X[2:], jeu), _place_ailes(corps, X[:2], jeu)]
+    finally:
+        for b, l in garde: b.location = l
+    if None in g:
+        return None
+    s = float(r[ASSIETTE])
+    g = [max(0.0, g[0] - s * r["Assiette avant"]), max(0.0, g[1] - s * r["Assiette arrière"])]      # la place déjà prise par l'assiette
+    try: mx = r.id_properties_ui("Écrasement max").as_dict().get("max", SUSP_MAX)
+    except Exception: mx = SUSP_MAX
+    e = max(0.005, min(mx, max(g)))
+    r["Écrasement max"] = e; r["Descente avant"], r["Descente arrière"] = min(1.0, g[0] / e), min(1.0, g[1] / e)
+    for o in (cmd, jeu): o.update_tag()
+    bpy.context.view_layer.update()
+    return g
 
 
 def poser_reglages(r):
@@ -1125,6 +1307,37 @@ class Effets:
                 pass
 
 
+def separer_feux(arm, siens):
+    """Deux voitures du même modèle pouvaient partager le réglage des feux, branché sur la première seulement : l'autre n'allumait plus rien.
+    Ici la voiture reçoit sa propre copie, branchée sur elle. -> nombre de branchements corrigés"""
+    fait = 0
+    def cibles(nt):
+        return [(fc.driver, v.targets[0]) for fc in (nt.animation_data.drivers if nt.animation_data else ()) for v in fc.driver.variables
+                if v.type == "SINGLE_PROP" and v.targets[0].data_path in ('pose.bones["C_Racine"]["Frein"]', 'pose.bones["C_Racine"]["Boost"]')]
+    def ailleurs(nt): return any(c.id != arm for _, c in cibles(nt))
+    noms = {o.name for o in siens}
+    for m in {x.material for o in siens for x in o.material_slots if x.material and x.material.node_tree}:
+        if not (ailleurs(m.node_tree) or any(n.type == "GROUP" and n.node_tree and ailleurs(n.node_tree) for n in m.node_tree.nodes)): continue
+        if any(o.name not in noms and any(x.material == m for x in o.material_slots) for o in bpy.data.objects):      # voiture dupliquée : la matière aussi est commune
+            neuve = m.copy()
+            for o in siens:
+                for x in o.material_slots:
+                    if x.material == m:
+                        if o.data.users > 1: x.link = "OBJECT"
+                        x.material = neuve
+            m = neuve
+        copies = {}
+        for n in m.node_tree.nodes:
+            g = n.node_tree if n.type == "GROUP" else None
+            if g is None or not ailleurs(g): continue
+            if g not in copies: copies[g] = g.copy() if g.users > sum(k.type == "GROUP" and k.node_tree == g for k in m.node_tree.nodes) else g
+            n.node_tree = copies[g]
+        for nt in [m.node_tree, *copies.values()]:
+            for pilote, c in cibles(nt):
+                if c.id != arm: c.id = arm; pilote.is_valid = True; fait += 1
+    return fait
+
+
 class VOITURE_OT_manette(bpy.types.Operator):
     bl_idname = "voiture.manette"
     bl_label = "Conduire"
@@ -1146,7 +1359,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
         self.arm = armature()
         r = self.ring = self.arm.pose.bones.get("C_Racine") if self.arm else None
         if not r:
-            self.report({"ERROR"}, "Crée d'abord le rig (bouton « Créer le rig »)"); return {"CANCELLED"}
+            self.report({"ERROR"}, TRAD("Crée d'abord le rig (bouton « Créer le rig »)")); return {"CANCELLED"}
         if context.scene.voiture_actif and _PILOTE[0]:
             return {"CANCELLED"}
         self.pg = None; souci = ""
@@ -1183,7 +1396,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
         self.t = time.perf_counter(); self.t_info = 0.0
         self.timer = context.window_manager.event_timer_add(1 / 60, window=context.window)
         context.window_manager.modal_handler_add(self)
-        self.report({"INFO"}, f"{nom} : c'est parti" if nom else "Pas de manette : conduite aux flèches du clavier" + souci)
+        self.report({"INFO"}, TRAD(f"{nom} : c'est parti" if nom else "Pas de manette : conduite aux flèches du clavier" + souci))
         return {"RUNNING_MODAL"}
 
     def _vue_propre(self):
@@ -1248,7 +1461,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
             if self.trajet:
                 loin = self.trajet.commencer(d.x, d.y, d.psi)
                 if loin > 15.0:
-                    self.report({"WARNING"}, f"La courbe est à {loin:.0f} m de la voiture : elle va la rejoindre (ou clique « Placer au début de la courbe »)")
+                    self.report({"WARNING"}, TRAD(f"La courbe est à {loin:.0f} m de la voiture : elle va la rejoindre (ou clique « Placer au début de la courbe »)"))
         _TRAJET[0] = self.trajet
         self.pose_courbe = bool(self.trajet) and not (scene.voiture_sol and r.get("Capteurs sol", 0.0) > 0.5)      # sans sol choisi, la courbe donne aussi la hauteur et la pente
         self.lumieres = {k: r[k] for k in ("Frein", "Boost") if k in r.keys()}          # réglages de départ, rendus à la fin
@@ -1259,6 +1472,8 @@ class VOITURE_OT_manette(bpy.types.Operator):
             return o is not None
         self._reparer()
         siens = self.siens = [o for o in bpy.data.objects if o.type == "MESH" and a_elle(o)]
+        try: separer_feux(self.arm, siens)
+        except Exception as e: print("Conduite : feux non séparés :", e)
         self.feux = []                                                # liens rig -> matières : coupés pendant la conduite (Blender recalculait toute la matière à chaque image)
         for m in {x.material for o in siens for x in o.material_slots if x.material and x.material.node_tree}:
             for n in m.node_tree.nodes:
@@ -1286,6 +1501,8 @@ class VOITURE_OT_manette(bpy.types.Operator):
             _PILOTE[2] = (sol.name, BVHTree.FromObject(sol, bpy.context.evaluated_depsgraph_get()))
         capteurs(scene)
         self.z = self.cam_z = _SOL.get("Sol hauteur", 0.0); _PILOTE[1] = self.z
+        self.monde_u = UNITE_RL; b = self.arm.data.bones["C_Racine"].head_local
+        self.monde = MondeRL(self.arm, bpy.data.objects.get(_PILOTE[2][0]), _PILOTE[2][1], UNITE_RL, 0.0, Vector((b.x + d.x * self.K, d.y * self.K, self.z)) / UNITE_RL) if _PILOTE[2] else None
         self.att = (0.0, 0.0)
         self.regard = [0.0, 0.0]
         self.vue = None
@@ -1392,7 +1609,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
         try:
             return self._tick(context, event)
         except Exception as e:
-            self.report({"ERROR"}, f"Conduite arrêtée : {e}")
+            self.report({"ERROR"}, TRAD(f"Conduite arrêtée : {e}"))
             return self._fin(context)
 
     def _commandes(self):
@@ -1445,7 +1662,9 @@ class VOITURE_OT_manette(bpy.types.Operator):
         d.accroche = r["Adhérence"] / 1.5; d.drift = r["Drift"]; d.puissance = r["Puissance (kW)"] / 330.0
         d.vmax = r["Vitesse max (km/h)"] / 3.6; d.douceur = r["Douceur gâchettes"]; d.poids_volant = r["Direction lourde"]; d.courbe = r["Courbe du drift"]
         d.pente = -math.radians(_SOL.get("Sol tangage", 0.0)) if self.pose_courbe or r.get("Capteurs sol", 0.0) > 0.5 and scene.voiture_sol else 0.0
+        x0, y0 = d.x, d.y
         d.pas(dt, gaz, frein, stick, "main" in boutons, "boost" in boutons, au_sol=not self.air)
+        if not self.pose_courbe: self._murs(d, x0, y0)
         if self.rec:                                                  # le temps de la scène avance avec la conduite (avant d'écrire la pose : changer d'image relit l'animation)
             f = self.f0 + int(self.temps * scene.render.fps / scene.render.fps_base)
             if f != self.frame:
@@ -1466,7 +1685,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
         self.arm.update_tag()                                         # une seule mise à jour de la scène par image, faite par Blender juste avant de dessiner
         if now - self.t_info > 0.2:
             self.t_info = now
-            context.workspace.status_text_set(f"{d.vitesse * 3.6:3.0f} km/h      " + (AIDE_COURBE if self.trajet else AIDE)[self.type])
+            context.workspace.status_text_set(TRAD(f"{d.vitesse * 3.6:3.0f} km/h      " + (AIDE_COURBE if self.trajet else AIDE)[self.type]))
         for a in context.screen.areas:
             if a.type == "VIEW_3D" or (self.rec and a.type in ("DOPESHEET_EDITOR", "GRAPH_EDITOR")):
                 a.tag_redraw()
@@ -1477,10 +1696,11 @@ class VOITURE_OT_manette(bpy.types.Operator):
         r.location = ((d.x - self.recul_pivot * math.cos(d.psi)) * K, (d.y - self.recul_pivot * math.sin(d.psi)) * K, 0)
         r.rotation_mode = "XYZ"; r.rotation_euler = (0, 0, d.psi)
         r["Direction"] = max(-1.0, min(1.0, -d.delta / self.bvis)); r["Rotation roues"] = d.spin_av; r["Rotation roues AR"] = d.spin_ar
-        r["Roulis"] = max(-8.0, min(8.0, d.roulis)); r["Tangage"] = max(-6.0, min(6.0, d.tangage))
+        so = r.get(SOUPLESSE, 1.0)                                    # souplesse de cette voiture dans le jeu (1 partout si elle n'est pas connue)
+        r["Roulis"] = max(-8.0, min(8.0, d.roulis * so * r.get("Roulis du jeu", 1.0))); r["Tangage"] = max(-6.0, min(6.0, d.tangage * so * r.get("Tangage du jeu", 1.0)))
         for k, v in (("Frein", max(d.frein if not d.recul else 0.0, d.hb * (1 - d.glisse))), ("Boost", d.boost)):
             if k in self.lumieres:
-                r[k] = max(self.lumieres[k], min(1.0, v))
+                r[k] = min(1.0, v)
         for f in self.feux:                                           # matières : seulement quand la lumière change vraiment (5 niveaux)
             n = round(r[f[1]] * 4) / 4
             if n != f[4]:
@@ -1531,6 +1751,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
         dist = regle("Distance", 7.5 * K) * (1 + 0.10 * min(1.0, abs(d.V) / 50.0) + 0.012 * self.cam_a + 0.12 * d.boost); monte = math.sin(self.cam_p)      # elle recule à l'accélération, se rapproche au freinage, et suit la pente
         pos = centre - av * dist + Vector((0, 0, regle("Hauteur", 2.9 * K) * (1 + 0.8 * haut) - 0.85 * monte * dist * math.cos(self.regard[0] * math.radians(170))))
         pos.z = max(pos.z, centre.z - max(0.0, monte) * dist + 0.25 * K)
+        pos = self._devant_mur(centre, pos, dt)
         cible = centre + av * 4.0 * K * (1 - min(1.0, abs(self.regard[0]) * 2)) + Vector((0, 0, 0.9 * K + 3.0 * K * monte * (1 - min(1.0, abs(self.regard[0]) * 2))))
         q = (cible - pos).to_track_quat("-Z", "Y")
         if self.vue:
@@ -1546,10 +1767,40 @@ class VOITURE_OT_manette(bpy.types.Operator):
         cam.rotation_euler = q.to_euler("XYZ", cam.rotation_euler)
         return (*cam.location, *cam.rotation_euler)
 
+    def _devant_mur(self, centre, pos, dt):
+        """la caméra ne passe pas derrière un mur : elle se rapproche de la voiture, puis reprend sa distance en douceur"""
+        m = getattr(self, "monde", None)
+        if m is None or m.bvh is None: return pos
+        a = Vector((centre.x, centre.y, centre.z + 0.9 * self.K)); v = pos - a; l = v.length; k = 1.0
+        if l > 1e-6:
+            q = m.ray(a / self.monde_u, v.normalized(), l / self.monde_u * 1.08)
+            if q: k = max(0.12, min(1.0, q[0] * self.monde_u / l - 0.08))
+        c = getattr(self, "cam_k", 1.0); self.cam_k = k if k < c else c + (k - c) * (1 - math.exp(-3.0 * dt))
+        return a + v * self.cam_k
+
+    def _murs(self, d, x0, y0):
+        """Arcade, Drift, Tournage : la voiture monte le bas des courbes, mais une paroi trop raide l'arrête ou la fait glisser le long"""
+        m, K = getattr(self, "monde", None), self.K
+        if m is None or m.bvh is None or abs(d.V) < 0.05: return
+        u = self.monde_u; s = 1 if d.V > 0 else -1; av = Vector((math.cos(d.chi) * s, math.sin(d.chi) * s, 0)); cote = Vector((-av.y, av.x, 0))
+        b = self.arm.data.bones["C_Racine"].head_local; c = Vector((b.x + x0 * K, y0 * K, self.z + self.ring.get("Sol z0", 0.0) + 0.45 * K)); long = (0.5 * d.L + 0.8) * K
+        pas = math.hypot(d.x - x0, d.y - y0) * K; pire = None
+        for e in (-0.75, 0.0, 0.75):
+            q = m.ray((c + cote * (e * K)) / u, av, (long + pas) / u)
+            if q and q[1].z < 0.45 and (pire is None or q[0] < pire[0]): pire = q
+        if pire is None: return
+        n = pire[1].copy(); n.z = 0.0
+        if n.length < 1e-3: return
+        n.normalize(); trop = (long + pas - pire[0] * u) / K * max(0.0, -av.dot(n)); d.x += n.x * trop; d.y += n.y * trop
+        face = -av.dot(n)
+        if face > 0.80: d.V = -0.12 * d.V if abs(d.V) > 2.0 else 0.0           # de face : elle s'arrête, avec un petit rebond
+        else:
+            t = (av + n * face).normalized(); a = math.atan2(av.x * t.y - av.y * t.x, av.dot(t)); d.chi += a; d.psi += a; d.V *= max(0.0, 1 - face) * 0.35 + 0.65 * (1 - face * face)
+
     def _saut(self, r, dt):
         """Décollage / vol / atterrissage : hauteur balistique, suspension qui se détend en l'air et se comprime à l'impact."""
         K = r.get("Échelle", 1.0)
-        g = 9.81 * K
+        g = 9.81 * K; am = (float(r.get(AMPLI_AV, 1.0)) + float(r.get(AMPLI_AR, 1.0))) / 2
         cg = _SOL.get("Sol hauteur", 0.0)
         if not r.get("Sauts", 0.0) > 0.5:
             # sauts désactivés : la voiture reste collée au sol
@@ -1578,12 +1829,12 @@ class VOITURE_OT_manette(bpy.types.Operator):
                 impact = max(0.0, -self.vz)
                 vz_sol = (cg - cg_prev) / dt
                 self.z, self.vz, self.air = cg, (max(-10.0 * K, min(10.0 * K, vz_sol)) if abs(vz_sol) < 25.0 * K else 0.0), False   # vitesse verticale du sol (pente)
-                self.svz += min(impact, 12.0 * K) * 0.6          # coup de suspension à l'impact
-        cible = -0.12 * K if self.air else 0.0                   # en l'air les roues pendent (détente de la suspension)
+                self.svz += min(impact, 12.0 * K) * 0.6 * am          # coup de suspension à l'impact
+        cible = -0.12 * K * am if self.air else 0.0                   # en l'air les roues pendent (détente de la suspension)
         self.svz += (-200.0 * (self.sz - cible) - 16.0 * self.svz) * dt
         self.sz += self.svz * dt
-        if abs(self.sz) > SUSP_MAX * K:
-            self.sz = math.copysign(SUSP_MAX * K, self.sz); self.svz = 0.0
+        if abs(self.sz) > SUSP_MAX * K * am:
+            self.sz = math.copysign(SUSP_MAX * K * am, self.sz); self.svz = 0.0
         r["Suspension saut"] = self.sz
         r["En l'air"] = 1.0 if self.air else 0.0
         if self.air:
@@ -1630,17 +1881,910 @@ class VOITURE_OT_manette(bpy.types.Operator):
         except ReferenceError:
             return {"FINISHED"}                                       # la voiture a été supprimée pendant la conduite
         if prise:
+            _oublier_rl(self.arm, self.canaux, self.f0, self.prise)
             ecrire_prise(self.arm, self.canaux, self.f0, self.prise)
             cam = bpy.data.objects.get("CAM_Voiture")
             if cam is not None and len(self.prise_cam) == len(self.prise):
                 ecrire_prise(cam, [("location", i) for i in range(3)] + [("rotation_euler", i) for i in range(3)], self.f0, self.prise_cam)
             context.scene.frame_set(self.f0)
-            self.report({"INFO"}, f"Conduite enregistrée : images {self.f0} à {self.f0 + len(self.prise) - 1}")
+            self.report({"INFO"}, TRAD(f"Conduite enregistrée : images {self.f0} à {self.f0 + len(self.prise) - 1}"))
         self.arm.update_tag()
         return {"FINISHED"}
 
     def cancel(self, context):
         self._ranger(context)
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Conduite « Rocket League » (2026-12-29) : à côté de la conduite d'arcade, qui ne change pas.
+# Chiffres du jeu mesurés par la communauté (RLBot, RocketSim), en unités du jeu (1 unité = 1 cm dans le jeu, 3 cm chez nous) et en secondes.
+# ----------------------------------------------------------------------------------------------------------------------
+UNITE_RL = 0.03                                                   # unités Blender par unité du jeu (voitures et maps de l'appli : échelle 3)
+RL_COURBURE = ((0, .0069), (500, .00398), (1000, .00235), (1500, .001375), (1750, .0011), (2500, .0008))      # virage le plus serré selon la vitesse
+RL_BRAQUAGE_DRIFT = ((0, .39235), (2500, .12610))
+RL_MOTEUR = ((0, 1600.0), (1400, 160.0), (1410, 0.0))             # accélération des gaz selon la vitesse
+TOUCHES_RL = {"UP_ARROW": "gaz", "DOWN_ARROW": "frein", "LEFT_ARROW": "gauche", "RIGHT_ARROW": "droite", "SPACE": "saut", "LEFT_SHIFT": "boost", "X": "main", "BACK_SPACE": "retour"}
+BOUTONS_RL = {"ps": {"saut": (0,), "boost": (1, 10), "main": (2, 9), "retour": (3,), "arret": (5, 6)},           # comme dans le jeu : Croix saut, Rond boost, Carré ou L1 dérapage / tonneau
+              "xbox": {"saut": (0,), "boost": (1, 5), "main": (2, 4), "retour": (3,), "arret": (6, 7)}}
+AIDE_RL = {"ps": "R2 / L2 avancer, reculer   Croix sauter (2 fois : double saut, avec le stick : flip)   Rond boost   Carré ou L1 : dérapage au sol, tonneau en l'air   Triangle retour au départ   Options ou Échap arrêter",
+           "xbox": "RT / LT avancer, reculer   A sauter (2 fois : double saut, avec le stick : flip)   B boost   X ou LB : dérapage au sol, tonneau en l'air   Y retour au départ   Menu ou Échap arrêter",
+           None: "Flèches rouler et tourner   Espace sauter (2 fois : double saut, avec une flèche : flip)   Maj boost   X : dérapage au sol, tonneau en l'air   Retour arrière : départ   Échap arrêter"}
+
+
+def _table(t, x):
+    if x <= t[0][0]: return t[0][1]
+    for (a, u), (b, v) in zip(t, t[1:]):
+        if x <= b: return u + (v - u) * (x - a) / (b - a)
+    return t[-1][1]
+
+
+RL_FORMES = (          # arènes spéciales : contour relevé sur leur sol (mètres), reconnu au nombre de points du « Sol de conduite » ; (points, largeur, plafond, ligne de but, sol à ajouter, contour)
+    (98529, None, 0, None, True, ((-154.5, -64.5), (-151.5, -70.5), (-70.5, -151.5), (-60, -156), (-30, -159), (-27, -181.5), (27, -181.5), (30, -159), (60, -156), (70.5, -151.5), (150, -72), (154.5, -61.5), (153, 64.5), (150, 70.5), (70.5, 150), (52.5, 156), (31.5, 157.5), (28.5, 160.5), (27, 181.5), (-27, 181.5), (-30, 159), (-61.5, 154.5), (-72, 150), (-151.5, 70.5), (-156, 60))),
+    (6324, None, 0, 153.0, False, ((-90, -151.5), (-82.5, -154.5), (-30, -154.5), (-28.5, -175.5), (-25.5, -180), (25.5, -180), (28.5, -154.5), (87, -153), (94.5, -148.5), (121.5, -120), (124.5, -114), (124.5, 114), (118.5, 124.5), (90, 151.5), (82.5, 154.5), (28.5, 154.5), (25.5, 180), (-25.5, 180), (-28.5, 175.5), (-30, 154.5), (-87, 153), (-94.5, 148.5), (-121.5, 120), (-124.5, 114), (-124.5, -114), (-118.5, -124.5))),
+    (1406, None, 0, None, False, ((-123, -184.5), (124.5, -183), (123, 184.5), (-124.5, 183))),
+    (3280, None, 95.0, None, False, ((-175.5, -168), (-168, -175.5), (-159, -178.5), (-40.5, -178.5), (-31.5, -174), (31.5, -174), (40.5, -178.5), (159, -178.5), (168, -175.5), (175.5, -168), (178.5, -159), (178.5, -40.5), (174, -31.5), (174, 31.5), (178.5, 40.5), (178.5, 159), (175.5, 168), (168, 175.5), (159, 178.5), (40.5, 178.5), (31.5, 174), (-31.5, 174), (-40.5, 178.5), (-159, 178.5), (-168, 175.5), (-175.5, 168), (-178.5, 159), (-178.5, 40.5), (-174, 31.5), (-174, -31.5), (-178.5, -40.5), (-178.5, -159))),
+    (5390, None, 95.0, None, False, ((-163.5, -72), (-69, -165), (160.5, -165), (165, -160.5), (165, -70.5), (162, -66), (156, -64.5), (156, 18), (165, 24), (165, 115.5), (115.5, 165), (24, 165), (18, 156), (-64.5, 156), (-66, 162), (-70.5, 165), (-160.5, 165), (-165, 160.5))),
+    (12879, None, 95.0, None, False, ((-106.5, -285), (106.5, -285), (106.5, -142.5), (177, -141), (199.5, -129), (208.5, -118.5), (214.5, -106.5), (214.5, -73.5), (204, -55.5), (186, -42), (186, 18), (199.5, 31.5), (199.5, 151.5), (168, 184.5), (163.5, 186), (163.5, 246), (171, 255), (171, 285), (-171, 285), (-171, 255), (-163.5, 246), (-163.5, 186), (-168, 184.5), (-199.5, 151.5), (-199.5, 31.5), (-186, 18), (-186, -42), (-199.5, -51), (-208.5, -61.5), (-216, -78), (-216, -102), (-204, -124.5), (-193.5, -133.5), (-181.5, -139.5), (-106.5, -142.5))),
+    (28026, None, 0, 157.5, False, ((-105, -150), (-81, -159), (-76.5, -156), (-30, -156), (-28.5, -180), (-25.5, -183), (25.5, -183), (28.5, -180), (30, -156), (76.5, -156), (81, -159), (105, -150), (121.5, -133.5), (129, -111), (129, 111), (121.5, 133.5), (105, 150), (81, 159), (76.5, 156), (30, 156), (28.5, 180), (25.5, 183), (-25.5, 183), (-28.5, 180), (-30, 156), (-76.5, 156), (-81, 159), (-105, 150), (-121.5, 133.5), (-129, 111), (-129, -111), (-121.5, -133.5))),
+    (17750, None, 0, 160.5, False, ((-25.5, -189), (25.5, -189), (28.5, -186), (30, -162), (46.5, -162), (60, -157.5), (84, -144), (102, -127.5), (117, -106.5), (124.5, -87), (127.5, -70.5), (127.5, 70.5), (121.5, 96), (108, 120), (84, 144), (60, 157.5), (46.5, 162), (30, 162), (28.5, 186), (25.5, 189), (-25.5, 189), (-28.5, 186), (-30, 162), (-46.5, 162), (-60, 157.5), (-84, 144), (-102, 127.5), (-117, 106.5), (-124.5, 87), (-127.5, 70.5), (-127.5, -70.5), (-121.5, -96), (-108, -120), (-84, -144), (-60, -157.5), (-46.5, -162), (-30, -162), (-28.5, -186))),
+    (18367, None, 0, None, False, ((-145.5, -12), (-141, -37.5), (-126, -73.5), (-111, -94.5), (-94.5, -111), (-73.5, -126), (-37.5, -141), (-12, -145.5), (12, -145.5), (31.5, -142.5), (55.5, -135), (87, -117), (106.5, -99), (112.5, -87), (111, -54), (130.5, -25.5), (133.5, -16.5), (135, 6), (130.5, 25.5), (111, 54), (111, 91.5), (94.5, 111), (73.5, 126), (37.5, 141), (12, 145.5), (-12, 145.5), (-37.5, 141), (-73.5, 126), (-94.5, 111), (-111, 94.5), (-126, 73.5), (-141, 37.5), (-145.5, 12))),
+    (54261, None, 0, 123.0, False, ((-151.5, -10.5), (-147, -34.5), (-138, -57), (-121.5, -81), (-100.5, -100.5), (-70.5, -117), (-49.5, -123), (-28.5, -124.5), (-25.5, -148.5), (25.5, -148.5), (28.5, -124.5), (49.5, -123), (84, -111), (108, -94.5), (127.5, -73.5), (138, -57), (147, -34.5), (151.5, -10.5), (151.5, 10.5), (147, 34.5), (138, 57), (121.5, 81), (100.5, 100.5), (70.5, 117), (49.5, 123), (28.5, 124.5), (25.5, 148.5), (-25.5, 148.5), (-28.5, 124.5), (-49.5, 123), (-84, 111), (-108, 94.5), (-127.5, 73.5), (-138, 57), (-147, 34.5), (-151.5, 10.5))),
+    (15924, None, 0, 147.0, True, ((-96, -148.5), (-33, -148.5), (-27, -151.5), (-25.5, -180), (25.5, -180), (28.5, -150), (96, -148.5), (102, -142.5), (102, -55.5), (73.5, -6), (73.5, 6), (102, 55.5), (102, 142.5), (96, 148.5), (33, 148.5), (27, 151.5), (25.5, 180), (-25.5, 180), (-28.5, 150), (-96, 148.5), (-102, 142.5), (-102, 55.5), (-73.5, 6), (-73.5, -6), (-102, -55.5), (-102, -142.5))),
+    (16245, None, 0, 153.0, True, ((-25.5, -180), (25.5, -180), (28.5, -154.5), (66, -154.5), (79.5, -148.5), (105, -121.5), (109.5, -106.5), (109.5, -84), (132, -63), (139.5, -45), (138, 52.5), (132, 63), (109.5, 84), (109.5, 106.5), (105, 121.5), (75, 151.5), (66, 154.5), (28.5, 154.5), (25.5, 180), (-25.5, 180), (-28.5, 154.5), (-66, 154.5), (-79.5, 148.5), (-105, 121.5), (-109.5, 106.5), (-109.5, 84), (-132, 63), (-139.5, 45), (-138, -52.5), (-132, -63), (-109.5, -84), (-109.5, -106.5), (-105, -121.5), (-75, -151.5), (-66, -154.5), (-28.5, -154.5))),
+    (20498, None, 0, 210.0, False, ((-24, -238.5), (24, -238.5), (27, -235.5), (27, -213), (42, -211.5), (48, -208.5), (60, -196.5), (63, -189), (63, 189), (60, 196.5), (48, 208.5), (42, 211.5), (27, 213), (27, 235.5), (24, 238.5), (-24, 238.5), (-27, 235.5), (-27, 213), (-42, 211.5), (-48, 208.5), (-60, 196.5), (-63, 189), (-63, -189), (-60, -196.5), (-48, -208.5), (-42, -211.5), (-27, -213), (-27, -235.5))),
+    (3023, None, 0, None, False, ((-151.5, -145.5), (-118.5, -174), (-105, -181.5), (-28.5, -183), (-25.5, -189), (25.5, -189), (28.5, -183), (99, -183), (114, -177), (144, -153), (154.5, -141), (157.5, -132), (157.5, 132), (151.5, 145.5), (118.5, 174), (105, 181.5), (28.5, 183), (25.5, 189), (-25.5, 189), (-28.5, 183), (-99, 183), (-114, 177), (-144, 153), (-154.5, 141), (-157.5, 132), (-157.5, -132))),
+    (3034, None, 0, None, False, ((-103.5, -144), (-79.5, -154.5), (-45, -154.5), (-42, -151.5), (-25.5, -151.5), (-15, -157.5), (13.5, -157.5), (25.5, -151.5), (42, -151.5), (45, -154.5), (79.5, -154.5), (99, -147), (118.5, -129), (126, -111), (126, 111), (118.5, 129), (103.5, 144), (79.5, 154.5), (45, 154.5), (39, 150), (27, 150), (13.5, 157.5), (-13.5, 157.5), (-27, 150), (-39, 150), (-45, 154.5), (-79.5, 154.5), (-99, 147), (-118.5, 129), (-126, 111), (-126, -111), (-118.5, -129))),
+    (10355, None, 0, None, False, ((-94.5, -175.5), (-73.5, -183), (73.5, -183), (88.5, -178.5), (99, -172.5), (115.5, -154.5), (123, -135), (124.5, -88.5), (123, 135), (112.5, 159), (94.5, 175.5), (73.5, 183), (-73.5, 183), (-88.5, 178.5), (-99, 172.5), (-115.5, 154.5), (-123, 135), (-124.5, 88.5), (-123, -135), (-112.5, -159))),
+    (15771, None, 0, 153.0, False, ((-153, -61.5), (-148.5, -70.5), (-70.5, -148.5), (-55.5, -154.5), (-28.5, -154.5), (-25.5, -180), (25.5, -180), (28.5, -154.5), (55.5, -154.5), (70.5, -148.5), (148.5, -70.5), (154.5, -55.5), (153, 61.5), (148.5, 70.5), (70.5, 148.5), (55.5, 154.5), (28.5, 154.5), (25.5, 180), (-25.5, 180), (-28.5, 154.5), (-55.5, 154.5), (-70.5, 148.5), (-148.5, 70.5), (-154.5, 55.5))),
+    (10538, None, 0, None, False, ((-153, -61.5), (-148.5, -70.5), (-70.5, -148.5), (-61.5, -153), (61.5, -153), (70.5, -148.5), (148.5, -70.5), (153, -61.5), (153, 61.5), (148.5, 70.5), (70.5, 148.5), (61.5, 153), (-61.5, 153), (-70.5, 148.5), (-148.5, 70.5), (-153, 61.5))),
+    (14513, None, 0, None, False, ((-153, -61.5), (-148.5, -70.5), (-70.5, -148.5), (-61.5, -153), (61.5, -153), (70.5, -148.5), (148.5, -70.5), (153, -61.5), (153, 61.5), (148.5, 70.5), (70.5, 148.5), (61.5, 153), (-61.5, 153), (-70.5, 148.5), (-148.5, 70.5), (-153, 61.5))),
+    (120350, None, 0, 177.0, False, ((-111, -175.5), (-103.5, -178.5), (-30, -178.5), (-28.5, -199.5), (-25.5, -204), (25.5, -204), (28.5, -199.5), (30, -178.5), (103.5, -178.5), (111, -175.5), (142.5, -142.5), (144, 138), (139.5, 147), (111, 175.5), (103.5, 178.5), (30, 178.5), (28.5, 199.5), (25.5, 204), (-25.5, 204), (-28.5, 199.5), (-30, 178.5), (-103.5, 178.5), (-111, 175.5), (-142.5, 142.5), (-144, -138), (-139.5, -147))),
+    (38341, None, 0, 177.0, False, ((-111, -175.5), (-103.5, -178.5), (-30, -178.5), (-28.5, -199.5), (-25.5, -204), (25.5, -204), (28.5, -199.5), (30, -178.5), (103.5, -178.5), (111, -175.5), (142.5, -142.5), (144, 138), (139.5, 147), (111, 175.5), (103.5, 178.5), (30, 178.5), (28.5, 199.5), (25.5, 204), (-25.5, 204), (-28.5, 199.5), (-30, 178.5), (-103.5, 178.5), (-111, 175.5), (-142.5, 142.5), (-144, -138), (-139.5, -147))),
+    (26379, None, 0, 156.0, False, ((-102, -148.5), (-94.5, -148.5), (-72, -156), (-30, -156), (-28.5, -180), (-25.5, -183), (25.5, -183), (28.5, -180), (30, -156), (81, -154.5), (94.5, -148.5), (102, -148.5), (103.5, -142.5), (114, -132), (120, -130.5), (126, -112.5), (126, 112.5), (120, 130.5), (114, 132), (103.5, 142.5), (102, 148.5), (94.5, 148.5), (72, 156), (30, 156), (28.5, 180), (25.5, 183), (-25.5, 183), (-28.5, 180), (-30, 156), (-81, 154.5), (-94.5, 148.5), (-102, 148.5), (-103.5, 142.5), (-114, 132), (-120, 130.5), (-126, 112.5), (-126, -112.5), (-120, -130.5), (-114, -132), (-103.5, -142.5))),
+    (6332, None, 0, 153.0, False, ((-90, -151.5), (-82.5, -154.5), (-30, -154.5), (-28.5, -175.5), (-25.5, -180), (25.5, -180), (28.5, -154.5), (87, -153), (94.5, -148.5), (121.5, -120), (124.5, -114), (124.5, 114), (118.5, 124.5), (90, 151.5), (82.5, 154.5), (28.5, 154.5), (25.5, 180), (-25.5, 180), (-28.5, 175.5), (-30, 154.5), (-87, 153), (-94.5, 148.5), (-121.5, 120), (-124.5, 114), (-124.5, -114), (-118.5, -124.5))),
+    (4010, None, 0, None, True, ((-84, -208.5), (84, -208.5), (94.5, -202.5), (117, -180), (124.5, -168), (124.5, 168), (117, 180), (94.5, 202.5), (84, 208.5), (-84, 208.5), (-94.5, 202.5), (-117, 180), (-124.5, 168), (-124.5, -168), (-117, -180), (-94.5, -202.5))),
+    (4014, None, 0, None, True, ((-84, -208.5), (84, -208.5), (94.5, -202.5), (117, -180), (124.5, -168), (124.5, 168), (117, 180), (94.5, 202.5), (84, 208.5), (-84, 208.5), (-94.5, 202.5), (-117, 180), (-124.5, 168), (-124.5, -168), (-117, -180), (-94.5, -202.5))),
+    (4229, (300, 2000), 'std', 153.6, False, ((122.88, 119.04), (88.32, 153.6), (26.8, 153.6), (26.8, 180), (-26.8, 180), (-26.8, 153.6), (-88.32, 153.6), (-122.88, 119.04), (-122.88, -119.04), (-88.32, -153.6), (-26.8, -153.6), (-26.8, -180), (26.8, -180), (26.8, -153.6), (88.32, -153.6), (122.88, -119.04))),
+    (4229, (0, 300), 'etroit', 153.6, False, ((88, 119.04), (53.44, 153.6), (26.8, 153.6), (26.8, 180), (-26.8, 180), (-26.8, 153.6), (-53.44, 153.6), (-88, 119.04), (-88, -119.04), (-53.44, -153.6), (-26.8, -153.6), (-26.8, -180), (26.8, -180), (26.8, -153.6), (53.44, -153.6), (88, -119.04))),
+    (16, None, 0, None, False, ((-160, 0), (-79, -139), (79, -139), (160, 0), (79, 139), (-79, 139))),
+)
+
+
+class MondeRL:
+    """Ce que la voiture peut toucher : l'objet « Sol » (dans les maps de l'appli, ce sont les vraies collisions du jeu : sol, courbes, murs, buts), refermé par
+    un plafond et le haut des murs quand la map est une arène. Unités : celles demandées par echelle (mètres Blender par unité), repère de la voiture."""
+    def __init__(s, arm, sol, bvh, echelle, plat, ici):
+        s.A = arm.matrix_world @ Matrix.Diagonal((echelle, echelle, echelle, 1.0)); s.A3 = s.A.to_3x3(); s.Ai3 = s.A3.transposed()
+        s.bvh, s.plat, s.plans, s.voute = bvh if sol is not None else None, plat, [], None
+        if s.bvh:
+            s.B = sol.matrix_world.inverted() @ s.A; s.Bt = s.B.to_3x3().transposed(); s.m = s.A3.col[0].length; s.C = s.A.inverted()
+            s.nb = len(sol.data.vertices) if getattr(sol, "data", None) else 0; s.large = max((abs(v) for c in sol.bound_box for v in c[:2]), default=0.0) if s.nb else 0.0
+            try: s._dome(s.A @ ici)
+            except Exception as e: print("Conduite : arène non refermée :", e); s.plans, s.voute = [], None
+
+    def monde(s, p, d, l):
+        """rayon en mètres du monde -> distance ou None"""
+        r = s.C3 = s.C.to_3x3(); h = s._maille(s.C @ p, (r @ d).normalized(), l / s.m)
+        return None if h is None else h[0] * s.m
+
+    def _dome(s, c):
+        X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+        dist = lambda x, y, z, d: s.monde(Vector((x, y, z)), d, 1000.0) or 0.0
+        if abs(c.x) < 124 and abs(c.y) < 182 and all(abs(dist(0, 0, 30.0, d) - 122.9) < 0.6 for d in (X, -X)) and all(abs(dist(0, 0, 21.0, d) - 153.6) < 0.6 for d in (Y, -Y)):
+            s.voute = s._volume(*s._arene()); return                  # arène normale du jeu
+        else:                                                         # autre arène : le plafond se pose là où les murs s'arrêtent
+            tours = [Vector((math.cos(i * math.tau / 36), math.sin(i * math.tau / 36), 0)) for i in range(36)]; haut = None; z = c.z + 4.0
+            while z < c.z + 110.0 and sum(dist(c.x, c.y, z, d) > 0 for d in tours) >= 30: haut = z; z += 2.0
+            f = next((f for f in RL_FORMES if f[0] == s.nb and (f[1] is None or f[1][0] <= s.large < f[1][1])), None)
+            if f: s.voute = s._volume(*s._forme(f, haut if haut is not None and haut >= c.z + 40.0 else None, dist)); return
+            if haut is None or haut < c.z + 40.0: return                 # trop bas pour être vrai : pas de plafond plutôt qu'un faux
+        s.plans.append((-Z, haut, -1e9))
+
+    @staticmethod
+    def _volume(V, F):
+        from mathutils.bvhtree import BVHTree
+        return BVHTree.FromPolygons(V, F)
+
+    def _forme(s, f, haut, dist):
+        """arène spéciale refermée : son contour jusqu'au plafond, et le toit de ses buts"""
+        _, _, h, but, sol, P = f; V, F = [], []
+        if h == "std": V, F = s._arene(); h = 61.32
+        elif h == "etroit": V, F = s._arene(88.0 / .03); h = 61.32
+        else: h = h or haut or 61.32
+        b, m = len(V), len(P); V += [Vector((x, y, z)) for z in (-60.0, h) for x, y in P]; F += [(b + i, b + (i + 1) % m, b + m + (i + 1) % m, b + m + i) for i in range(m)]
+        X, Y = [p[0] for p in P], [p[1] for p in P]
+        for z in (h,) + ((-0.01,) if sol else ()):
+            b = len(V); V += [Vector((x, y, z)) for x, y in ((min(X), min(Y)), (max(X), min(Y)), (max(X), max(Y)), (min(X), max(Y)))]; F.append((b, b + 1, b + 2, b + 3))
+        if not f[2]:                                                      # petit rebord sous le bord du sol : pas de fente entre le sol et le mur
+            b = len(V); V += [Vector((x * k, y * k, -0.5)) for k in (1.0, 0.95) for x, y in P]; F += [(b + i, b + (i + 1) % m, b + m + (i + 1) % m, b + m + i) for i in range(m)]
+        if but and f[2] not in ("std", "etroit"):
+            for c in (1, -1):
+                d = dist(0, 0, 25.0, Vector((0, c, 0))); s._but(V, F, c, (d if d and abs(d - but) < 6.0 else but) / .03)
+        return V, F
+
+    @staticmethod
+    def _but(V, F, c, ligne):
+        """toit et fond d'un but du jeu"""
+        b = len(V); L = ((0, 680), (0, 648), (8, 640), (224, 640), (733, 477), (774, 455), (810, 426), (839, 390), (861, 349), (875, 304), (880, 256))
+        V += [Vector((x * .03, c * (ligne + y) * .03, z * .03)) for y, z in L for x in (-900, 900)]; F += [(b + 2 * i, b + 2 * i + 1, b + 2 * i + 3, b + 2 * i + 2) for i in range(len(L) - 1)]
+
+    @classmethod
+    def _arene(s, largeur=4096):
+        """haut de l'arène normale du jeu (profils des collisions du jeu, en mètres) : murs, courbe jusqu'au plafond, plafond, toit et fond des buts"""
+        V, F = [], []
+        def bande(rangs, ferme):
+            b = len(V); m = len(rangs[0]); V.extend(q for g in rangs for q in g)
+            for i in range(len(rangs) - 1):
+                for k in range(m if ferme else m - 1): x = (k + 1) % m; F.append((b + i * m + k, b + i * m + x, b + i * m + m + x, b + i * m + m + k))
+            return b + (len(rangs) - 1) * m
+        rangs = []
+        for e, z in ((0, 670), (0, 1424), (10, 1639), (40, 1735), (88, 1822), (150, 1898), (226, 1960), (313, 2008), (409, 2038), (470, 2044)):
+            X, Y, D = largeur - e, 5120 - e, largeur + 3968 - e * math.sqrt(2)
+            rangs.append([Vector((x * .03, y * .03, z * .03)) for x, y in ((X, Y - (X + Y - D)), (X - (X + Y - D), Y), (-X + (X + Y - D), Y), (-X, Y - (X + Y - D)), (-X, -Y + (X + Y - D)), (-X + (X + Y - D), -Y), (X - (X + Y - D), -Y), (X, -Y + (X + Y - D)))])
+        h = bande(rangs, True); F.append(tuple(range(h, h + 8)))
+        for c in (1, -1): s._but(V, F, c, 5120)
+        return V, F
+
+    def _maille(s, o, d, l):
+        a = s.B @ o; v = s.B @ (o + d * l) - a; n = v.length
+        if n < 1e-9: return None
+        t, nn, _, k = s.bvh.ray_cast(a, v, n)
+        if t is None: return None
+        nn = (s.Bt @ nn).normalized()
+        return k / n * l, (-nn if nn.dot(d) > 0 else nn)
+
+    def pres(s, p, r):
+        """points des surfaces à moins de r de p, du plus proche au plus loin"""
+        if s.bvh is None: return [Vector((p.x, p.y, s.plat))] if p.z - s.plat < r else []
+        c = s.B @ p; k = s.B.to_3x3().col[0].length; inv = s.B.inverted(); L = [(x[3] / k, inv @ x[0]) for x in s.bvh.find_nearest_range(c, r * k)]
+        w = s.A @ p
+        if s.voute: L += [(x[3] / s.m, s.C @ x[0]) for x in s.voute.find_nearest_range(w, r * s.m)]
+        for n, d, bas in s.plans:
+            e = n.dot(w) + d
+            if 0.0 < e < r * s.m and w.z > bas: L.append((e / s.m, s.C @ (w - n * e)))
+        return [q for _, q in sorted(L, key=lambda x: x[0])[:40]]
+
+    def ray(s, o, d, l):
+        """rayon depuis o, direction d (longueur 1) -> (distance, normale tournée vers o), ou None"""
+        h = s._maille(o, d, l) if s.bvh else None
+        if s.bvh is None:
+            return ((o.z - s.plat) / -d.z, Vector((0, 0, 1))) if d.z < -1e-6 and 0.0 <= (o.z - s.plat) / -d.z <= l else None
+        if s.voute:
+            t, nn, _, k = s.voute.ray_cast(s.A @ o, s.A3 @ d, (h[0] if h else l) * s.m)
+            if t is not None: nn = (s.Ai3 @ nn).normalized(); h = (k / s.m, -nn if nn.dot(d) > 0 else nn)
+        if s.plans:
+            w, dw = s.A @ o, s.A3 @ d; L = h[0] if h else l
+            for n, k, bas in s.plans:
+                q = n.dot(dw)
+                if q >= -1e-9: continue
+                t = (n.dot(w) + k) / -q
+                if 0.0 <= t < L and w.z + dw.z * t > bas: L = t; h = (t, (s.Ai3 @ n).normalized())
+        return h
+
+
+class BalleRL:
+    """La balle du jeu (unités du jeu) : rayon 91,25, masse 30 contre 180 pour la voiture, rebond 0,6, et le « coup de pied » en plus quand la voiture la frappe."""
+    RAYON, MASSE, AUTO = 91.25, 30.0, 180.0
+    ELAN = ((0, .65), (500, .65), (2300, .55), (4600, .30))
+
+    def __init__(s, p, q):
+        s.q0 = q.copy(); s.poser(p)
+
+    def poser(s, p):
+        s.p, s.v, s.om, s.q = p.copy(), Vector((0, 0, 0)), Vector((0, 0, 0)), s.q0.copy(); s.repos, s.frappe, s.appui = 9.0, 0.0, Vector((0, 0, 0))
+
+    def _choc(s, n, rebond, frotte, v_autre, part):
+        """choc sur une surface de normale n (vers la balle) ; part : poids de la balle dans le choc (1 = contre un mur) -> élan normal reçu"""
+        r = s.RAYON; rel = s.v + s.om.cross(n * -r) - v_autre; vn = rel.dot(n)
+        if vn >= 0.0: return 0.0
+        j = -vn * (1.0 + rebond) * part; vt = rel - n * vn; l = vt.length; s.v += n * j
+        if l > 1e-3:
+            dv = vt * -min(2.0 / 7.0, frotte * j / l); s.v += dv; s.om += (n * -r).cross(dv) / (0.4 * r * r)
+        return j
+
+    def pas(s, h, monde, auto):
+        r = s.RAYON; s.repos += h
+        s.v.z -= 650.0 * auto.fg * h; s.v *= 0.97 ** h; l = s.v.length
+        if l > 6000.0: s.v *= 6000.0 / l
+        avant = s.p.copy(); s.p += s.v * h; s.appui = Vector((0, 0, 0)); s._parois(monde)
+        if s._voiture(auto):                                                    # poussée par la voiture : les murs ont le dernier mot
+            s._parois(monde); reste = s._dans(auto)
+            if reste:                                                           # coincée entre la voiture et un mur : c'est la voiture qui recule
+                n, e, _ = reste; m = n.copy()
+                if auto.au_sol: m -= auto.plan[1] * m.dot(auto.plan[1])
+                if m.length > 0.2: m.normalize(); auto.p -= m * min(e, 30.0); auto.v -= m * max(0.0, auto.v.dot(m))
+        d = s.p - avant; l = d.length
+        if l > 1e-6:                                                            # jamais à travers une surface
+            q = monde.ray(avant, d / l, l)
+            if q: s.p = avant + d / l * max(0.0, q[0] - 1.0); s._parois(monde)
+        l = s.om.length
+        if l > 6.0: s.om *= 6.0 / l
+        if l > 1e-6: s.q = Quaternion(s.om / l, min(l, 6.0) * h) @ s.q
+
+    def _parois(s, monde):
+        r = s.RAYON
+        for q in monde.pres(s.p, r):                                            # du plus proche au plus loin : une fois sortie d'une face, les voisines ne comptent plus
+            n = s.p - q; e = n.length
+            if e >= r - 1e-3 or e < 1e-6: continue
+            n /= e; vn = -s.v.dot(n); s._choc(n, 0.6 if vn > 25.0 else 0.0, 0.35, Vector((0, 0, 0)), 1.0); s.p += n * (r - e); s.appui += n
+
+    def _dans(s, a):
+        """la voiture touche la balle -> (normale vers la balle, enfoncement, point de la voiture), sinon None"""
+        R = a.R; b = a.boite; q = R.transposed() @ (s.p - a.p); c = Vector((min(max(q.x, b[1]), b[0]), min(max(q.y, -b[2]), b[2]), min(max(q.z, -a.HAUT * 0.55), b[3]))); d = q - c; e = d.length
+        if e >= s.RAYON - 1e-3: return None
+        return (R @ (d / e) if e > 1e-3 else (s.p - a.p).normalized()), s.RAYON - e, R @ c
+
+    def _voiture(s, a):
+        q = s._dans(a)
+        if not q: return False
+        n, e, k = q; R = a.R; vb, va = s.v.copy(), a.v.copy()
+        tourne = a.plan[1] * a.r if a.au_sol else a.om
+        j = s._choc(n, 0.0, 2.0, va + tourne.cross(k), s.AUTO / (s.AUTO + s.MASSE)); recul = n * (-j * s.MASSE / s.AUTO)
+        s.p += n * e
+        if s.appui.dot(n) < -0.5 and not a.au_sol:                              # balle coincée entre le sol et la voiture : c'est la voiture qui est repoussée
+            a.p -= n * min(e, 4.0); vn = a.v.dot(n); recul -= n * max(0.0, vn)
+        if a.au_sol: recul -= a.plan[1] * recul.dot(a.plan[1])
+        a.v += recul
+        if s.repos > 0.017:                                                     # l'élan en plus du jeu : vers la balle, un peu écrasé en hauteur, un peu moins dans l'axe du capot
+            rel = va - vb; l = min(rel.length, 4600.0)
+            if l > 0.0 and rel.dot(n) > 0.0:
+                t = s.p - a.p; t.z *= 0.35; t.normalize(); f = R.col[0]; t -= f * (t.dot(f) * 0.35); t.normalize(); s.v += t * (l * _table(s.ELAN, l)); s.frappe = l
+        s.repos = 0.0; return True
+
+
+class ConduiteRL:
+    """La voiture de Rocket League, en unités du jeu. p : centre de gravité, v : vitesse, R : orientation (colonnes : avant, gauche, haut), w : rotation (rad/s).
+    monde : MondeRL, tout ce qu'elle peut toucher ; plan : (point, normale) de la surface sous elle, sol, mur ou plafond. Les attributs du bas sont ceux que lisent la caméra et la fumée (mètres)."""
+    HAUT = 17.0                                                   # centre de gravité au-dessus du sol, voiture posée
+    AV, AR = 51.25, 33.75                                         # essieux de part et d'autre du centre de gravité (Octane)
+    INERTIE = (751.0, 1335.0, 1836.0)                             # boîte de l'Octane, par unité de masse
+    H = 1 / 240
+    fg = fs = fb = 1.0                                            # réglages du mode : gravité, saut, boost (1 = le jeu)
+
+    def __init__(s, metres, rayon_av, rayon_ar, haut=None, boite=None):
+        s.m, s.Rav, s.Rar = metres, rayon_av, rayon_ar            # metres : mètres de la conduite par unité du jeu
+        s.HAUT = haut or s.HAUT
+        a, b, c, d = boite or (74.0, -46.0, 43.0, 40.0)           # avant, arrière, demi-largeur, toit
+        s.boite = (a, b, c, d)
+        s.coins = [Vector((x, y, z)) for x in (a * .85, b * .85) for y in (c * .8, -c * .8) for z in (d * .9, -s.HAUT * .3)]
+        s.pneus = [Vector((x, y, -s.HAUT)) for x, l in ((s.AV, 26.0), (-s.AR, 29.5)) for y in (l, -l)]
+        s.appuis = [(c.x, c.y) for c in s.pneus]; s.bosse = [0.0] * 4
+        s.p, s.cap, s.plan = Vector((0, 0, s.HAUT)), 0.0, (Vector((0, 0, 0)), Vector((0, 0, 1)))
+        s.spin_av = s.spin_ar = 0.0
+        s.arreter()
+
+    def arreter(s):
+        s.v, s.om = Vector((0, 0, 0)), Vector((0, 0, 0))
+        s.au_sol, s.ecart, s.reste = True, 0.0, Matrix.Identity(3)      # ecart, reste : hauteur et inclinaison qui se résorbent après l'atterrissage
+        s.av = Vector((math.cos(s.cap), math.sin(s.cap), 0.0)); s.R = s._pose_sol()
+        s.hb = s.boost_t = s.t_saut = s.t_air = s.t_flip = s.impact = s.t_contact = s.t_retourne = 0.0
+        s.saute = s.a_saute = s.double = s.flip = s.a_flip = s.booste = s.appuye = False
+        s.couple = (0.0, 0.0); s.touche = 9.0; s.n_roues = 0
+        s.freine = False; s.V = s.r = s.delta = s.frein = s.boost = s.ax = s.ay = s.glisse = s.trace = s.k = s.pente = s.gaz = 0.0; s.recul = False
+        s.roulis = s.tangage = s.vroulis = s.vtangage = 0.0; s.w = 0.0; s.chi = s.cap; s.ordre = 0.0
+
+    def _pose_sol(s):
+        n = s.plan[1]; f = (s.av - n * s.av.dot(n)).normalized(); l = n.cross(f)
+        return Matrix((f, l, n)).transposed()
+
+    def _tourne_cap(s, f):
+        if math.hypot(f.x, f.y) > 0.25: s.cap = math.atan2(f.y, f.x)            # à la verticale sur un mur, le cap vu de dessus ne veut plus rien dire : on garde le dernier
+
+    # --- une image ----------------------------------------------------------------------------------------------------
+    def pas(s, dt, gaz, frein, stick, haut_bas, derape, boost, saut, monde):
+        """gaz, frein 0..1 ; stick -1 gauche .. 1 droite ; haut_bas -1 nez vers le bas .. 1 nez vers le haut """
+        dt = min(dt, 0.1); n = max(1, math.ceil(dt / s.H - 1e-6)); h = dt / n
+        zone = lambda x: math.copysign(max(0.0, abs(x) - 0.08) / 0.92, x)
+        stick, haut_bas = zone(stick), zone(haut_bas)
+        s.g, s.st, s.hbas = max(-1.0, min(1.0, gaz - frein)), stick, haut_bas
+        s.derape, s.veut_boost, s.tient = derape, boost, saut
+        presse = saut and not s.appuye; s.appuye = saut
+        v0, cap0, sol0 = s.v.copy(), s.cap, s.au_sol; s.impact = 0.0; ay = 0.0
+        s.monde = monde
+        for i in range(n):
+            s._pas(h, presse and i == 0)
+            if s.balle: s.balle.pas(h, monde, s)
+        vf = s.v.dot(s.R.col[0])
+        s._image(dt, v0, cap0, sol0, vf)
+        return s
+
+    def _suit(s, h):
+        """la surface sous les quatre roues : elle suit les courbes et les murs, ou décolle si la surface se dérobe ou si plus rien ne la plaque"""
+        R = s._pose_sol(); up = s.plan[1]; P = []; N = Vector((0, 0, 0)); L = 22.0 + s.HAUT + s.ecart + 16.0
+        for x, y in s.appuis:
+            o = s.p + R @ Vector((x, y, 22.0)); q = s.monde.ray(o, -up, L)
+            P.append(o - up * q[0] if q else None)
+            if q: N += q[1]
+        ok = [q for q in P if q is not None]
+        if len(ok) < 3 or N.length < 1e-6: s._decolle(); return False
+        N.normalize(); nn = N
+        if len(ok) == 4:
+            a, b, e, f = P; nn = ((a + b) - (e + f)).cross((a + e) - (b + f)); nn = nn.normalized() if nn.length > 1e-6 else N
+            if nn.dot(up) < 0: nn = -nn
+            if nn.dot(N) < 0.8: nn = N
+        if nn.dot(up) < 0.7: nn = up
+        m = sum(ok, Vector((0, 0, 0))) / len(ok); f = R.col[0]; s.plan = (m, nn); s.av = (f - nn * f.dot(nn)).normalized(); s._tourne_cap(s.av)
+        s.bosse = [(q - m).dot(nn) if q is not None else 0.0 for q in P]
+        vn = s.v.dot(nn)
+        if vn < 0.0:                                                            # la surface remonte : la vitesse tourne avec elle, elle ne se perd pas
+            l = s.v.length; s.v -= nn * vn
+            if l > 1.0 and s.v.length > 1.0 and -vn < 0.5 * l: s.v *= l / s.v.length
+        if (s.p - m).dot(nn) - s.HAUT - s.ecart > 4.0: s._decolle(); return False
+        colle = abs(s.g) > 0.01 or s.booste or abs(s.v.dot(s.av)) > 25.0         # force qui plaque les roues : la gravité, plus celle du jeu sur les pentes et les murs
+        s.v -= nn * ((650.0 * s.fg * nn.z + 325.0 + (650.0 * (1 - abs(nn.z)) if colle else 0.0)) * h)
+        return True
+
+    def _heurte(s):
+        """roulant, la caisse tape un mur ou un poteau (les courbes du bas des murs, elle les monte)"""
+        n = s.plan[1]
+        for c in s.coins[:8]:
+            k = s.R @ c; l = k.length; q = s.monde.ray(s.p, k / l, l)
+            if q is None or q[1].dot(n) > 0.6: continue
+            m = q[1] - n * q[1].dot(n); m.normalize(); e = (k - k / l * q[0]).dot(q[1]); vn = (s.v + (n * s.r).cross(k)).dot(m)
+            if vn < 0.0:
+                b = k.cross(m).dot(n); j = -vn * 1.1 / (1.0 + b * b / s.INERTIE[2]); s.v += m * j; s.r += b * j / s.INERTIE[2]; s.impact_mur = max(s.impact_mur, -vn)
+            s.p += m * min(-e, 6.0) if e < 0 else m * 0.0
+
+    def _decolle(s):
+        s.au_sol = False; s.t_air = 0.0; s.n_roues = 0; s.om = s.plan[1] * s.r; s.reste = Matrix.Identity(3); s.ecart = 0.0
+
+    def _pas(s, h, presse):
+        s.hb = min(1.0, s.hb + 5 * h) if s.derape else max(0.0, s.hb - 2 * h)
+        s.booste = s.veut_boost or (s.booste and s.boost_t < 0.1); s.boost_t = s.boost_t + h if s.booste else 0.0
+        s.touche += h
+        if s.au_sol and not (s.saute and s.t_saut < 0.05) and s._suit(h): s._sol(h); s._heurte()
+        else: s._air(h, presse)
+        # --- saut
+        if s.au_sol and not s.saute and not (s.a_saute and s.t_saut < 0.05): s.a_saute, s.t_saut = False, 0.0
+        if s.saute: s.saute = s.t_saut < 0.025 or (s.tient and s.t_saut < 0.2)
+        elif s.au_sol and presse:
+            s.saute, s.t_saut = True, 0.0; s.R = s._pose_sol(); s.v += s.R.col[2] * (291.667 * s.fs); s._decolle()
+        if s.saute:
+            s.a_saute = True; s.v += s.R.col[2] * (1458.333 * s.fs * (0.62 if s.t_saut < 0.025 else 1.0) * h)
+        if s.saute or s.a_saute: s.t_saut += h
+        l = s.v.length
+        if l > 2300.0: s.v *= 2300.0 / l
+        l = s.om.length
+        if l > 5.5: s.om *= 5.5 / l
+
+    # --- au sol -------------------------------------------------------------------------------------------------------
+    def _sol(s, h):
+        s.double = s.a_flip = s.flip = False; s.t_flip = s.t_air = 0.0
+        n = s.plan[1]; R = s._pose_sol(); f, l = R.col[0], R.col[1]
+        vf, vl = s.v.dot(f), s.v.dot(l); av = abs(vf)
+        g = 1.0 if s.booste else s.g
+        a = 0.0; s.freine = False
+        if abs(g) >= 0.001:
+            if s.hb == 0.0 and av > 25.0 and (g > 0) != (vf > 0): s.freine = True
+            else: a = g * _table(RL_MOTEUR, av) if g * vf >= 0 or av < 25 else g * 1600.0
+        if s.freine: a = -math.copysign(min(3500.0, av / h), vf)
+        elif abs(g) < 0.001 and s.hb == 0.0: a = -math.copysign(min(525.0 if av >= 25 else 3500.0, av / h), vf)
+        if s.booste: a += 991.667 * s.fb
+        a -= FREIN_VIRAGE_RL * abs(vf * s.r) * (1 - s.hb) * math.copysign(1.0, vf)      # un virage mange de la vitesse : environ 1234 à fond gaz et volant tourné
+        a -= 650.0 * s.fg * f.z                                                       # la pente
+        # roues avant : l'angle qui donne le virage mesuré dans le jeu à cette vitesse, puis l'angle du dérapage
+        L = s.AV + s.AR; d = math.atan(L * _table(RL_COURBURE, av) / (1 + 8.2e-5 * max(0.0, av - 350.0))); d += (_table(RL_BRAQUAGE_DRIFT, av) - d) * s.hb
+        s.ordre += (s.st - s.ordre) * (1 - math.exp(-h / 0.025)); s.delta = -d * s.ordre                                    # + = gauche
+        ca, sa = math.cos(s.delta), math.sin(s.delta)
+        cote = lambda lat, lon: 1.0 - 0.8 * (abs(lat) / (abs(lon) + abs(lat)) if abs(lat) > 5.0 else 0.0)
+        ya = vl + s.r * s.AV; la, lo = ya * ca - vf * sa, vf * ca + ya * sa    # pneus avant : vitesse de côté, vitesse en long
+        yb = vl - s.r * s.AR; prise = 1.0 - 0.9 * s.hb
+        Fa, Fb = -ADH_RL * la * cote(la, lo) * prise, -ADH_RL * yb * cote(yb, vf) * prise
+        s.v += f * ((a - Fa * sa) * h) + l * ((Fa * ca + Fb - 650.0 * s.fg * l.z) * h)
+        s.r += (Fa * ca * s.AV - Fb * s.AR) / s.INERTIE[2] * h; s.r = max(-5.5, min(5.5, s.r))
+        s.p += s.v * h; e = (s.p - s.plan[0]).dot(n) - s.HAUT - s.ecart
+        if e < 0.0: s.p -= n * e; s.v -= n * min(0.0, s.v.dot(n))
+        s.av = Matrix.Rotation(s.r * h, 3, n) @ f; s._tourne_cap(s.av)
+        k = math.exp(-13.0 * h); s.p -= n * (s.ecart * (1 - k)); s.ecart *= k
+        q = s.reste.to_quaternion()
+        s.reste = Quaternion().slerp(q, k).to_matrix()
+        s.R = s.reste @ s._pose_sol()
+
+    # --- en l'air -----------------------------------------------------------------------------------------------------
+    def _air(s, h, presse):
+        s.t_air += h
+        f, l, u = s.R.col[0].copy(), s.R.col[1].copy(), s.R.col[2].copy()
+        tangue, lacet, roule = s.hbas, 0.0 if s.derape else s.st, s.st if s.derape else 0.0
+        s.attente = s.attente + h if s.a_saute and not s.saute else 0.0
+        if presse and not s.saute and s.touche > 0.1 and s.attente < 1.25 and not s.double and not s.a_flip:
+            if abs(tangue) + abs(lacet) + abs(roule) >= 0.5: s._flip(tangue, lacet + roule)
+            else: s.double = True; s.v += u * (291.667 * s.fs)
+        elif presse and s.touche <= 0.1 and u.dot(s.plan[1]) < 0.7:            # sur le toit ou sur le côté : elle se remet sur ses roues
+            s.v += s.plan[1] * 200.0; s.t_retourne = 0.4; s.sens = 1.0 if l.dot(s.plan[1]) <= 0 else -1.0
+        # rotations : accélérations du jeu (rad/s²) ; tangage + = nez vers le haut, lacet + = à droite, roulis + = à droite
+        if s.flip: s.flip = s.t_flip < 0.65
+        libre, alpha = True, Vector((0, 0, 0))
+        if s.flip and s.couple != (0.0, 0.0):
+            cx, cy = s.couple; libre = False
+            if cy and tangue and (cy > 0) == (tangue > 0): cy *= 1 - min(1.0, abs(tangue)); libre = True      # flip annulé en tirant le stick de l'autre côté
+            alpha += f * (260.0 * cx) + l * (224.0 * cy)
+        if libre and s.t_retourne <= 0.0 and not s.n_roues and s.touche > 0.2:  # contact : plus de contrôle ni de frein en l'air (coupé dans le jeu dès qu'une roue touche), la rotation va au bout
+            kt = 0.0 if s.flip or (s.a_flip and s.t_flip < 0.95) else 1.0; c = 0.0958738
+            alpha += (-l * (tangue * kt * 130) - u * (lacet * 95) + f * (roule * 400)) * c
+            alpha -= (l * (l.dot(s.om) * 30 * (1 - abs(tangue * kt))) + u * (u.dot(s.om) * 20 * (1 - abs(lacet))) + f * (f.dot(s.om) * 50)) * c
+        if s.t_retourne > 0.0:
+            s.t_retourne -= h; alpha += f * (50.0 * s.sens)
+        elif abs(s.g) > 0.01 and (s.n_roues or s.touche < 1.5 * h):             # gaz + contact : le jeu la ramène sur ses roues (80 rad/s² au plus) et la plaque
+            n = s.plan[1]; d = n.cross(f); d = d.normalized() if d.length > 1e-4 else l; e = d.cross(n)
+            alpha += f * (80.0 * (1 - min(1.0, max(0.0, l.dot(d)))) * (-1.0 if l.dot(n) >= 0 else 1.0))
+            alpha += l * (80.0 * (1 - min(1.0, max(0.0, f.dot(e)))) * (1.0 if f.dot(n) >= 0 else -1.0))
+            s.v -= n * (100.0 * h)
+        elif s.touche < 0.1 and abs(s.g) <= 0.01 and u.dot(s.plan[1]) > -0.6:      # sans gaz, en équilibre sur le nez ou une aile : elle bascule vers ses roues
+            e = u.cross(s.plan[1]); alpha += e * (10.0 / max(e.length, 0.2))
+        s.om += alpha * h
+        s.v.z -= 650.0 * s.fg * h
+        if s.booste: s.v += f * (1058.333 * s.fb * h)
+        if s.g: s.v += f * (66.667 * s.g * h)
+        if s.flip:
+            s.t_flip += h
+            if 0.15 <= s.t_flip <= 0.65 and (s.v.z < 0 or s.t_flip < 0.21): s.v.z *= 0.65 ** (h * 120)
+        elif s.a_flip: s.t_flip += h
+        avant = s.p.copy(); s.p += s.v * h
+        a = s.om.length
+        if a > 1e-6: s.R = (Matrix.Rotation(min(a, 5.5) * h, 3, s.om / a) @ s.R)
+        x = s.R.col[0].normalized(); z = x.cross(s.R.col[1]).normalized(); s.R = Matrix((x, z.cross(x), z)).transposed()
+        # --- contact : chaque roue et chaque coin de la caisse cherche la surface qu'il touche (sol, mur, plafond, poteau)
+        s.n_roues = 0; v = s.p - avant; l = v.length
+        if l > 1e-6:                                                            # très vite contre une paroi : elle ne la traverse jamais
+            q = s.monde.ray(avant, v / l, l + 1.0)
+            if q: s.p = avant + v / l * max(0.0, q[0] - 1.0); vn = s.v.dot(q[1]); s.v -= q[1] * (min(0.0, vn) * 1.1)
+        if s.saute and s.t_saut < 0.05: return                                  # vient de sauter
+        z = s.R.col[2].copy(); dur, pres, N, M = [], 0, Vector((0, 0, 0)), Vector((0, 0, 0)); dv, dom = Vector((0, 0, 0)), Vector((0, 0, 0))
+        for k, c in enumerate(s.pneus):                                         # les quatre ressorts du jeu, chacun dans l'axe de la voiture
+            o = s.p + s.R @ Vector((c.x, c.y, 20.8)); q = s.monde.ray(o, -z, 20.8 + s.HAUT + 13.3)
+            if q is None or q[1].dot(z) < 0.1: continue
+            n, cz = q[1], q[1].dot(z); e = 20.8 + s.HAUT + 1.3 - q[0]; pres += 1; N += n; M += o - z * q[0]          # écrasement (1,3 : voiture posée)
+            if e <= 0.0: continue
+            r = s.R @ c; s.n_roues += 1; vn = (s.v + s.om.cross(r)).dot(n) / cz
+            a = max(0.0, (500.0 * min(e, 12.0) - (25.0 if vn < 0 else 40.0) * vn) * (0.1986 if k < 2 else 0.3015)); j = n * (a * h); dv += j
+            m = s.R.transposed() @ r.cross(j); dom += s.R @ Vector([m[i] / s.INERTIE[i] for i in range(3)])
+            if e > 12.0: dur.append(c + Vector((0, 0, 10.7)))                   # ressort à fond : la roue tape
+        if s.n_roues:
+            N.normalize(); s.plan = (M / pres, N)
+            if pres == 4 and s.v.dot(N) < 50.0 and z.dot(N) > 0.70 and (s.n_roues >= 3 or z.dot(N) > 0.985):
+                s._atterrit(N); return
+            s.v += dv; s.om += dom
+        sort = []
+        for c in (dur if s.n_roues or pres else s.pneus) + s.coins:
+            r = s.R @ c; l = r.length; q = s.monde.ray(s.p, r / l, l)
+            if q is None: continue
+            n = q[1]; e = (r - r / l * q[0]).dot(n)
+            if e < 0.0:
+                if not s.n_roues: s.plan = (s.p + r / l * q[0], n)
+                s.touche = 0.0; x = min(-e * 0.4, 4.0); g = next((g for g in sort if g[0].dot(n) > 0.9), None)
+                if g: g[1] = max(g[1], x)
+                else: sort.append([n, x])
+                vc = s.v + s.om.cross(r); vn = vc.dot(n)
+                if vn < 0.0:
+                    def pousse(j):
+                        s.v += j; m = s.R.transposed() @ r.cross(j); s.om += s.R @ Vector([m[i] / s.INERTIE[i] for i in range(3)])
+                    def masse(d): m = s.R.transposed() @ r.cross(d); return 1.0 + sum(m[i] ** 2 / s.INERTIE[i] for i in range(3))
+                    j = -vn * (1.1 if vn < -100 else 1.0) / masse(n); pousse(n * j)
+                    t = vc - n * vn; lt = t.length
+                    if lt > 1.0: t /= lt; pousse(t * -min(lt / masse(t), 0.3 * j))
+        for n, x in sort: s.p += n * x                                          # sortie de la paroi en douceur, une fois par pas
+
+    def _flip(s, tangue, cote):
+        s.t_flip, s.a_flip, s.flip = 0.0, True, True
+        f = Vector((s.R.col[0].x, s.R.col[0].y, 0.0)); f = f.normalized() if f.length > 1e-4 else Vector((math.cos(s.cap), math.sin(s.cap), 0)); d = Vector((f.y, -f.x, 0.0))
+        x, y = -tangue, cote; m = math.hypot(x, y)
+        if abs(x) < 0.1 and abs(y) < 0.1: s.couple = (0.0, 0.0); return
+        x, y = x / m, y / m; s.couple = (y, x)
+        x, y = 0.0 if abs(x) < 0.1 else x, 0.0 if abs(y) < 0.1 else y
+        vf = s.v.dot(s.R.col[0]); part = abs(vf) / 2300.0
+        arriere = x < 0 if abs(vf) < 100 else (x >= 0) != (vf >= 0)
+        X = x * 500 * ((2.5 if arriere else 1.0) - 1) * part + x * 500; X *= 16 / 15 if arriere else 1.0
+        s.v += f * X + d * (y * 500 * (0.9 * part + 1))
+
+    def _atterrit(s, n):
+        vn = s.v.dot(n); s.impact = max(s.impact, -vn); s.v -= n * vn
+        s.av = s.R.col[0].copy(); s._tourne_cap(s.av)
+        s.reste = s.R @ s._pose_sol().transposed(); s.r = max(-5.5, min(5.5, s.om.dot(n))) * 0.5
+        s.ecart = (s.p - s.plan[0]).dot(n) - s.HAUT
+        s.au_sol, s.saute, s.flip = True, False, False; s.a_saute = False; s.t_retourne = 0.0; s.om = Vector((0, 0, 0)); s.ordre = s.st
+
+    # --- ce que lisent l'image, la caméra et la fumée --------------------------------------------------------------------
+    def _image(s, dt, v0, cap0, sol0, vf):
+        m = s.m; vers = lambda x, c, t: x + (c - x) * (1 - math.exp(-dt / t))
+        plat = s.v.length if s.au_sol else math.hypot(s.v.x, s.v.y)
+        if s.au_sol: s.recul = vf < 0
+        s.V = plat * m * (-1 if s.recul else 1)
+        s.psi = s.cap
+        if plat > 60.0 and (not s.au_sol or s.plan[1].z > 0.7): s.chi = math.atan2(s.v.y, s.v.x) + (math.pi if s.recul else 0.0)
+        else: s.chi = s.cap if s.au_sol else s.chi
+        f = Vector((math.cos(s.cap), math.sin(s.cap), 0)); g = Vector((-f.y, f.x, 0)); a = (s.v - v0) / dt * m
+        colle = s.au_sol and sol0
+        s.ax, s.ay = vers(s.ax, a.dot(f) if colle else 0.0, 0.05), vers(s.ay, a.dot(g) if colle else 0.0, 0.05)
+        s.k = s.r / max(abs(s.V) / m, 100.0) / m if s.au_sol else 0.0
+        s.gaz, s.frein = max(0.0, s.g), 1.0 if s.au_sol and s.freine else 0.0
+        s.boost = vers(s.boost, 1.0 if s.booste else 0.0, 0.05); s.glisse = s.hb; s.trace = vers(s.trace, s.hb if s.au_sol else 0.0, 0.2)
+        if not s.au_sol: s.delta = vers(s.delta, -0.35 * s.st, 0.05)
+        ro = (vf if s.au_sol else s.v.dot(s.R.col[0])) * m
+        if s.au_sol or abs(s.g) > 0.01 or s.booste: s.roue = ro if s.au_sol else vers(getattr(s, "roue", ro), 1410 * m * (1.0 if s.booste else s.g), 0.25)
+        roue = getattr(s, "roue", ro); s.spin_av += roue / s.Rav * dt; s.spin_ar += roue / s.Rar * dt; s.w = roue / s.Rar
+        for nom, vn, c in (("roulis", "vroulis", 6.0 * math.tanh(0.30 * s.ay / 6.0)), ("tangage", "vtangage", -4.0 * math.tanh(0.24 * s.ax / 4.0))):
+            p, vp = getattr(s, nom), getattr(s, vn); k = max(1, math.ceil(dt * 240)); e = dt / k
+            for _ in range(k): vp += (110.0 * (c - p) - 13.0 * vp) * e; p += vp * e
+            setattr(s, nom, p); setattr(s, vn, vp)
+
+    attente = 0.0; psi = 0.0; impact_mur = 0.0; balle = None
+    vitesse = property(lambda s: s.v.length)
+    beta = property(lambda s: s.cap - s.chi)
+
+
+FREIN_VIRAGE_RL = 0.094
+ADH_RL = 42.0                                                     # force avec laquelle les pneus ramènent la voiture dans l'axe (1/s, par essieu)
+
+
+class VOITURE_OT_rocket(bpy.types.Operator):
+    # mêmes fonctions que « Conduire », copiées : une classe qui HÉRITE d'un bouton déjà enregistré casse ce bouton dans Blender (il s'arrêtait aussitôt)
+    locals().update({k: v for k, v in vars(VOITURE_OT_manette).items() if not k.startswith(("__", "bl_"))})
+    bl_idname = "voiture.rocket_league"
+    bl_label = "Conduire façon Rocket League"
+    bl_description = "Vitesses, virages, sauts, doubles sauts et flips de Rocket League, à la manette ou au clavier"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def _preparer(self, scene):
+        VOITURE_OT_manette._preparer(self, scene)
+        r, ab, K = self.ring, self.arm.data.bones, self.K
+        self.tete = ab["C_Racine"].head_local.copy(); z0 = float(r.get("Sol z0", 0.0)); u = self.u = UNITE_RL
+        a = self.dyn; self.trajet = None; _TRAJET[0] = None; self.pose_courbe = False           # pas de courbe à suivre dans ce mode
+        pts = [self.arm.matrix_world.inverted() @ o.matrix_world @ Vector(c) for o in self.siens if not o.name.startswith("Roue_") for c in o.bound_box]
+        boite = tuple(v / u for v in (max(p.x for p in pts), min(p.x for p in pts), max(abs(p.y) for p in pts), max(p.z for p in pts))) if pts else None
+        rou = [max(abs((self.arm.matrix_world.inverted() @ o.matrix_world @ Vector(c)).y) for c in o.bound_box) / u for o in self.siens if o.name.startswith("Roue_")]
+        d = self.dyn = ConduiteRL(u / K, a.Rav, a.Rar, max(5.0, -z0 / u), boite)
+        if rou:                                                       # flanc des pneus : la voiture couchée repose dessus
+            for q in list(d.pneus): d.coins += [Vector((q.x + e, math.copysign(max(rou), q.y), q.z * 0.35)) for e in (-12.0, 12.0)]
+        d.cap = a.psi; d.arreter()
+        self.roues = [(n, ab[f"wheel_disc_{c}"].head_local) for c, n in (("fr_r", "AVD"), ("fr_l", "AVG"), ("bk_r", "ARD"), ("bk_l", "ARG"))]
+        self.bosses = {n: 0.0 for n, _ in self.roues}; self.dernier = {}
+        x, y = self.tete.x + r.location.x, self.tete.y + r.location.y
+        c, s = math.cos(d.cap), math.sin(d.cap)
+        d.p = Vector(((x - self.tete.x * c) / u, (y - self.tete.x * s) / u, _SOL.get("Sol hauteur", 0.0) / u + r.location.z / u))      # centre de gravité = origine de la voiture dans le jeu
+        d.appuis = [(h.x / u, h.y / u) for _, h in (self.roues[1], self.roues[0], self.roues[3], self.roues[2])]
+        d.plan = self._sol(d.p, d.cap); d.p.z = self._z_plan(d.plan, d.p, d.HAUT); d.arreter()
+        capt = _PILOTE[2] and r.get("Capteurs sol", 0.0) > 0.5
+        self.monde = MondeRL(self.arm, bpy.data.objects.get(_PILOTE[2][0]) if capt else None, _PILOTE[2][1] if capt else None, u, -d.HAUT, d.p)
+        self.balle = None; self.prise_balle = []
+        try: self._preparer_balle(scene, d)
+        except Exception as e: print("Conduite : balle ignorée :", e); d.balle = self.balle = None
+        self.depart = (d.p.copy(), d.cap); self.e_avant = Euler((0, 0, d.cap))
+        for k in ("Sol hauteur", "Sol roulis", "Sol tangage"): _SOL[k] = 0.0                      # toute la pose passe par C_Racine
+        self.z = self.cam_z = d.p.z * u
+        self.saut_avant = False
+        self.canaux = [('pose.bones["C_Racine"].location', i) for i in range(3)] + [('pose.bones["C_Racine"].rotation_euler', i) for i in range(3)] + [(f'pose.bones["C_Racine"]["{k}"]', 0) for k in CLES if k in r.keys()]
+        self._bouge(d)
+
+    def _preparer_balle(self, scene, d):
+        o = scene.voiture_balle
+        if o is None or o.name not in scene.objects or o in self.siens: return
+        mw, u = self.arm.matrix_world, self.u; pts = [Vector(c) for c in o.bound_box]; dims = sorted(max(q[i] for q in pts) - min(q[i] for q in pts) for i in range(3))
+        ech = BalleRL.RAYON * u * mw.to_scale().x / max(dims[1] / 2, 1e-6)      # taille du jeu, par rapport aux voitures et aux maps
+        base = o.parent.matrix_world.to_scale().x if o.parent else 1.0; o.scale = (ech / base,) * 3
+        loc, rot, _ = o.matrix_world.decompose(); p = mw.inverted() @ loc / u; f = d.av
+        if (p - d.p).length < 260.0: p = d.p + f * 900.0                         # posée sur la voiture (juste importée) : devant elle
+        q = self.monde.ray(Vector((p.x, p.y, p.z + 60.0)), Vector((0, 0, -1)), 6000.0)
+        if q and p.z + 60.0 - q[0] > p.z - BalleRL.RAYON: p.z += 60.0 - q[0] + BalleRL.RAYON
+        elif q and abs(q[0] - 60.0) < 60.0 and p.z - (p.z + 60.0 - q[0]) < 60.0: p.z += 60.0 - q[0] + BalleRL.RAYON
+        self.balle = o; o.rotation_mode = "XYZ"; self.balle_e = o.rotation_euler.copy(); d.balle = BalleRL(p, rot); self.balle_depart = p.copy(); self.but = 0.0; self._bouge_balle(d.balle)
+
+    def _bouge_balle(self, b):
+        o = self.balle; M = self.arm.matrix_world @ Matrix.Translation(b.p * self.u); loc = M.translation
+        if o.parent:
+            s = o.scale.copy(); o.matrix_world = Matrix.LocRotScale(loc, b.q, o.matrix_world.to_scale()); o.scale = s
+        else:
+            e = b.q.to_euler("XYZ", self.balle_e); self.balle_e = e.copy(); o.location, o.rotation_euler = loc, e
+
+    def _suivre_balle(self, d, dt):
+        """but, balle perdue, et balle à l'image"""
+        b = d.balle; w = self.monde.A @ b.p if self.monde.voute else None
+        if w is not None and abs(w.y) > 153.6 + 2.8 and not self.but: self.but = 1e-6
+        if self.but:
+            self.but += dt
+            if self.but > 2.0 and not self.rec: b.poser(self.balle_depart); self.but = 0.0      # but : la balle revient à sa place (pas pendant une prise)
+        if b.p.z < self.balle_depart.z - 6000.0: b.poser(self.balle_depart)
+        self._bouge_balle(b)
+
+    @staticmethod
+    def _z_plan(plan, p, haut):
+        q, n = plan
+        return q.z - ((p.x - q.x) * n.x + (p.y - q.y) * n.y) / n.z + haut
+
+    def _sol(self, p, cap):
+        """Le sol sous les 4 roues : plan moyen (point, normale) et bosse sous chaque roue. Sans « Sol » choisi : un sol plat à la hauteur de départ."""
+        u, d = self.u, self.dyn; haut = d.HAUT; z0 = -haut
+        if not (_PILOTE[2] and self.ring.get("Capteurs sol", 0.0) > 0.5):
+            return Vector((0, 0, z0)), Vector((0, 0, 1))
+        sol = bpy.data.objects.get(_PILOTE[2][0]); bvh = _PILOTE[2][1]
+        if sol is None: return Vector((0, 0, z0)), Vector((0, 0, 1))
+        mw = self.arm.matrix_world; ms = sol.matrix_world; inv = ms.inverted(); bas = inv.to_3x3() @ (mw.to_3x3() @ Vector((0, 0, -1))); mi = mw.inverted()
+        c, s = math.cos(cap), math.sin(cap); P = []
+        for n, h in self.roues:
+            x, y = p.x * u + h.x * c - h.y * s, p.y * u + h.x * s + h.y * c
+            t = bvh.ray_cast(inv @ (mw @ Vector((x, y, p.z * u + 1.2 * self.K))), bas)[0]
+            if t is None and n not in self.dernier: t = bvh.ray_cast(inv @ (mw @ Vector((x, y, p.z * u + 50.0))), bas)[0]
+            if t is not None: self.dernier[n] = (mi @ (ms @ t)).z
+            else: self.dernier[n] = -1e4                                       # le vide
+            P.append((n, Vector((x, y, self.dernier[n]))))
+        (_, a), (_, b), (_, e), (_, f) = P                                     # avant droite, avant gauche, arrière droite, arrière gauche
+        m = (a + b + e + f) / 4; nn = ((a + b) - (e + f)).cross((b + f) - (a + e))
+        nn = nn.normalized() if nn.length > 1e-9 else Vector((0, 0, 1))
+        if nn.z < 0.35 or max(q.z for _, q in P) - min(q.z for _, q in P) > 3.0 * self.K:      # une roue au-dessus du vide, ou un mur : on prend le côté le plus haut, à plat
+            m = max((q for _, q in P), key=lambda q: q.z).copy(); nn = Vector((0, 0, 1)); self.bosses = {k: 0.0 for k in self.bosses}
+        else:
+            for n, q in P: self.bosses[n] = q.z - (m.z - ((q.x - m.x) * nn.x + (q.y - m.y) * nn.y) / nn.z)
+        return m / u, nn
+
+    def _commandes(self):
+        t = self.touches; f = lambda k: float(t.get(k, 0))
+        gaz, frein, stick, haut_bas = f("gaz"), f("frein"), f("droite") - f("gauche"), f("frein") - f("gaz")
+        b = {k for k in ("main", "boost", "retour", "saut") if t.get(k)}; j = self.joy
+        if j:
+            self.pg.event.pump()
+            ax = lambda i: j.get_axis(i) if i < j.get_numaxes() else 0.0
+            for i in (4, 5):
+                if j.get_numaxes() > i and ax(i) != 0.0: self.vu.add(i)
+            trig = lambda i: (ax(i) + 1) / 2 if (j.get_numaxes() > i and i in self.vu) else 0.0
+            gaz, frein = max(gaz, trig(5)), max(frein, trig(4))
+            if abs(ax(0)) > abs(stick): stick = ax(0)
+            if abs(ax(1)) > 0.08 or not haut_bas: haut_bas = ax(1)
+            b |= {k for k, l in BOUTONS_RL[self.type].items() if any(j.get_button(i) for i in l if i < j.get_numbuttons())}
+        return gaz, frein, stick, haut_bas, b
+
+    def _tick(self, context, event):
+        if event.type == "ESC" or _STOP[0]:
+            return self._fin(context)
+        if event.type in TOUCHES_RL and not (event.ctrl or event.oskey or event.alt):
+            if event.value in ("PRESS", "RELEASE"):
+                self.touches[TOUCHES_RL[event.type]] = event.value == "PRESS"
+            return {"RUNNING_MODAL"}
+        if event.type == "Z" and (event.ctrl or event.oskey):
+            return {"RUNNING_MODAL"}
+        if event.type == "S" and event.ctrl and event.value == "PRESS":
+            self._fin(context); return {"FINISHED", "PASS_THROUGH"}
+        if event.type == "WINDOW_DEACTIVATE":
+            self.touches.clear()
+        if event.type != "TIMER":
+            return {"PASS_THROUGH"}
+        gaz, frein, stick, haut_bas, boutons = self._commandes()
+        if "arret" in boutons:
+            return self._fin(context)
+        scene, d = context.scene, self.dyn
+        now = time.perf_counter(); brut = max(1e-4, min(now - self.t, 0.1)); self.t = now
+        self.lisse = getattr(self, "lisse", brut); self.lisse += (brut - self.lisse) * 0.12; self.dette = getattr(self, "dette", 0.0) + brut - self.lisse
+        dt = max(1e-4, self.lisse + 0.08 * self.dette); self.dette -= dt - self.lisse; self.temps += dt
+        if "retour" in boutons and not self.rec:
+            d.p, d.cap = self.depart[0].copy(), self.depart[1]; self.dernier = {}; d.plan = self._sol(d.p, d.cap); d.arreter()
+            self.sz = self.svz = 0.0; self.__dict__.pop("cam_psi", None)
+            if d.balle: d.balle.poser(self.balle_depart); self.but = 0.0
+        o = scene.voiture_modes; d.fg, d.fs, d.fb = o.gravite, o.saut, o.boost
+        d.pas(dt, gaz, frein, stick, haut_bas, "main" in boutons, "boost" in boutons, "saut" in boutons, self.monde)
+        if d.au_sol: self.bosses = dict(zip(("AVG", "AVD", "ARG", "ARD"), (b * self.u for b in d.bosse)))
+        if d.p.z < self.depart[0].z - 6000.0:                         # tombée dans le vide
+            d.p, d.cap = self.depart[0].copy(), self.depart[1]; self.dernier = {}; d.plan = self._sol(d.p, d.cap); d.arreter()
+        if self.rec:
+            f = self.f0 + int(self.temps * scene.render.fps / scene.render.fps_base)
+            if f != self.frame:
+                self.frame = f; scene.frame_set(f)
+        self._suspension(dt); self._bouge(d)
+        if d.balle: self._suivre_balle(d, dt)
+        self._vue_propre()
+        if self.effets:
+            try:
+                self.effets.avance(dt, not d.au_sol or d.plan[1].z < 0.9)      # pas de traces de pneus sur les murs
+            except Exception as e:
+                print("Conduite : fumée et traces coupées :", e); self.effets.fin(); self.effets = None
+        cam = self._camera(context, dt)
+        if self.rec:
+            self._noter(self.ring, cam)
+        self.arm.update_tag()
+        if now - self.t_info > 0.1:
+            self.t_info = now
+            context.workspace.status_text_set(TRAD(("BUT !      " if d.balle and self.but else "") + f"{d.vitesse * 0.036:3.0f} km/h      " + AIDE_RL[self.type]))
+        for a in context.screen.areas:
+            if a.type == "VIEW_3D" or (self.rec and a.type in ("DOPESHEET_EDITOR", "GRAPH_EDITOR")):
+                a.tag_redraw()
+        return {"RUNNING_MODAL"}
+
+    def _camera(self, context, dt):
+        if hasattr(self, "cam_z"): self.cam_z += (self.z - self.cam_z) * (1 - math.exp(-14.0 * dt))      # en l'air la hauteur change vite : la vue suit de près
+        return VOITURE_OT_manette._camera(self, context, dt)
+
+    def _suspension(self, dt):
+        """en l'air les roues pendent, à l'atterrissage la caisse s'écrase puis remonte"""
+        d, K, r = self.dyn, self.K, self.ring; am = (float(r.get(AMPLI_AV, 1.0)) + float(r.get(AMPLI_AR, 1.0))) / 2
+        self.air = not d.au_sol; n = max(1, math.ceil(dt * 240)); h = dt / n
+        if d.impact > 0.0: self.svz += min(d.impact * self.u, 12.0 * K) * 0.35 * am
+        cible = -0.08 * K * am if self.air else 0.0; lim = 0.9 * SUSP_MAX * K * am
+        for _ in range(n):
+            self.svz += (-220.0 * (self.sz - cible) - 20.0 * self.svz) * h; self.sz += self.svz * h
+            if abs(self.sz) > lim: self.sz = math.copysign(lim, self.sz); self.svz = 0.0
+
+    def _bouge(self, d):
+        """La voiture à l'image : tout passe par C_Racine (place et rotation XYZ, sans saut d'angle)."""
+        r, u, K = self.ring, self.u, self.K
+        R = d.R; o = R @ self.tete - self.tete
+        ecrase = self.sz if d.au_sol else 0.0                         # roues qui rentrent : la caisse descend d'autant, les pneus restent sur le sol
+        loc = d.p * u + o - R.col[2] * ecrase
+        r.location = loc
+        r.rotation_mode = "XYZ"; e = R.to_euler("XYZ", self.e_avant); self.e_avant = e.copy(); r.rotation_euler = e
+        r["En l'air"] = 1.0; r["Sol hauteur"] = r["Sol roulis"] = r["Sol tangage"] = 0.0
+        for k in ("Sol hauteur", "Sol roulis", "Sol tangage"): _SOL[k] = 0.0
+        r["Suspension saut"] = self.sz
+        for n, b in self.bosses.items():
+            am = float(r.get(AMPLI_AV if n.startswith("AV") else AMPLI_AR, 1.0)); lim = (SUSP_MAX + 0.03) * K * am
+            r[f"Sol susp {n}"] = max(-lim, min(lim, self.sz + (b if d.au_sol else 0.0)))
+        r["Direction"] = max(-1.0, min(1.0, -d.delta / self.bvis)); r["Rotation roues"] = d.spin_av; r["Rotation roues AR"] = d.spin_ar
+        so = r.get(SOUPLESSE, 1.0)
+        r["Roulis"] = max(-8.0, min(8.0, d.roulis * so * r.get("Roulis du jeu", 1.0))); r["Tangage"] = max(-6.0, min(6.0, d.tangage * so * r.get("Tangage du jeu", 1.0)))
+        for k, v in (("Frein", d.frein), ("Boost", d.boost)):
+            if k in self.lumieres: r[k] = min(1.0, v)
+        for f in self.feux:
+            n = round(r[f[1]] * 4) / 4
+            if n != f[4]: f[4] = n; f[0].default_value = n
+        self.z = d.p.z * u; d.x, d.y = (d.p.x * u - self.tete.x) / K, d.p.y * u / K      # ce que suit la caméra
+
+    def _noter(self, r, cam):
+        """comme la conduite d'arcade, avec la hauteur et les trois angles"""
+        fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+        etat = [*r.location, *r.rotation_euler] + [float(r[k]) for k in CLES if k in r.keys()]; rot = r.rotation_euler.to_quaternion(); b = self.dyn.balle; balle = (b.p.copy(), b.q.copy()) if b else None
+        vue = list(cam) if cam else None; t, avant = self.temps, getattr(self, "avant", None)
+        while len(self.prise) / fps <= t:
+            ti = len(self.prise) / fps; e = 1.0 if avant is None or t - avant[0] < 1e-6 else (ti - avant[0]) / (t - avant[0])
+            mel = lambda x, y: [p + (q - p) * e for p, q in zip(x, y)]
+            x = etat if avant is None else mel(avant[1], etat)
+            if avant is not None:                                     # à la verticale sur un mur, mélanger des angles donnerait une voiture de travers : on mélange l'orientation
+                x[3:6] = avant[3].slerp(rot, max(0.0, min(1.0, e))).to_euler("XYZ", Euler(self.prise[-1][3:6]) if self.prise else r.rotation_euler)
+            self.prise.append(x)
+            if self.balle: self.prise_balle.append(balle if avant is None else (avant[4][0].lerp(balle[0], e), avant[4][1].slerp(balle[1], max(0.0, min(1.0, e)))))
+            if vue: self.prise_cam.append(vue if avant is None or not avant[2] else mel(avant[2], vue))
+        self.avant = (t, etat, vue, rot, balle)
+
+    def _fin(self, context):
+        o, L = self.balle, self.prise_balle
+        if o is not None and self.rec and len(L) > 1:                            # la balle est enregistrée avec la voiture
+            try:
+                V, e = [], Euler(self.balle_e); b = BalleRL(L[0][0], L[0][1]); e = L[0][1].to_euler("XYZ")
+                self.balle_e = e
+                for b.p, b.q in L: self._bouge_balle(b); V.append([*o.location, *o.rotation_euler])
+                ecrire_prise(o, [("location", i) for i in range(3)] + [("rotation_euler", i) for i in range(3)], self.f0, V)
+            except Exception as x: print("Conduite : balle non enregistrée :", x)
+        return VOITURE_OT_manette._fin(self, context)
+
+    def _ranger(self, context):
+        VOITURE_OT_manette._ranger(self, context)
+        try:
+            if self.rec and len(self.prise) > 1: return               # la prise garde ses propres valeurs
+            d, r = self.dyn, self.ring; f = d.R.col[0]; cap = math.atan2(f.y, f.x); c, s = math.cos(cap), math.sin(cap)      # arrêtée sans enregistrer : reposée à plat, la conduite d'arcade peut repartir de là
+            r.location = (d.p.x * self.u + self.tete.x * c - self.tete.x, d.p.y * self.u + self.tete.x * s, 0.0); r.rotation_euler = (0, 0, cap)
+            for k in ("En l'air", "Suspension saut", "Direction", "Roulis", "Tangage", "Sol susp AVD", "Sol susp AVG", "Sol susp ARD", "Sol susp ARG"): r[k] = 0.0
+            q = self._sol(d.p, cap)[0]; r["Sol hauteur"] = q.z * self.u + d.HAUT * self.u if q.z > -5000 else 0.0
+        except (ReferenceError, AttributeError, KeyError):
+            pass
+
+
+def _oublier_rl(arm, canaux, debut, prise):
+    """Prise d'arcade par-dessus une prise « Rocket League » : hauteur et inclinaison de l'ancienne prise remises à zéro sur ce passage."""
+    if any(c[0].endswith("location") and c[1] == 2 for c in canaux) or not arm.animation_data or not arm.animation_data.action: return
+    from bpy_extras import anim_utils
+    a = arm.animation_data; cb = anim_utils.action_get_channelbag_for_slot(a.action, a.action_slot) if a.action_slot else None
+    vus = [(c, i) for c, i in (('pose.bones["C_Racine"].location', 2), ('pose.bones["C_Racine"].rotation_euler', 0), ('pose.bones["C_Racine"].rotation_euler', 1)) if cb and cb.fcurves.find(c, index=i)]
+    if vus:
+        avant = arm.get("prise_conduite"); avant = list(avant) if avant else None
+        ecrire_prise(arm, vus, debut, [[0.0] * len(vus)] * len(prise))
+        if avant: arm["prise_conduite"] = avant
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# Modes de conduite (2026-12-29) : Arcade (« Conduire », inchangée), Rocket League, Drift et Tournage. Drift et Tournage reprennent la conduite
+# d'arcade et changent seulement ce qu'on lui demande.
+# ----------------------------------------------------------------------------------------------------------------------
+MODES = (("ARCADE", "Arcade", "Rouler facilement, drift au bouton", "AUTO", 0), ("ROCKET", "Rocket League", "Vitesses, sauts et flips du jeu", "MOD_PHYSICS", 1),
+         ("DRIFT", "Drift", "Elle part en glisse dès qu'on tourne en accélérant", "FORCE_VORTEX", 2), ("TOURNAGE", "Tournage", "Vitesse fixe et virages doux, pour filmer", "VIEW_CAMERA", 3))
+BOUTON_MODE = {"ARCADE": "voiture.manette", "ROCKET": "voiture.rocket_league", "DRIFT": "voiture.drift", "TOURNAGE": "voiture.tournage"}
+REGLAGES_MODE = {"ROCKET": ("gravite", "saut", "boost"), "DRIFT": ("angle", "facilite", "vmax"), "TOURNAGE": ("vitesse", "douceur", "penche")}
+AIDE_MODE = {"DRIFT": {"ps": "R2 accélérer   L2 freiner   Stick : tourner, puis régler l'angle   (lâche R2 ou remets le stick au centre pour ressortir)   Croix boost   Triangle départ   Rond ou Échap arrêter",
+                       "xbox": "RT accélérer   LT freiner   Stick : tourner, puis régler l'angle   (lâche RT ou remets le stick au centre pour ressortir)   A boost   Y départ   B ou Échap arrêter",
+                       None: "Flèches rouler et tourner : elle glisse toute seule en accélérant   (lâche tout pour ressortir)   Maj boost   Retour arrière : départ   Échap arrêter"},
+             "TOURNAGE": {"ps": "Carré : tenir la vitesse fixe / la lâcher   Stick tourner en douceur   R2 / L2 à la main   Triangle départ   Rond ou Échap arrêter",
+                          "xbox": "X : tenir la vitesse fixe / la lâcher   Stick tourner en douceur   RT / LT à la main   Y départ   B ou Échap arrêter",
+                          None: "Espace : tenir la vitesse fixe / la lâcher   Flèches rouler et tourner en douceur   Retour arrière : départ   Échap arrêter"}}
+
+
+class VoitureModes(bpy.types.PropertyGroup):
+    gravite: TRAD.props.FloatProperty(name="Gravité", default=1.0, min=0.2, max=2.0, step=5, description="1 = comme dans le jeu, plus bas = elle flotte")
+    saut: TRAD.props.FloatProperty(name="Force du saut", default=1.0, min=0.5, max=2.0, step=5, description="1 = comme dans le jeu")
+    boost: TRAD.props.FloatProperty(name="Force du boost", default=1.0, min=0.5, max=2.0, step=5, description="1 = comme dans le jeu")
+    angle: TRAD.props.FloatProperty(name="Angle (degrés)", default=45.0, min=20.0, max=65.0, step=100, precision=0, description="À quel point la voiture se met en travers, stick à fond")
+    facilite: TRAD.props.FloatProperty(name="Facilité", default=0.7, min=0.0, max=1.0, step=5, description="1 = elle se rattrape toute seule, 0 = elle glisse longtemps")
+    vmax: TRAD.props.FloatProperty(name="Vitesse max (km/h)", default=140.0, min=30.0, max=250.0, step=500, precision=0)
+    vitesse: TRAD.props.FloatProperty(name="Vitesse fixe (km/h)", default=60.0, min=5.0, max=250.0, step=500, precision=0, description="Vitesse tenue toute seule : Carré (ou Espace) pour la lancer")
+    douceur: TRAD.props.FloatProperty(name="Douceur", default=0.8, min=0.0, max=1.0, step=5, description="Virages et changements de vitesse plus ou moins progressifs")
+    penche: TRAD.props.FloatProperty(name="Penché de caisse", default=1.0, min=0.0, max=2.0, step=5, description="0 = la caisse reste droite")
+
+
+class ConduiteDrift(Conduite):
+    """Le drift de la conduite d'arcade, sans bouton : il part quand on tourne en accélérant."""
+    centre = 0.0
+
+    def pas(s, dt, gaz, frein, stick, frein_main=False, boost=False, au_sol=True):
+        o = s.options; f = o.facilite
+        s.drift = max(0.0, (o.angle / 65.0 - 0.25) / 1.25); s.vmax = o.vmax / 3.6; s.courbe = 1.0
+        s.accroche = 0.70 + 0.30 * f; s.mordant, s.retour = 0.9 + 1.2 * f, 2.6 + 2.6 * f
+        s.centre = s.centre + dt if abs(stick) < 0.18 else 0.0
+        if s.guide is not None and not s.libre: tourne = abs(s.k) * s.V * s.V / TIENT > 0.45
+        else: tourne = abs(stick) > 0.30 or s.glisse > 0.3 and s.centre < 0.9 - 0.6 * f
+        return Conduite.pas(s, dt, gaz, frein, stick, frein_main or (tourne and gaz > 0.25 and frein < 0.5 and s.V > 5.0), boost, au_sol)
+
+
+class ConduiteTournage(Conduite):
+    """Vitesse tenue toute seule et volant doux : des trajectoires propres à filmer."""
+    tenue, appuye, volant = False, False, 0.0
+
+    def pas(s, dt, gaz, frein, stick, frein_main=False, boost=False, au_sol=True):
+        o = s.options; q = o.douceur; vt = o.vitesse / 3.6
+        if frein_main and not s.appuye: s.tenue = not s.tenue
+        s.appuye = frein_main
+        if frein > 0.1: s.tenue = False
+        s.volant += (stick - s.volant) * (1 - math.exp(-dt / (0.03 + 0.42 * q))); s.poids_volant = 0.6 + 0.4 * q; s.douceur = q; s.drift = 0.2
+        s.vmax = vt
+        if s.tenue: gaz = 1.0
+        v0 = s.V; Conduite.pas(s, dt, gaz, frein, s.volant if s.guide is None or s.libre or abs(stick) > 0.40 else 0.0, False, False, au_sol)
+        if s.tenue and au_sol:
+            m = (9.0 - 5.5 * q) * dt; s.V = v0 + max(-m, min(m, vt - v0))      # rampe douce, puis vitesse exacte, même en pente ou en virage
+            s.ax *= math.exp(-dt / 0.2) if abs(vt - v0) < m else 1.0
+        return s
+
+    def arreter(s):
+        Conduite.arreter(s); s.tenue, s.volant = False, 0.0
+
+
+def _mode(nom, moteur, idname, texte, explication):
+    """Bouton d'un mode : mêmes fonctions que « Conduire », copiées (voir VOITURE_OT_rocket), avec son moteur et son aide."""
+    d = {k: v for k, v in vars(VOITURE_OT_manette).items() if not k.startswith(("__", "bl_"))}
+
+    def _preparer(self, scene):
+        VOITURE_OT_manette._preparer(self, scene)
+        self.dyn.__class__ = moteur; self.dyn.options = scene.voiture_modes
+
+    def _tick(self, context, event):
+        avant = self.t_info; x = VOITURE_OT_manette._tick(self, context, event)
+        if self.t_info != avant and context.scene.voiture_actif:
+            context.workspace.status_text_set(TRAD(f"{self.dyn.vitesse * 3.6:3.0f} km/h      " + AIDE_MODE[nom][self.type]))
+        return x
+
+    def _poser(self, r, dyn, K):
+        VOITURE_OT_manette._poser(self, r, dyn, K)
+        if nom == "TOURNAGE":
+            for k in ("Roulis", "Tangage"): r[k] = max(-12.0, min(12.0, r[k] * dyn.options.penche))
+    d.update(_preparer=_preparer, _tick=_tick, _poser=_poser, bl_idname=idname, bl_label=texte, bl_description=explication, bl_options={"REGISTER", "UNDO"})
+    return type("VOITURE_OT_" + idname.split(".")[1], (bpy.types.Operator,), d)
+
+
+VOITURE_OT_drift = _mode("DRIFT", ConduiteDrift, "voiture.drift", "Conduire en mode Drift", "La voiture part en glisse dès qu'on tourne en accélérant")
+VOITURE_OT_tournage = _mode("TOURNAGE", ConduiteTournage, "voiture.tournage", "Conduire en mode Tournage", "Vitesse fixe et virages doux, pour filmer")
+
+
+class VOITURE_OT_balle(bpy.types.Operator):
+    bl_idname = "voiture.ajouter_balle"
+    bl_label = "Ajouter une balle"
+    bl_description = "Balle simple à la taille du jeu. Pour une vraie balle de Rocket League, envoie-la depuis l'appli (onglet Balles) : elle est choisie toute seule"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        import bmesh
+        me = bpy.data.meshes.new("Balle"); b = bmesh.new(); bmesh.ops.create_icosphere(b, subdivisions=4, radius=BalleRL.RAYON * UNITE_RL)
+        for f in b.faces: f.smooth = True; f.material_index = int(sum(math.sin(5.2 * c / (BalleRL.RAYON * UNITE_RL)) for c in f.calc_center_median()) > 0.9)
+        b.to_mesh(me); b.free()
+        for n, c in (("Balle claire", (0.75, 0.75, 0.75, 1)), ("Balle foncée", (0.03, 0.035, 0.05, 1))):
+            m = bpy.data.materials.get(n) or bpy.data.materials.new(n); m.diffuse_color = c; m.use_nodes = True
+            s = next((x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"), None)
+            if s: s.inputs["Base Color"].default_value = c; s.inputs["Roughness"].default_value = 0.45
+            me.materials.append(m)
+        o = bpy.data.objects.new("Balle", me); context.scene.collection.objects.link(o); arm = armature()
+        if arm: o.location = arm.matrix_world @ arm.pose.bones["C_Racine"].matrix.translation
+        context.scene.voiture_balle = o
+        return {"FINISHED"}
 
 
 class VOITURE_OT_arreter(bpy.types.Operator):
@@ -1717,14 +2861,27 @@ class VOITURE_OT_placer_courbe(bpy.types.Operator):
     def execute(self, context):
         a = armature(); r = a.pose.bones.get("C_Racine") if a else None; ob = context.scene.voiture_courbe
         if not r or ob is None:
-            self.report({"ERROR"}, "Il faut une voiture avec son rig, et une courbe choisie"); return {"CANCELLED"}
+            self.report({"ERROR"}, TRAD("Il faut une voiture avec son rig, et une courbe choisie")); return {"CANCELLED"}
         K = r.get("Échelle", 1.0); t = trajet_de(ob, a, K)
         if t is None:
-            self.report({"ERROR"}, "Cette courbe est vide"); return {"CANCELLED"}
+            self.report({"ERROR"}, TRAD("Cette courbe est vide")); return {"CANCELLED"}
         (x, y, c), rp = t.depart(), recul_essieux(a, K)
         r.location = ((x - rp * math.cos(c)) * K, (y - rp * math.sin(c)) * K, 0); r.rotation_mode = "XYZ"; r.rotation_euler = (0, 0, c)
         a.update_tag(); capteurs(context.scene)
         return {"FINISHED"}
+
+
+class VOITURE_OT_amplitude(bpy.types.Operator):
+    bl_idname = "voiture.amplitude"
+    bl_label = "Course au ras des ailes"
+    bl_description = "La caisse peut descendre jusqu'à ce que chaque roue, avant et arrière, arrive juste sous son aile"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        a = armature(); x = amplitude_aux_ailes(a) if a is not None and "C_Caisse" in a.pose.bones else None
+        if x is None:
+            self.report({"WARNING"}, TRAD("Place dans les ailes introuvable sur cette voiture")); return {"CANCELLED"}
+        self.report({"INFO"}, TRAD("Course avant %.1f cm, arrière %.1f cm" % tuple(100 * q for q in x))); return {"FINISHED"}
 
 
 class VOITURE_PT_panneau(bpy.types.Panel):
@@ -1733,7 +2890,7 @@ class VOITURE_PT_panneau(bpy.types.Panel):
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Voiture"
 
     def draw(self, context):
-        l = self.layout
+        l = TRAD.ui(self.layout)
         l.operator("voiture.creer_rig", icon="ARMATURE_DATA")
         a = armature()
         r = a.pose.bones.get("C_Racine") if a else None
@@ -1741,32 +2898,58 @@ class VOITURE_PT_panneau(bpy.types.Panel):
             for k in ("Direction", "Angle braquage", "Rotation roues", "Roulis", "Tangage"):
                 l.prop(r, f'["{k}"]', text=k)
             l.separator()
+            l.label(text="Suspension")
+            if "C_Caisse" in a.pose.bones:
+                l.prop(a.pose.bones["C_Caisse"], "location", index=2, text="Hauteur de la caisse")
+            if AMPLI_AV in r.keys():
+                l.prop(r, f'["{AMPLI_AV}"]', text="Amplitude avant", slider=True)
+                l.prop(r, f'["{AMPLI_AR}"]', text="Amplitude arrière", slider=True)
+                l.prop(r, f'["{ASSIETTE}"]', text="Assiette du jeu", slider=True)
+            if SOUPLESSE in r.keys():
+                l.prop(r, f'["{SOUPLESSE}"]', text="Souplesse de caisse", slider=True)
+            l.operator("voiture.amplitude", icon="MOD_SMOOTH")
+            if VOLETS in r.keys():
+                l.prop(r, f'["{VOLETS}"]', text="Volets de boost", slider=True)
             l.separator()
+            sc = context.scene; mode = sc.voiture_mode
+            en_cours = any(op.bl_idname.replace("VOITURE_OT_", "voiture.") in BOUTON_MODE.values() for w in context.window_manager.windows for op in w.modal_operators)
             l.label(text="Conduite")
-            l.prop(context.scene, "voiture_courbe", text="Suivre")
-            if context.scene.voiture_courbe:
-                l.operator("voiture.placer_courbe", icon="CURVE_DATA")
-            for k in (x[0] for x in REGLAGES):
-                if k in r.keys():
-                    l.prop(r, f'["{k}"]', text=k)
+            g = l.grid_flow(row_major=True, columns=2, even_columns=True, align=True); g.enabled = not en_cours
+            for m in MODES:
+                g.prop_enum(sc, "voiture_mode", m[0])
+            l.prop(sc, "voiture_sol", text="Sol")
+            if mode != "ROCKET":
+                l.prop(sc, "voiture_courbe", text="Suivre")
+                if sc.voiture_courbe:
+                    l.operator("voiture.placer_courbe", icon="CURVE_DATA")
+            if mode == "ARCADE":
+                for k in (x[0] for x in REGLAGES):
+                    if k in r.keys():
+                        l.prop(r, f'["{k}"]', text=k)
+            else:
+                if mode == "ROCKET":
+                    l.prop(sc, "voiture_balle", text="Balle")
+                    if sc.voiture_balle is None: l.operator("voiture.ajouter_balle", icon="SHADING_SOLID")
+                for k in REGLAGES_MODE[mode]:
+                    l.prop(sc.voiture_modes, k)
+            l.prop(sc, "voiture_enregistrer")
+            b = l.row(); b.scale_y = 1.4
+            if en_cours:
+                b.operator("voiture.arreter", icon="PAUSE")
+            else:
+                b.operator(BOUTON_MODE[mode], text="Conduire", icon="PLAY")
             l.separator()
             l.label(text="Capteurs de sol")
-            l.prop(context.scene, "voiture_sol", text="Sol")
             l.prop(r, '["Capteurs sol"]', text="Capteurs actifs")
-            l.prop(r, '["Sauts"]', text="Sauts (0 = collé au sol)")
+            if mode != "ROCKET":
+                l.prop(r, '["Sauts"]', text="Sauts (0 = collé au sol)")
             l.label(text="EN L'AIR" if r.get("En l'air", 0.0) > 0.5 else "Au sol")
             l.label(text=f'Hauteur {r["Sol hauteur"]:.2f} m  Roulis {r["Sol roulis"]:.1f}°  Tangage {r["Sol tangage"]:.1f}°')
-            l.prop(context.scene, "voiture_enregistrer")
-            en_cours = any(op.bl_idname in ("VOITURE_OT_manette", "voiture.manette") for w in context.window_manager.windows for op in w.modal_operators)
-            if en_cours:
-                l.operator("voiture.arreter", icon="PAUSE")
-            else:
-                l.operator("voiture.manette", icon="PLAY")
             l.operator("voiture.camera", icon="CAMERA_DATA")
             l.operator("voiture.remise_a_zero")
 
 
-CLASSES = (VOITURE_OT_manette, VOITURE_OT_arreter, VOITURE_OT_camera, VOITURE_OT_creer, VOITURE_OT_zero, VOITURE_OT_placer_courbe, VOITURE_PT_panneau)
+CLASSES = (VoitureModes, VOITURE_OT_balle, VOITURE_OT_manette, VOITURE_OT_rocket, VOITURE_OT_drift, VOITURE_OT_tournage, VOITURE_OT_arreter, VOITURE_OT_camera, VOITURE_OT_creer, VOITURE_OT_zero, VOITURE_OT_placer_courbe, VOITURE_OT_amplitude, VOITURE_PT_panneau)
 
 
 def register():
@@ -1775,17 +2958,21 @@ def register():
             bpy.utils.unregister_class(c)
         except Exception:
             pass
-        bpy.utils.register_class(c)
-    bpy.types.Scene.voiture_sol = bpy.props.PointerProperty(type=bpy.types.Object, name="Sol", poll=lambda s, o: o.type == "MESH",
+        TRAD.poser(c)
+    bpy.types.Scene.voiture_sol = TRAD.props.PointerProperty(type=bpy.types.Object, name="Sol", poll=lambda s, o: o.type == "MESH",
                                                            description="Objet sur lequel les 4 roues « touchent » le terrain (inclinaison et hauteur automatiques)")
-    bpy.types.Scene.voiture_courbe = bpy.props.PointerProperty(type=bpy.types.Object, name="Suivre", poll=lambda s, o: o.type == "CURVE" and not o.name.startswith("FORME_"),
+    bpy.types.Scene.voiture_courbe = TRAD.props.PointerProperty(type=bpy.types.Object, name="Suivre", poll=lambda s, o: o.type == "CURVE" and not o.name.startswith("FORME_"),
                                                               description="Courbe que la voiture suit toute seule : il ne reste que les gaz et le frein. Vide = tu conduis au stick")
     for lst, f in ((bpy.app.handlers.frame_change_post, _h_frame), (bpy.app.handlers.depsgraph_update_post, _h_depsgraph)):
         for h in [h for h in lst if getattr(h, "__name__", "") == f.__name__]:
             lst.remove(h)
         lst.append(f)
-    bpy.types.Scene.voiture_actif = bpy.props.BoolProperty(default=False, options={"SKIP_SAVE"})
-    bpy.types.Scene.voiture_enregistrer = bpy.props.BoolProperty(name="Enregistrer en animation", default=False,
+    bpy.types.Scene.voiture_mode = TRAD.props.EnumProperty(name="Mode", items=MODES, default="ARCADE", description="Façon de conduire la voiture")
+    bpy.types.Scene.voiture_balle = TRAD.props.PointerProperty(type=bpy.types.Object, name="Balle", poll=lambda s, o: o.type == "MESH",
+                                                              description="Balle à pousser avec la voiture en mode Rocket League. Elle prend la taille du jeu")
+    bpy.types.Scene.voiture_modes = TRAD.props.PointerProperty(type=VoitureModes)
+    bpy.types.Scene.voiture_actif = TRAD.props.BoolProperty(default=False, options={"SKIP_SAVE"})
+    bpy.types.Scene.voiture_enregistrer = TRAD.props.BoolProperty(name="Enregistrer en animation", default=False,
                                                                  description="Pose des images clés pendant que tu conduis (temps réel)")
 
 
@@ -2006,7 +3193,7 @@ def recalculer_ecrasement(coll):
     cc = cmd.pose.bones.get("C_Caisse"); z0 = cc.location[2] if cc else 0.0
     if cc: cc.location[2] = 0.0
     bpy.context.view_layer.update()
-    try: e = _place_ailes(corps, roues, jeu)
+    try: e = _place_restante(cmd, corps, roues, jeu)
     finally:
         if cc: cc.location[2] = z0
     if e is None: return None
@@ -2105,7 +3292,9 @@ def monter(coll):
         zz = [(o.matrix_world @ Vector(c)).z for c in o.bound_box]
         arm["rayon_" + k] = (max(zz) - min(zz)) / 2
     arm["braquage_max"] = _braquage_max(corps, lado, pos)
-    try: arm["ecrasement_max"] = _place_ailes(corps, list(lado.values()), jeu)
+    try:
+        e_ = _place_ailes(corps, list(lado.values()), jeu)
+        if e_ is not None: arm["ecrasement_max"] = e_          # roues sans aile au-dessus (Esper) : valeur par défaut, le rig se monte quand même
     except Exception: pass
     vl = bpy.context.view_layer
     for o in vl.objects:
@@ -2213,7 +3402,9 @@ def monter_sur_jeu(coll, jeu):
         zz = [(o.matrix_world @ Vector(c)).z for c in o.bound_box]
         arm["rayon_" + k] = (max(zz) - min(zz)) / 2
     arm["braquage_max"] = _braquage_max(corps, lado, pos)
-    try: arm["ecrasement_max"] = _place_ailes(corps, list(lado.values()), jeu)
+    try:
+        e_ = _place_ailes(corps, list(lado.values()), jeu)
+        if e_ is not None: arm["ecrasement_max"] = e_          # roues sans aile au-dessus (Esper) : valeur par défaut, le rig se monte quand même
     except Exception: pass
     for o in vl.objects: o.select_set(False)
     vl.objects.active = arm; arm.select_set(True)
@@ -2286,6 +3477,8 @@ def monter_sur_jeu(coll, jeu):
     for p in ("FL", "FR", "BL", "BR"):
         ax = p + "_axleShaft_jnt"
         if ax not in jb or not jeu.animation_data: continue
+        pa = jb[p + "_Shock_c_jnt"].parent if p + "_Shock_c_jnt" in jb else None      # Batmobile 2022 : le vrai bras s'appelle « …_jnt1 »
+        if pa is not None and pa.name != ax and pa.name.startswith(ax): ax = pa.name
         fc = next((f for f in jeu.animation_data.drivers if f.data_path == 'pose.bones["%s"].rotation_euler' % ax), None)
         if fc is None: continue
         import re as _re
@@ -2323,6 +3516,14 @@ def monter_sur_jeu(coll, jeu):
     jeu.show_in_front = True                                  # les autres (volets de boost, portes…) se posent à la main
     # 6) la voiture retrouve sa place : c'est maintenant le rig de l'appli qui porte la position et l'orientation
     arm.matrix_world = Matrix.Translation(loc0) @ rot0.to_matrix().to_4x4()
+    vl.update()
+    poser_assiette(arm)
+    if ASSIETTE in arm.pose.bones["C_Racine"].keys(): arm.pose.bones["C_Racine"][ASSIETTE] = 1.0      # toutes les voitures (sa demande du 2026-12-28)
+    vl.update()
+    try: recalculer_ecrasement(coll)                          # course mesurée caisse à plat : on retire ce que l'assiette a déjà pris
+    except Exception as ex: print("ecrasement :", ex)
+    try: poser_fiche(coll, arm)
+    except Exception as ex: print("fiche du jeu :", ex)
     vl.update()
     return arm
 

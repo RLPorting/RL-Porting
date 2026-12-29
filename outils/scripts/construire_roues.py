@@ -34,16 +34,17 @@ except Exception as e:
 
 # ---- index global des textures exportees (nom -> chemin)
 INDEX = {}
-for dp in os.listdir(EXPD):
+for dp in sorted(os.listdir(EXPD), key=lambda d: d.lower() not in {p.lower() for p in PAQUETS}):      # 2026-12-28 : ses propres images d'abord ; celles d'un objet fabriqué en même temps sont effacées dès qu'il est fini
     td = os.path.join(EXPD, dp, "Texture2D")
-    if os.path.isdir(td):
-        for f in os.listdir(td):
-            if f.lower().endswith(".tga"): INDEX.setdefault(f[:-4].lower(), os.path.join(td, f))
+    try: fs_ = os.listdir(td)
+    except OSError: continue
+    for f in fs_:
+        if f.lower().endswith(".tga"): INDEX.setdefault(f[:-4].lower(), os.path.join(td, f))
 
 def png(nom, dossier_tex, srgb):
     if not nom: return None
     src = INDEX.get(nom.lower())
-    if not src or os.path.getsize(src) < 200: return None
+    if not src or not os.path.isfile(src) or os.path.getsize(src) < 200: return None
     os.makedirs(dossier_tex, exist_ok=True); dst = os.path.join(dossier_tex, os.path.basename(src)[:-4] + ".png")
     if not os.path.exists(dst):
         hdr = open(src, "rb").read(18); w = int.from_bytes(hdr[12:14], "little"); h = int.from_bytes(hdr[14:16], "little")

@@ -1,0 +1,320 @@
+{
+ "objets": [
+  {
+   "AssetPackage": "body_sudswobbly_SF.upk",
+   "Product": "Colt VT",
+   "Quality": "",
+   "Slot": "Body"
+  },
+  {
+   "AssetPackage": "wheel_rl200_SF.upk",
+   "Product": "Earth Mover",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_rl246_SF.upk",
+   "Product": "Alpha Structure",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_rl269_SF.upk",
+   "Product": "Hex Lattice",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_s23wheel5_SF.upk",
+   "Product": "Sonic Sub",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_s23wheel5se_SF.upk",
+   "Product": "Sonic Sub: Remixed",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "Wheel_ShantySaucy01_SF.upk",
+   "Product": "All Conditions Gear",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_sport72_SF.upk",
+   "Product": "Stunner",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_sport72se_SF.upk",
+   "Product": "Stunner: Inverted",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_sport74_SF.upk",
+   "Product": "Matrix Glider",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_sport74se_SF.upk",
+   "Product": "Matrix Glider: Inverted",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_sport77_SF.upk",
+   "Product": "Pilot Vanguard",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_sport77se_SF.upk",
+   "Product": "Pilot Vanguard: Inverted",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "wheel_totakapsp_SF.upk",
+   "Product": "Nipper G+W",
+   "Quality": "",
+   "Slot": "Wheels"
+  },
+  {
+   "AssetPackage": "Hat_BennyIzzy_SF.upk",
+   "Product": "Benny + Izzy",
+   "Quality": "",
+   "Slot": "Topper"
+  },
+  {
+   "AssetPackage": "Hat_ChibiOctane_SF.upk",
+   "Product": "Mini Octane",
+   "Quality": "",
+   "Slot": "Topper"
+  },
+  {
+   "AssetPackage": "hat_eggskillet_SF.upk",
+   "Product": "Fried Egg",
+   "Quality": "",
+   "Slot": "Topper"
+  },
+  {
+   "AssetPackage": "hat_igloopenguin_SF.upk",
+   "Product": "Chilly Penguin",
+   "Quality": "",
+   "Slot": "Topper"
+  },
+  {
+   "AssetPackage": "hat_madonion_SF.upk",
+   "Product": "Angry Onion",
+   "Quality": "",
+   "Slot": "Topper"
+  },
+  {
+   "AssetPackage": "antenna_curlystraw_SF.upk",
+   "Product": "Curly Straw",
+   "Quality": "",
+   "Slot": "Antenna"
+  },
+  {
+   "AssetPackage": "antenna_fingerhearts_SF.upk",
+   "Product": "Heart Hand",
+   "Quality": "",
+   "Slot": "Antenna"
+  },
+  {
+   "AssetPackage": "AvatarBorder_S25RocketPass_SF.upk",
+   "Product": "Rocket League Lifestyle",
+   "Quality": "",
+   "Slot": "Avatar Border"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RL_CS25_Falcons_SF.upk",
+   "Product": "Falcons (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RL_CS25_FaZe_SF.upk",
+   "Product": "FaZe Clan (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RL_CS25_Furia_SF.upk",
+   "Product": "Furia (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RL_CS25_KC_Pioneers_SF.upk",
+   "Product": "KC Pioneers (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RL_CS25_ManCity_SF.upk",
+   "Product": "Manchester City (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RL_CS25_Twisted_Minds_SF.upk",
+   "Product": "Twisted Minds (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RL_CS25_Vitality_SF.upk",
+   "Product": "Team Vitality (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RL_CS25_Wildcard_SF.upk",
+   "Product": "Wildcard (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RL_CS25_Wolves_SF.upk",
+   "Product": "Wolves Esports (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RLCS25_FUT_SF.upk",
+   "Product": "FUT Esports (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RLCS25_GenG_SF.upk",
+   "Product": "Gen.G (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RLCS25_GentleMates_SF.upk",
+   "Product": "Gentle Mates (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RLCS25_KarmineCorp_SF.upk",
+   "Product": "Karmine Corp (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RLCS25_NIP_SF.upk",
+   "Product": "Ninjas in Pyjamas (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RLCS25_NRG_SF.upk",
+   "Product": "NRG (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RLCS25_ShopifyRebellion_SF.upk",
+   "Product": "Shopify Rebellion (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_RLCS25_SSG_SF.upk",
+   "Product": "Spacestation Gaming (2025)",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_ShantySaucy01_SF.upk",
+   "Product": "Nike ACG Summit",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "PlayerBanner_ShantySaucy02_SF.upk",
+   "Product": "Nike ACG",
+   "Quality": "",
+   "Slot": "Player Banner"
+  },
+  {
+   "AssetPackage": "skin_grain_shantysaucy01_sf.upk",
+   "Product": "Fennec: Rough Stock",
+   "Quality": "",
+   "Slot": "Decal"
+  },
+  {
+   "AssetPackage": "skin_octane_shantysaucy01_sf.upk",
+   "Product": "Octane: Rough Stock",
+   "Quality": "",
+   "Slot": "Decal"
+  },
+  {
+   "AssetPackage": "skin_vanquish_onifire_sf.upk",
+   "Product": "Merc: Oni Fire",
+   "Quality": "",
+   "Slot": "Decal"
+  },
+  {
+   "AssetPackage": "skin_force_filmapocalypse_sf.upk",
+   "Product": "Breakout: Thermal Split",
+   "Quality": "",
+   "Slot": "Decal"
+  },
+  {
+   "AssetPackage": "skin_backfire_cobra_sf.upk",
+   "Product": "Backfire: Cobra",
+   "Quality": "",
+   "Slot": "Decal"
+  },
+  {
+   "AssetPackage": "skin_sudswobbly_flames_sf.upk",
+   "Product": "Colt VT: Flames",
+   "Quality": "",
+   "Slot": "Decal"
+  },
+  {
+   "AssetPackage": "skin_sudswobbly_lightning_sf.upk",
+   "Product": "Colt VT: Lightning",
+   "Quality": "",
+   "Slot": "Decal"
+  },
+  {
+   "AssetPackage": "skin_sudswobbly_stripes_sf.upk",
+   "Product": "Colt VT: Stripes",
+   "Quality": "",
+   "Slot": "Decal"
+  },
+  {
+   "AssetPackage": "skin_sudswobbly_wings_sf.upk",
+   "Product": "Colt VT: Wings",
+   "Quality": "",
+   "Slot": "Decal"
+  }
+ ],
+ "attente": [
+  "hat_crystaluni_SF",
+  "hat_presentbow_psp_SF",
+  "hat_s25frostyfest_SF",
+  "hat_s25rankreward01_SF",
+  "hat_s25rankreward02_SF",
+  "hat_s25rankreward03_SF",
+  "hat_s25rankreward04_SF",
+  "hat_s25rankreward05_SF",
+  "hat_s25rankreward06_SF",
+  "hat_s25rankreward07_SF",
+  "hat_s25rankreward08_SF",
+  "hat_s25rankreward09_SF",
+  "Hat_ShantySaucey01_SF",
+  "hat_shantysaucy02_SF"
+ ]
+}

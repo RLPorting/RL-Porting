@@ -759,7 +759,7 @@ def ecrire_autorisation_pont():
     d = os.path.join(os.environ.get("LOCALAPPDATA", APP), "RL Porting"); os.makedirs(d, exist_ok=True)
     f = os.path.join(d, "pont.json"); tmp = f + ".tmp"
     # outils, python, jeu, miniatures : le panneau N > Voiture de Blender fabrique lui-même le décal choisi, sans que l'appli soit ouverte (2026-12-23)
-    d_ = {"jeton": JETON_PONT, "racines": racines, "outils": CFG["tools"], "python": CFG["python"], "jeu": CFG["cooked"], "miniatures": CFG["miniatures"]}
+    d_ = {"jeton": JETON_PONT, "racines": racines, "outils": CFG["tools"], "python": CFG["python"], "jeu": CFG["cooked"], "miniatures": CFG["miniatures"], "langue": CFG.get("langue", "fr")}
     with open(tmp, "w", encoding="utf-8") as g: json.dump(d_, g, ensure_ascii=False)
     os.replace(tmp, f)
 
@@ -1285,6 +1285,7 @@ class H(BaseHTTPRequestHandler):
             if isinstance(body.get("destination"), str) and body["destination"].strip():
                 CFG["destination"] = os.path.abspath(body["destination"].strip().strip('"')); appliquer_destination(CFG)
                 os.makedirs(CFG["destination"], exist_ok=True)
+            if body.get("langue") in ("fr", "en"): CFG["langue"] = body["langue"]          # le panneau de Blender suit (pont.json)
             if isinstance(body.get("mode_jeu"), bool): CFG["mode_jeu"] = body["mode_jeu"]
             if str(body.get("bridge_port", "")).isdigit() and 1024 <= int(body["bridge_port"]) <= 65535: CFG["bridge_port"] = int(body["bridge_port"])
             if str(body.get("workers", "")).isdigit(): CFG["workers"] = max(1, min(8, int(body["workers"])))

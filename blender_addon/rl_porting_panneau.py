@@ -4,6 +4,10 @@ Rien n'est dupliqué : le panneau montre directement les réglages des groupes �
 Décal pas encore fabriqué : l'outil de l'appli (lote_decals.py) le prépare en arrière-plan, puis il est posé et intégré au .blend."""
 import bpy, json, os, re, subprocess, tempfile, time
 import bpy.utils.previews
+try: from rl_porting_langue import TRAD           # affichage en anglais si l'appli est réglée sur English (2026-12-29)
+except ImportError:
+    def TRAD(s): return s
+    TRAD.ui, TRAD.props, TRAD.poser = (lambda l: l), bpy.props, bpy.utils.register_class
 
 _pont = None                                  # module rl_porting_bridge, donné par register()
 _vignettes = None                             # vignettes des décals déjà affichées
@@ -104,7 +108,7 @@ def _propriete(nom, genre):
         def ecrire(self, v):
             for s in _visees(nom):
                 s.default_value = (v[0], v[1], v[2], s.default_value[3])
-        return bpy.props.FloatVectorProperty(name=nom, subtype="COLOR", size=3, min=0.0, soft_max=1.0, get=lire, set=ecrire, options={"SKIP_SAVE"})
+        return TRAD.props.FloatVectorProperty(name=nom, subtype="COLOR", size=3, min=0.0, soft_max=1.0, get=lire, set=ecrire, options={"SKIP_SAVE"})
     if genre == "o":
         def lire(self):
             s = next(_visees(nom), None)
@@ -113,7 +117,7 @@ def _propriete(nom, genre):
         def ecrire(self, v):
             for s in _visees(nom):
                 s.default_value = bool(v) if s.type == "BOOLEAN" else int(v)
-        return bpy.props.BoolProperty(name=nom, get=lire, set=ecrire, options={"SKIP_SAVE"})
+        return TRAD.props.BoolProperty(name=nom, get=lire, set=ecrire, options={"SKIP_SAVE"})
 
     def lire(self):
         s = next(_visees(nom), None)
@@ -123,17 +127,17 @@ def _propriete(nom, genre):
         for s in _visees(nom):
             s.default_value = v
     borne = {"soft_max": genre} if nom.startswith(("Force", "Taille")) else {"max": genre}      # une force se tape aussi au-delà du curseur
-    return bpy.props.FloatProperty(name=nom, min=0.0, get=lire, set=ecrire, options={"SKIP_SAVE"}, **borne)
+    return TRAD.props.FloatProperty(name=nom, min=0.0, get=lire, set=ecrire, options={"SKIP_SAVE"}, **borne)
 
 
 Reglages = type("RLV_Reglages", (bpy.types.PropertyGroup,), {"__annotations__": {IDENT[n]: _propriete(n, g) for n, g in PLUSIEURS}})
 
 
 class RLV_Etat(bpy.types.PropertyGroup):
-    tout: bpy.props.PointerProperty(type=Reglages)
-    recherche: bpy.props.StringProperty(name="Rechercher", description="Rechercher un décal", options={"SKIP_SAVE", "TEXTEDIT_UPDATE"},
+    tout: TRAD.props.PointerProperty(type=Reglages)
+    recherche: TRAD.props.StringProperty(name="Rechercher", description="Rechercher un décal", options={"SKIP_SAVE", "TEXTEDIT_UPDATE"},
                                         update=lambda s, c: setattr(s, "page", 1))
-    page: bpy.props.IntProperty(name="Page", description="Page de décals (tape un numéro ou fais glisser)", default=1, min=1, options={"SKIP_SAVE"})
+    page: TRAD.props.IntProperty(name="Page", description="Page de décals (tape un numéro ou fais glisser)", default=1, min=1, options={"SKIP_SAVE"})
 
 
 def champ(layout, P, nom, texte="", glisse=False):
@@ -382,8 +386,8 @@ class RLV_OT_decal(bpy.types.Operator):
     bl_label = "Poser ce décal"
     bl_description = "Pose ce décal sur la voiture (quelques secondes la première fois)"
     bl_options = {"REGISTER", "UNDO", "INTERNAL"}
-    n: bpy.props.IntProperty(options={"HIDDEN", "SKIP_SAVE"})
-    nom: bpy.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+    n: TRAD.props.IntProperty(options={"HIDDEN", "SKIP_SAVE"})
+    nom: TRAD.props.StringProperty(options={"HIDDEN", "SKIP_SAVE"})
 
     @classmethod
     def poll(cls, context):
@@ -394,7 +398,7 @@ class RLV_OT_decal(bpy.types.Operator):
         if v is None:
             return {"CANCELLED"}
         if bpy.app.is_job_running("RENDER"):
-            self.report({"WARNING"}, "Un rendu est en cours, attends qu'il soit fini")
+            self.report({"WARNING"}, TRAD("Un rendu est en cours, attends qu'il soit fini"))
             return {"CANCELLED"}
         _etat["message"] = ""
         if self.n == ORIGINE:
@@ -410,7 +414,7 @@ class RLV_OT_decal(bpy.types.Operator):
                 return {"CANCELLED"}                         # posé par _suivre(), qui ajoute lui-même son étape à Ctrl+Z
         r = _poser(v.objets, im)
         if not r.get("ok"):
-            self.report({"ERROR"}, r.get("erreur") or "Décal non posé")
+            self.report({"ERROR"}, TRAD(r.get("erreur") or "Décal non posé"))
             return {"CANCELLED"}
         return {"FINISHED"}
 
@@ -419,7 +423,7 @@ class RLV_OT_page(bpy.types.Operator):
     bl_idname = "rl_voiture.page"
     bl_label = "Changer de page"
     bl_options = {"INTERNAL"}
-    page: bpy.props.IntProperty(options={"HIDDEN", "SKIP_SAVE"})
+    page: TRAD.props.IntProperty(options={"HIDDEN", "SKIP_SAVE"})
 
     def execute(self, context):
         context.scene.rl_voiture.page = self.page
@@ -532,7 +536,7 @@ class RLV_PT_apparence(bpy.types.Panel):
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Voiture"
 
     def draw(self, context):
-        l, e, v = self.layout, context.scene.rl_voiture, voiture(context)
+        l, e, v = TRAD.ui(self.layout), context.scene.rl_voiture, voiture(context)
         if v is None:
             b = l.box()
             b.label(text="Clique sur une voiture", icon="AUTO")
@@ -595,8 +599,8 @@ def register(pont):
     global _pont, _vignettes
     _pont = pont
     for c in CLASSES:
-        bpy.utils.register_class(c)
-    bpy.types.Scene.rl_voiture = bpy.props.PointerProperty(type=RLV_Etat)
+        TRAD.poser(c)
+    bpy.types.Scene.rl_voiture = TRAD.props.PointerProperty(type=RLV_Etat)
     _vignettes = bpy.utils.previews.new()
     bpy.app.handlers.load_post.append(_ouverture)
 

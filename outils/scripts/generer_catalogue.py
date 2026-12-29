@@ -43,6 +43,7 @@ def etape1():
         data = urllib.request.urlopen(RAW + "items.json", timeout=120).read(60000001)
         if not liste_valide("items.json", data): raise SystemExit("liste des objets recue mais refusee : contenu inattendu, reessaie plus tard")
         open(ITEMS + ".tmp", "wb").write(data); os.replace(ITEMS + ".tmp", ITEMS)
+    import noms_ajoutes; noms_ajoutes.completer(BASE)                       # objets plus récents que la liste publique (2026-12-28)
     return json.load(open(ITEMS, encoding="utf-8"))["Items"]
 
 
@@ -50,7 +51,7 @@ def etape2(items):
     print("[2/3] Listes par categorie...", flush=True)
     paquets = {f.lower(): f for f in os.listdir(COOKED) if f.lower().endswith(".upk")}
     res = {c: [] for c in SLOTS.values()}
-    vus = set()
+    import noms_ajoutes; vus = noms_ajoutes.attente()                       # objets pas encore bien reproduits : pas montrés
     for it in items:
         cat = SLOTS.get(it.get("Slot"))
         pkg = (it.get("AssetPackage") or "")
@@ -167,11 +168,27 @@ def etape3(res):
         except OSError: pass
 
 
+def etape4(res):
+    """objets que le jeu garde verrouillés (aucune clé connue n'ouvre leur paquet, et pas d'image) : retirés des listes au lieu d'échouer à l'envoi (2026-12-28).
+    Rejugé à chaque mise à jour du catalogue : l'objet apparaît de lui-même le jour où il devient lisible."""
+    import decals_sans_cle as dsc
+    for cat, liste in res.items():
+        def verrouille(e):
+            if os.path.isfile(os.path.join(APP, "Catalogue", cat, re.sub(r'[<>:"/\\|?*]', "", e["code"]) + (".webp" if cat == "roues" else ".jpg"))): return False
+            try: return dsc._cle(dsc._entete(os.path.join(COOKED, e["code"] + ".upk"))) is False
+            except Exception: return False                                   # en-tête illisible : on ne sait pas, on garde
+        garde = [e for e in liste if not verrouille(e)]
+        if len(garde) == len(liste): continue
+        f = os.path.join(APP, "Catalogue", cat, "index.json")
+        with open(f + ".tmp", "w", encoding="utf-8") as g: json.dump(garde, g, ensure_ascii=False, indent=1)
+        os.replace(f + ".tmp", f); print("   %s : %d objets verrouilles par le jeu, pas montres" % (cat, len(liste) - len(garde)), flush=True)
+
+
 def main():
     items = etape1()
     res = etape2(items)
     if "--sans-miniatures" not in sys.argv:
-        etape3(res)
+        etape3(res); etape4(res)
     print("TERMINE", flush=True)
 
 

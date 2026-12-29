@@ -1,5 +1,7 @@
 # RL Porting (bêta)
 
+*The app and its Blender panel are also available in English: Réglages → Langue → English.*
+
 ![Lamborghini Huracán STO de Rocket League, rendue dans Blender](docs/images/rendu_sto.jpg)
 
 *Lamborghini Huracán STO envoyée par RL Porting, rendue avec Cycles.*
@@ -46,9 +48,11 @@ Les fichiers du jeu sont chiffrés. Ce dépôt ne fournit pas de clé : au premi
 Après l'envoi, clique sur la voiture et ouvre le panneau **Voiture** (touche `N`) :
 
 - **Apparence** : couleurs (peinture, garnitures, carbone), décalcomanie, couleur et force des lumières, roues et vitres.
-- **Conduite** : bouton **Conduire** pour piloter la voiture à la manette ou aux flèches du clavier (drift, boost, marche arrière), et *Enregistrer en animation* pour en garder les images clés.
+- **Conduite** : bouton **Conduire** pour piloter la voiture à la manette ou aux flèches du clavier, avec quatre modes (Arcade, Rocket League, Drift, Tournage), et *Enregistrer en animation* pour en garder les images clés.
+  En mode Rocket League : sauts, flips, boost en l'air, murs, plafond et **balle** ; dans les maps de l'application, la voiture reste dans l'arène.
   Avec une courbe dans **Suivre**, la voiture reste sur la route : il ne reste que les gaz et le frein.
-- **Rig** : braquage, rotation des roues, roulis, tangage, capteurs de sol.
+- **Studio photo** : trois studios prêts à rendre autour de ta voiture, en un clic.
+- **Rig** : braquage, rotation des roues, roulis, tangage, suspension, capteurs de sol.
 
 ![Voiture en plein drift dans Blender, avec fumée et traces de pneus](docs/images/conduite_drift.jpg)
 
@@ -74,7 +78,7 @@ python app.py
 - Quelques voitures n'ont pas de peinture réglable ou de décalcomanie, faute de données exploitables dans les fichiers du jeu (Homer's Car, The Mystery Machine…).
 - Maps : il faut Blender 5 ou plus. Le décor est figé : pas de pluie ni de neige qui tombe, pas de particules, un public immobile.
 - Si l'application et Rocket League sont sur deux disques différents, un dossier « RL Porting (travail) » est créé à la racine du disque du jeu ; tu peux le supprimer si tu désinstalles l'application.
-- Testé avec Blender 5.2 ; Windows seulement.
+- Testé avec Blender 5.2 ; Windows seulement. Avec la 5.3, prends plutôt la 5.3.1.
 
 ## Licence
 

@@ -93,6 +93,8 @@ def commandes(arm):
     for p in COINS:
         ax = p + "_axleShaft_jnt"
         if ax not in noms or p + "_Shock_c_jnt" not in noms: continue
+        par = B[p + "_Shock_c_jnt"].parent                          # Batmobile 2022 : le vrai bras arrière droit s'appelle « …_jnt1 », l'os au nom habituel est vide
+        if par is not None and par.name != ax and par.name.startswith(ax): ax = par.name
         pb[ax].rotation_mode = "XYZ"; h = B[ax].head_local; L = math.hypot(P[p].x - h.x, P[p].y - h.y)
         choix = None
         for sg in (1, -1):
@@ -101,6 +103,8 @@ def commandes(arm):
             e1 = _regle(arm, sol=0.0, **{"Suspension_" + p: 10.0}); c1 = e1.matrix_world @ e1.pose.bones[p + "_Shock_c_jnt"].head
             dz = (c1 - c0).z
             if dz > 0 and (choix is None or dz > choix[1]): choix = (sg, dz)
+        if choix is None:                                           # bras qui ne porte rien : il reste fixe, le reste du squelette se monte quand même
+            pb[ax].driver_remove("rotation_euler", 1); pb[ax].rotation_euler[1] = 0.0; continue
         zi = "(-(a+b+e+f)/4/%.6f + %s*%.6f + %s*%.6f)" % (c_cm, pente_x, P[p].x - mx, pente_y, P[p].y - my)
         seff = "(%s*(1-s) + (-%s*%.6f)*s)" % (coin[p], zi, c_cm)
         _drv(pb, ax, "rotation_euler", 1, "%d*asin(max(-1,min(1,%s/%.6f)))" % (choix[0], seff, c_cm * L), arm, VARS); bras[p] = choix[0]

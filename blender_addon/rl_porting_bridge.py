@@ -44,6 +44,11 @@ try:                                         # panneau N > Voiture > Apparence (
 except Exception as _e:
     panneau_voiture = None
     print("RL Porting Bridge : panneau Apparence indisponible (%s)" % _e)
+try:                                         # panneau N > Voiture > Studio photo (fichier voisin rl_porting_studio.py, copié avec l'addon, 2026-12-28)
+    import rl_porting_studio as studio_photo
+except Exception as _e:
+    studio_photo = None
+    print("RL Porting Bridge : studio photo indisponible (%s)" % _e)
 try:
     _RIG_DATE = [os.path.getmtime(rig_voiture.__file__)]      # date du fichier au moment du chargement
 except Exception:
@@ -180,6 +185,11 @@ def _signature_groupe(g):
     return repr((it, nd, lk))
 
 
+def _groupe_pilote(g):
+    """groupe (ou sous-groupe) branché sur une voiture précise, comme les feux : à ne jamais partager entre deux voitures"""
+    return bool(g.animation_data and len(g.animation_data.drivers)) or any(n.type == "GROUP" and n.node_tree and _groupe_pilote(n.node_tree) for n in g.nodes)
+
+
 def reutiliser_groupes(nouveaux=None):
     """« RL | Verre.001 », « .002 »… : un groupe importé identique à un groupe déjà présent est remplacé par celui-ci puis supprimé
     (avant le 2026-11-22, chaque voiture importée ajoutait sa copie). nouveaux = noms à traiter (None = tout le fichier). -> nombre retiré"""
@@ -191,6 +201,7 @@ def reutiliser_groupes(nouveaux=None):
             if not m or (nouveaux is not None and g.name not in nouveaux): continue
             ref = bpy.data.node_groups.get(m.group(1))
             if ref is None or ref == g or ref.bl_idname != g.bl_idname: continue
+            if _groupe_pilote(ref) or _groupe_pilote(g): continue
             if _signature_groupe(ref) != _signature_groupe(g): continue
             g.user_remap(ref); bpy.data.node_groups.remove(g); retires += 1; fait = True
         if not fait: break
@@ -242,6 +253,9 @@ def importer(blend, nom, variante=None, toutes=False, attacher=None, voiture_nom
                 print("RL Porting Bridge : rig non créé (%s)" % e)
         if voiture is not None:
             _attacher(c, voiture, prop)      # antenne / topper : posés sur le socket de la voiture ; tout le reste arrive au centre du monde (0, 0, 0)
+    if os.path.basename(os.path.dirname(os.path.dirname(os.path.abspath(blend)))) == "Balles" and hasattr(sc, "voiture_balle"):      # une balle envoyée devient celle de la conduite
+        b = next((o for o in colls[0].all_objects if o.type == "MESH"), None)
+        if b is not None: sc.voiture_balle = b
     return {"ok": True, "collection": colls[0].name, "objets": sum(len(c.all_objects) for c in colls), "rig": rig is not None,
             "attache": voiture.name if voiture is not None else None}
 
@@ -263,9 +277,55 @@ def _afficher_scene(s):
             e.region_3d.view_perspective = "CAMERA"
 
 
+def _voitures(s):
+    return [o for o in s.objects if o.type == "ARMATURE" and "C_Racine" in o.pose.bones]
+
+
+def _emmener_voitures(avant, s):
+    """la map s'ouvre dans sa propre scène : les voitures de la scène qu'on quitte y sont ajoutées aussi (les mêmes, pas des copies ; elles restent dans l'ancienne).
+    Rien si la map a déjà une voiture. -> nombre de voitures emmenées"""
+    if avant is None or avant == s or _voitures(s): return 0
+    autos = _voitures(avant); faites = 0; va, vs = avant.view_layers[0], s.view_layers[0]
+    couches = lambda c: [c] + [y for x in c.children for y in couches(x)]
+    for a in autos:
+        siens = {a, *a.children_recursive}; siens = {o for o in siens if o.name in avant.objects}
+        colls = [c for c in avant.collection.children_recursive if any(o in siens for o in c.objects) and not c.get("rl_map")]
+        # la collection de la voiture en entier (squelette du jeu, pièces) ; jamais une collection qui contient autre chose qu'elle, comme un décor
+        gardees = [c for c in colls if a.name in c.objects and not any(o.type in {"LIGHT", "CAMERA"} or o.type == "ARMATURE" and "C_Racine" in o.pose.bones and o != a for o in c.all_objects)]
+        for c in gardees:
+            siens |= set(c.all_objects)
+            if c.name not in s.collection.children: s.collection.children.link(c)
+        for o in siens:
+            if o.name not in s.objects: s.collection.objects.link(o)
+        vs.update()
+        for o in siens:                                                    # ce qui était caché le reste
+            try:
+                if o.name in va.objects and o.name in vs.objects: o.hide_set(o.hide_get(view_layer=va), view_layer=vs)
+            except RuntimeError: pass
+        etat = {c.collection: c for c in couches(va.layer_collection)}
+        for c in couches(vs.layer_collection):
+            if c.collection in etat and c.collection in {x for g in gardees for x in (g, *g.children_recursive)}:
+                c.exclude, c.hide_viewport = etat[c.collection].exclude, etat[c.collection].hide_viewport
+        faites += 1
+    if faites:
+        for o in vs.objects: o.select_set(False, view_layer=vs)
+        a = va.objects.active if va.objects.active in autos else autos[0]; vs.objects.active = a
+        try: a.select_set(True, view_layer=vs)
+        except RuntimeError: pass
+        b = getattr(avant, "voiture_balle", None)                          # la balle de la conduite suit aussi
+        if b is not None and s.voiture_balle is None:
+            if b.name not in s.objects: s.collection.objects.link(b)
+            s.voiture_balle = b
+        if hasattr(s, "voiture_modes"):                                    # le mode de conduite et ses réglages suivent aussi
+            s.voiture_mode = avant.voiture_mode
+            for k in avant.voiture_modes.bl_rna.properties.keys():
+                if k not in ("rna_type", "name"): setattr(s.voiture_modes, k, getattr(avant.voiture_modes, k))
+    return faites
+
+
 def importer_map(blend, code):
     """map complète (2026-12-24) : sa SCÈNE entière (décor, ciel, lumières, étalonnage, compositeur, sol de conduite) est ajoutée au projet ouvert et affichée.
-    Les scènes déjà là ne sont pas touchées ; la même map envoyée deux fois est seulement réaffichée."""
+    La voiture de la scène ouverte y est ajoutée. Les scènes déjà là ne sont pas touchées ; la même map envoyée deux fois est seulement réaffichée."""
     s = next((x for x in bpy.data.scenes if code and x.get("rl_map") == code), None)          # déjà là : affichée sans rien fabriquer ni charger
     deja = s is not None
     if s is None:
@@ -279,8 +339,11 @@ def importer_map(blend, code):
         if s is None:
             return {"ok": False, "erreur": "import vide"}
         s["rl_map"] = code
+    w = bpy.context.window or bpy.context.window_manager.windows[0]; suivies = 0
+    try: suivies = _emmener_voitures(w.scene, s)
+    except Exception as e: print("RL Porting Bridge : voiture restée dans l'ancienne scène (%s)" % e)
     _afficher_scene(s)
-    return {"ok": True, "scene": s.name, "objets": len(s.objects), "deja": deja}
+    return {"ok": True, "voitures": suivies, "scene": s.name, "objets": len(s.objects), "deja": deja}
 
 
 def _collection(nom):
@@ -856,6 +919,11 @@ def register():
             panneau_voiture.register(sys.modules[__name__])
         except Exception as e:
             print("RL Porting Bridge : panneau Apparence non enregistré (%s)" % e)
+    if studio_photo is not None:
+        try:
+            studio_photo.register(sys.modules[__name__])
+        except Exception as e:
+            print("RL Porting Bridge : studio photo non enregistré (%s)" % e)
     if rig_voiture is not None:
         try:
             rig_voiture.register()           # panneau N > Voiture + capteurs de sol
@@ -865,6 +933,11 @@ def register():
 
 def unregister():
     _arreter()
+    if studio_photo is not None:
+        try:
+            studio_photo.unregister()
+        except Exception:
+            pass
     if panneau_voiture is not None:
         try:
             panneau_voiture.unregister()

@@ -98,6 +98,7 @@ for p in os.listdir(DEC):                                                    # m
 # ---- 3. noms ----
 print("[3/4] liste des noms (items.json)", flush=True)
 if telecharger("items.json", os.path.join(BASE, "telechargements", "items.json")): print("   noms mis a jour", flush=True)
+sys.path.append(os.path.join(BASE, "scripts")); import noms_ajoutes; noms_ajoutes.completer(BASE)      # objets plus récents que la liste publique (2026-12-28)
 
 # ---- 4. vignettes + index ----
 print("[4/4] vignettes et index", flush=True)

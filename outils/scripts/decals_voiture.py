@@ -161,6 +161,12 @@ def dessin(trouve, nom_mic, pkg, tex_dir, tier, taille, n):
         D = charger(tex_dir, variante(t["1_Diffuse_Skin"], tier, tex_dir), taille)
         if D is None: return None, None, "texture diffuse absente"
         masque = t.get("2_Diffuse_Skin_Mask", "")
+        if trouve.get("parent", "").lower() == "body_paintable_diffuse_emissive_mat":
+            # 2026-12-28 (Breakout « Thermal Split »), d'après le calcul du jeu : l'image en couleurs couvre toute la zone peinte de la carrosserie (R de BodyMasks) ;
+            # le R du masque ne dit que ce qui brille en plus. Avant : seuls ces fins traits étaient gardés.
+            Z = charger(tex_dir, variante(t["BodyMasks"], tier, tex_dir), taille) if t.get("BodyMasks") else None
+            D.putalpha(Z.getchannel("R") if Z is not None and Z.getchannel("R").getextrema()[1] > 10 else 255)
+            return D, "image", None
         if masque and "blackalpha" not in masque.lower():
             M = charger(tex_dir, variante(masque, tier, tex_dir), taille)
             if M is not None:

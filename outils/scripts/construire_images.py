@@ -17,7 +17,10 @@ def construire(pkg):
     tdir = os.path.join(dossier, "textures")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ims = {}
-    for f in sorted(fs, key=lambda f: -os.path.getsize(os.path.join(td, f + ".tga")))[:8]:
+    def large(f):                                        # bannières : l'image en bandeau d'abord, pas une texture annexe plus lourde (« Nike ACG » montrait une trame de points, 2026-12-28)
+        with open(os.path.join(td, f + ".tga"), "rb") as g: e = g.read(18)
+        return ETIQ == "Bannière" and (e[12] + e[13] * 256) >= 3 * (e[14] + e[15] * 256)
+    for f in sorted(fs, key=lambda f: (not large(f), -os.path.getsize(os.path.join(td, f + ".tga"))))[:8]:
         im = png(f, tdir, True)
         if im is not None: ims[f] = im
     if not ims: return {"code": stem, "etat": "illisible"}
