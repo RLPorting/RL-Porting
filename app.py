@@ -684,7 +684,15 @@ def catalogue(cat):
     try:                                                                      # objets que l'appli ne sait pas refaire : cachés sans attendre la prochaine mise à jour du catalogue
         with open(sc("noms_ajoutes.json"), encoding="utf-8") as f: pas_prets = {c.lower() for c in json.load(f)["attente"]}
     except Exception: pas_prets = ()
-    return [e for e in L if e["code"].lower() not in pas_prets]
+    out = []
+    for e in L:
+        c = e["code"]
+        if c.lower() in pas_prets: continue
+        if e["nom"] == c:                                                     # sans vrai nom : même nom court que les scripts qui fabriquent (construire_*.py), sinon l'objet fabriqué n'est jamais retrouvé (2026-12-29)
+            n = re.sub(r"_SF$", "", re.sub(r"^wheel_" if cat == "roues" else r"^[a-z]+_", "", c, count=1, flags=re.I), flags=re.I)
+            e = dict(e, nom=n, dossier=re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (n, c)))
+        out.append(e)
+    return out
 
 def balles(cat="balles"):
     """objets d'un onglet : construits (un dossier « Nom (code) » avec son .blend) + catalogue. Gardés en mémoire tant que rien ne change (2026-12-22)."""

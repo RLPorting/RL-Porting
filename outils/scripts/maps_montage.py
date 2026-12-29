@@ -36,6 +36,9 @@ src = json.load(open(os.path.join(W, "sources.json"), encoding="utf-8")); maps_d
 park = os.path.join(W, "park.blend"); joue("carte.py", park); dit("montage")
 t = time.time()
 while not os.path.exists(os.path.join(W, "tex_png", "fini")) and time.time() - t < 600: time.sleep(.2)      # images converties pendant ce temps par maps_jeu.py
-bpy.ops.wm.open_mainfile(filepath=park); joue("final.py", os.path.join(W, "tex_png"), SO, os.path.join(W, "off.txt")); pb = abimees()
+bpy.ops.wm.open_mainfile(filepath=park); joue("final.py", os.path.join(W, "tex_png"), SO, os.path.join(W, "off.txt"))
+if os.path.isfile(os.path.join(W, "neige_usee.py")):                         # Beckwith Park - Neige (2026-12-29) : neige usée par plaques, curseur de scène, grain sans carreaux
+    import neige_usee; bpy.ops.wm.open_mainfile(filepath=SO); neige_usee.appliquer(bpy.context.scene, W); bpy.ops.wm.save_mainfile(compress=True); os.path.isfile(SO + "1") and os.remove(SO + "1"); dit("neige usée")
+pb = abimees()
 if pb: print("[souci] %d image(s) abîmée(s) : %s" % (len(pb), ", ".join(pb[:4])), flush=True)
 else: dit("MONTAGE FINI")
