@@ -81,8 +81,10 @@ def _refaire(outils, jeu, lance, dec, exp):
     if t:
         lance([os.environ.get("RL_PYTHON", sys.executable), "-I", os.path.join(ICI, "unpack_rl.py")] + list(t.values()), env=dict(os.environ, RL_OUT=dec, RL_TOOLS=outils, RL_COOKED=jeu))
         U = [os.path.join(outils, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + dec, "-out=" + exp, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap"]; prets = [x for x in t.values() if os.path.isfile(os.path.join(dec, x))]
-        if prets and lance(U + [prets[0]] + ["-pkg=" + x for x in prets[1:]]).returncode:             # UModel a planté sur le lot : un par un
-            for x in prets: shutil.rmtree(os.path.join(exp, x[:-4]), ignore_errors=True); lance(U + [x])
+        if prets and lance(U + [prets[0]] + ["-pkg=" + x for x in prets[1:]], cwd=dec).returncode:             # UModel a planté sur le lot : un par un
+            for x in prets: shutil.rmtree(os.path.join(exp, x[:-4]), ignore_errors=True); lance(U + [x], cwd=dec)
+        try: os.remove(os.path.join(dec, "notify.log"))
+        except OSError: pass
     R = []
     for k in L:
         d = os.path.join(exp, t.get(k, "?")[:-4], "Texture2D"); f = next((os.path.join(d, x) for x in (os.listdir(d) if os.path.isdir(d) else []) if x.lower().endswith("thumbnail.tga")), None); v = os.path.join(mini, "decal_%04d.png" % num[k])
@@ -154,14 +156,13 @@ def connaitre(outils, jeu, code, lance, dec):
     """voiture absente de la table : lue une fois dans le jeu et retenue -> ses réglages ou None"""
     v = voiture(outils, code)
     if v: return v
-    nom = next((e.name for e in os.scandir(jeu) if e.name.lower() == "body_%s_sf.upk" % code.lower()), None); f = os.path.join(dec, nom) if nom else None
+    nom = next((e.name for e in os.scandir(jeu) if e.name.lower() == "body_%s_sf.upk" % code.lower()), None)
     if not nom: return None
+    import shutil; d = "%s_voiture_%d" % (dec, os.getpid())                                # dossier à lui : la liste et le décal d'une tenue se font en même temps (2026-12-29)
     try:
-        lance([os.environ.get("RL_PYTHON", sys.executable), "-I", os.path.join(ICI, "unpack_rl.py"), nom], env=dict(os.environ, RL_OUT=dec, RL_TOOLS=outils, RL_COOKED=jeu)); v = lire_voiture(f)
+        lance([os.environ.get("RL_PYTHON", sys.executable), "-I", os.path.join(ICI, "unpack_rl.py"), nom], env=dict(os.environ, RL_OUT=d, RL_TOOLS=outils, RL_COOKED=jeu)); v = lire_voiture(os.path.join(d, nom))
     except Exception as e: print("réglages de %s illisibles : %s" % (code, e), flush=True); v = None
-    finally:
-        try: os.remove(f)
-        except OSError: pass
+    finally: shutil.rmtree(d, ignore_errors=True)
     if v: q = os.path.join(commun(outils), "voitures.json"); _ecrire(q, {**_lire(q, {}), code.lower(): v})
     return v
 

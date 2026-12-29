@@ -1,24 +1,17 @@
-"""Pilote du lot « voitures Rocket League » : decrypte -> exporte (UModel) -> construit (Blender) -> apercu.
-    python -I lote.py <dossier_sortie> [--apercu] [--force] [--workers=N] [code1 code2 ...]      (sans codes : toutes les voitures de l'index)
-Reprend la ou il s'est arrete (saute ce qui existe deja). Rapport : lote_rapport.jsonl dans le dossier d'outils.
-Parallele (audit 2026-11-17, mesure x3,45 avec 4 Blender) : dechiffrement + UModel restent UN A LA FOIS (ils ecrivent des fichiers
-partages : .tfc, paquets communs) ; seules la construction Blender et l'apercu tournent a plusieurs. --workers=N ou RL_WORKERS (defaut 1)."""
-import csv, os, sys, json, subprocess, time, re, threading, concurrent.futures as cf
+"""Pilote des voitures : ouvre le paquet du jeu -> l'exporte (UModel) -> construit le .blend (Blender).
+    python -I lote.py <dossier_sortie> [--force] [--workers=N] [code1 code2 ...]      (sans codes : toutes les voitures de l'index)
+Saute ce qui existe deja (sauf --force). Une ligne « Nom (code) -> etat (duree) » par voiture ; rapport : lote_rapport.jsonl dans le dossier d'outils.
+L'ouverture des paquets et UModel restent UN A LA FOIS (fichiers partages) ; seules les constructions Blender tournent a plusieurs (--workers=N ou RL_WORKERS, defaut 1).
+Rien ne reste sur le disque apres la construction, reussie ou non : ni paquet ouvert, ni export."""
+import contextlib, csv, glob, json, os, re, subprocess, sys, threading, time, concurrent.futures as cf
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import chaine
+try: import blender_tache          # Blender de travail gardés ouverts par l'appli (2026-12-05) ; absent : un Blender neuf par voiture
+except ImportError: blender_tache = None
 os.environ.setdefault("BLENDER_USER_EXTENSIONS", os.path.join(os.environ.get("LOCALAPPDATA", ""), "RL Porting", "blender_ext_vide")); os.makedirs(os.environ["BLENDER_USER_EXTENSIONS"], exist_ok=True)   # Blender « usine » : extensions à part (sinon il vide celles de l'utilisateur)
-def _lier_tfc(src, dst):
-    """textures pleine resolution (Textures*.tfc du jeu) : lien physique (meme disque), sinon lien symbolique, sinon copie (disques differents : ~21 Go, une seule fois).
-    Sans elles UModel n'exporte que les petites versions des textures (balles, roues et voitures floues, normales plates)."""
-    import shutil
-    for f in (os.link, os.symlink):
-        try: f(src, dst); return
-        except FileExistsError: return                 # posé entre-temps par l'autre programme (voiture et roue se construisent en même temps, 2026-12-23) : surtout pas de copie
-        except Exception: pass
-    print("textures pleine resolution : copie de %s (%d Mo), une seule fois..." % (os.path.basename(src), os.path.getsize(src) >> 20), flush=True)
-    try: shutil.copyfile(src, dst + ".part"); os.replace(dst + ".part", dst)
-    except Exception as e: print("textures pleine resolution indisponibles (%s : %s)" % (os.path.basename(src), e), flush=True)
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 RL = os.environ.get("RL_COOKED", r"C:\Program Files\Epic Games\rocketleague\TAGame\CookedPCConsole")
-PY = os.environ.get("RL_PYTHON", sys.executable)
+PY = sys.executable
 BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")
 MINIA = os.environ.get("RL_MINIATURES", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "Miniatures"))
 DEC, EXP = BASE + r"\decrypte_voitures", BASE + r"\export_voitures"
@@ -26,59 +19,38 @@ BELOW = 0x00004000
 COMMUN = {"octane", "tritip", "genericmystery"}      # voitures qui utilisent des materiaux du paquet Startup.upk
 MARQUEUR_COMMUN = BASE + r"\export_commun\Startup\MaterialInstanceConstant\MIC_Body_Octane.props.txt"
 
-args = [a for a in sys.argv[1:]]
-sortie = args.pop(0); apercu = "--apercu" in args; force = "--force" in args
+args = sys.argv[1:]; sortie = args.pop(0); force = "--force" in args
 codes = [a for a in args if not a.startswith("--")]
 WORKERS = max(1, int(next((a.split("=", 1)[1] for a in args if a.startswith("--workers=")), os.environ.get("RL_WORKERS", "1")) or 1))
-os.makedirs(DEC, exist_ok=True); os.makedirs(EXP, exist_ok=True); os.makedirs(sortie, exist_ok=True)
+os.makedirs(EXP, exist_ok=True); os.makedirs(sortie, exist_ok=True)
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-try: import blender_tache          # Blender de travail gardés ouverts par l'appli (2026-12-05) ; absent : un Blender neuf par voiture comme avant
-except ImportError: blender_tache = None
 def run(cmd, env=None, timeout=900):
     if blender_tache is not None and cmd and cmd[0] == BLENDER: return blender_tache.run(cmd, env=env, timeout=timeout, creationflags=BELOW)
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env, creationflags=BELOW, encoding="utf-8", errors="replace")
 
 dispo = {f.lower(): f for f in os.listdir(RL)}
-rows = list(csv.DictReader(open(MINIA + r"\Index des voitures.csv", encoding="utf-8-sig")))
+with open(MINIA + r"\Index des voitures.csv", encoding="utf-8-sig") as _f: rows = list(csv.DictReader(_f))
 if codes: rows = [r for r in rows if r["Code"] in codes]
-for tfc in [f for f in os.listdir(RL) if f.lower().startswith("textures") and f.lower().endswith(".tfc")]:
-    t = os.path.join(DEC, tfc)
-    if os.path.exists(t) and not (os.path.samefile(t, os.path.join(RL, tfc)) or (os.path.getsize(t) == os.path.getsize(os.path.join(RL, tfc)) and os.path.getmtime(t) >= os.path.getmtime(os.path.join(RL, tfc)))):  # recréé si le jeu a été mis à jour (sinon lien vers l'ancienne version)
-        try: os.remove(t)
-        except OSError: pass
-    if not os.path.exists(t):
-        _lier_tfc(os.path.join(RL, tfc), t)
+for c in set(codes) - {r["Code"] for r in rows}: print("(%s) -> absente de la liste : mets le catalogue a jour (0s)" % c, flush=True)
+chaine.lier_tfc(DEC)
 
 # roue par défaut (OEM+) : construire_voiture.py pose ses 4 roues à partir de cet export ; sans lui, voiture SANS roues et donc sans rig
-# (bêta 2026-11-17 : absent chez un nouvel utilisateur). Extrait une fois, avant tout le reste.
+# (bêta 2026-11-17 : absent chez un nouvel utilisateur). Extrait une fois, avant tout le reste, et gardé.
 ROUE_DEFAUT = os.path.join(EXP, "wheel_oemplus_SF")
 if not os.path.isdir(os.path.join(ROUE_DEFAUT, "StaticMesh3")):
-    pk_r = dispo.get("wheel_oemplus_sf.upk")
-    if pk_r:
-        print("roue par defaut (OEM+) : extraction", flush=True)
-        if not os.path.exists(os.path.join(DEC, pk_r)):
-            run([PY, "-I", BASE + r"\scripts\unpack_rl.py", pk_r], env=dict(os.environ, RL_OUT=DEC))
-        run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", pk_r])
-        if not os.path.isdir(os.path.join(ROUE_DEFAUT, "StaticMesh3")):
-            for d in os.listdir(EXP):                                  # UModel garde la casse du paquet (wheel_oemplus_SF)
-                if d.lower() == "wheel_oemplus_sf" and d != "wheel_oemplus_SF": os.rename(os.path.join(EXP, d), ROUE_DEFAUT)
+    if "wheel_oemplus_sf.upk" in dispo:
+        print("roue par defaut (OEM+) : extraction", flush=True); rate = chaine.ouvrir(DEC, ["wheel_oemplus_SF.upk"])
+        if rate: print("   %s" % list(rate.values())[0], flush=True)
+        else: chaine.exporter_lots(DEC, EXP, ["wheel_oemplus_SF.upk"])
+        chaine.effacer(os.path.join(DEC, "wheel_oemplus_SF.upk"))
     print("roue par defaut :", "ok" if os.path.isdir(os.path.join(ROUE_DEFAUT, "StaticMesh3")) else "ECHEC (voitures sans roues)", flush=True)
 
 # roue OEM+ de la bibliothèque (roue de base de toutes les voitures, gardée en mode léger) : construite une fois si absente
-import glob as _glob, shutil as _shutil
 ROUES_BIB = os.path.join(os.path.dirname(os.path.abspath(sortie)), "Roues")
-if not _glob.glob(os.path.join(_glob.escape(ROUES_BIB), "*(wheel_oemplus_SF)", "*.blend")):
+if not glob.glob(os.path.join(glob.escape(ROUES_BIB), "*(wheel_oemplus_SF)", "*.blend")):
     print("[etape] Roue de base (OEM+)", flush=True)
-    run([PY, "-I", BASE + r"\scripts\extraire_objet.py", "roues", ROUES_BIB, "wheel_oemplus_SF"], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=1800)
-
-def decals_a_refaire(dossier):
-    """mode léger : seules la liste et les vignettes des décals restent après l'envoi -> images à refaire si elles manquent"""
-    j = os.path.join(dossier, "decals", "decals.json")
-    if not os.path.exists(j): return True
-    try: dd = json.load(open(j, encoding="utf-8")).get("decals", [])
-    except Exception: return True
-    return any(not os.path.exists(os.path.join(dossier, "decals", "decal_%04d.png" % x["n"])) for x in dd)
+    try: run([PY, "-I", BASE + r"\scripts\extraire_objet.py", "roues", ROUES_BIB, "wheel_oemplus_SF"], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=1800)
+    except (subprocess.TimeoutExpired, OSError) as e: print("roue de base : %s" % e, flush=True)          # la voiture se construit quand même
 
 def racines_recette(code):
     """textures que la recette de cette voiture prend dans le paquet d'une AUTRE voiture ou d'un skin (« export_voitures/body_brick_SF »…)"""
@@ -101,28 +73,22 @@ def rend(ex):
         USAGES[ex.lower()] = USAGES.get(ex.lower(), 1) - 1
         return USAGES[ex.lower()] <= 0
 
-def exporter_racines(code):
-    """mode léger : ces paquets ont été supprimés après usage -> ré-exportés pour la construction (puis supprimés par menage_racines)"""
-    faits = []
+def exporter_racines(code, faits):
+    """mode léger : ces paquets ont été supprimés après usage -> ré-exportés pour la construction, et ajoutés à « faits » (effacés après par menage)"""
     for r in racines_recette(code):
         sorte, pq = r.split("/", 1)
         if not sorte.startswith("export_"): continue
         ex = os.path.join(BASE, sorte); de = os.path.join(BASE, "decrypte_" + sorte[len("export_"):])
-        if os.path.isdir(os.path.join(ex, pq)):
-            if USAGES.get(os.path.join(ex, pq).lower(), 0) > 0:            # l'export d'une voiture du même lot : on le partage
-                prend(os.path.join(ex, pq)); faits.append((os.path.join(ex, pq), os.path.join(de, dispo.get(pq.lower() + ".upk") or pq + ".upk")))
-            continue
-        f = dispo.get(pq.lower() + ".upk")
+        f = dispo.get(pq.lower() + ".upk"); d = os.path.join(ex, pq)
         if not f: continue
-        os.makedirs(ex, exist_ok=True); os.makedirs(de, exist_ok=True)
-        for tfc in [x for x in os.listdir(RL) if x.lower().startswith("textures") and x.lower().endswith(".tfc")]:      # pleine résolution (2026-12-23 : la livrée de Lightning McQueen sortait floue)
-            if not os.path.exists(os.path.join(de, tfc)): _lier_tfc(os.path.join(RL, tfc), os.path.join(de, tfc))
-        if not os.path.exists(os.path.join(de, f)):
-            run([PY, "-I", BASE + r"\scripts\unpack_rl.py", f], env=dict(os.environ, RL_OUT=de, RL_TOOLS=BASE, RL_COOKED=RL))
-        if os.path.exists(os.path.join(de, f)):
-            run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + de, "-out=" + ex, "-export", "-nomesh", "-nostat", "-noanim", "-nolightmap", f])
-            faits.append((os.path.join(ex, os.path.splitext(f)[0]), os.path.join(de, f))); prend(faits[-1][0])
-    return faits
+        if os.path.isdir(d):
+            if USAGES.get(d.lower(), 0) > 0: prend(d); faits.append((d, os.path.join(de, f))); continue            # l'export d'une voiture du même lot : on le partage
+            chaine.effacer(d)                                                                                      # reste d'une fabrication interrompue
+        chaine.lier_tfc(de)                                                    # pleine résolution (2026-12-23 : la livrée de Lightning McQueen sortait floue)
+        if chaine.ouvrir(de, [f]): continue
+        prend(d); faits.append((d, os.path.join(de, f)))
+        for _ in (1, 2):
+            if chaine.umodel(de, ex, f, *chaine.IMAGES): break
 
 def communs_shaders(code):
     """matériaux du jeu (shaders_jeu.py, 2026-12-22) : les textures partagées de Startup.upk, exportées une seule fois pour toutes les voitures"""
@@ -142,81 +108,68 @@ def communs_shaders(code):
             run([PY, "-I", BASE + r"\scripts\preparer_commun.py", "--textures", ",".join(noms)], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=600)
     except Exception as e: print("textures communes : %s (les matériaux concernés garderont l'ancienne méthode)" % e, flush=True)
 
-def menage_racines(faits):
-    for ex, up in faits:
-        if not rend(ex): continue
-        _shutil.rmtree(ex, ignore_errors=True)
-        try: os.remove(up)
-        except OSError: pass
+def menage(faits):
+    """mode léger (2026-11-24) : les exports bruts du jeu et les paquets ouverts ne servent qu'à la construction"""
+    for ex, paquet in faits:
+        if rend(ex): chaine.effacer(ex); chaine.effacer(paquet)
 
-def menage_export(ed, pk):
-    """mode léger (2026-11-24) : l'export brut du jeu et le paquet déchiffré ne servent qu'à la construction"""
-    if os.path.basename(ed).lower() == "wheel_oemplus_sf" or not rend(ed): return
-    _shutil.rmtree(ed, ignore_errors=True)
-    try: os.remove(os.path.join(DEC, pk))
-    except OSError: pass
+def erreur_de(res):
+    """la ligne qui dit pourquoi Blender n'a pas fini"""
+    L = [l.strip() for l in (res.stdout + "\n" + res.stderr).splitlines()]
+    return next((l for l in reversed(L) if re.match(r"[\w.]*(Error|Exception)\b", l)), next((l for l in reversed(L) if l and l != "Blender quit"), "arret sans message"))[:200]
 
-rap = open(BASE + r"\lote_rapport.jsonl", "a", encoding="utf-8")
+rap = open(BASE + r"\lote_rapport.jsonl", "a", encoding="utf-8"); REUSSIES = []
 VERROU_EXPORT = threading.Lock(); VERROU_SORTIE = threading.Lock()
+
+def fabriquer(code, nom, dossier, blend, pk, st, faits):
+    """-> état ; « faits » reçoit ce qu'il faudra effacer après"""
+    ed = os.path.join(EXP, os.path.splitext(pk)[0])
+    with VERROU_EXPORT:                                       # une seule extraction a la fois
+        if not USAGES.get(ed.lower()): chaine.effacer(ed); chaine.effacer(os.path.join(DEC, pk))          # restes d'une fabrication interrompue, peut-être à moitié écrits (2026-12-29)
+        chaine.effacer(os.path.join(dossier, "textures"))
+        prend(ed); faits.append((ed, os.path.join(DEC, pk)))
+        print("[etape] Export du jeu : %s" % nom, flush=True)
+        rate = chaine.ouvrir(DEC, [pk]).get(pk)
+        if rate: return rate
+        for _ in (1, 2):                                      # UModel s'arrête parfois en route ; « -nooverwrite » : une voiture du même lot lit peut-être déjà les images de celle-ci
+            if chaine.umodel(DEC, EXP, pk, "-nooverwrite"): break
+        if not os.path.isdir(os.path.join(ed, "SkeletalMesh3")): return "export sans mesh"
+        if code.lower() in COMMUN and not os.path.exists(MARQUEUR_COMMUN):      # materiaux partages du paquet Startup.upk, prepares une fois
+            run([PY, "-I", BASE + r"\scripts\preparer_commun.py"], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=1800)
+        if not os.path.exists(os.path.join(dossier, "decals", "decals.json")):      # avant la construction : la voiture sort directement avec son menu de décals (bêta 2026-11-17)
+            print("[etape] Liste des décalcomanies : %s" % nom, flush=True)          # seulement la liste et les vignettes ; le décal choisi est fait à l'envoi
+            try: run([PY, "-I", BASE + r"\scripts\lote_decals.py", sortie, code], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL, RL_MINIATURES=MINIA), timeout=1800)
+            except subprocess.TimeoutExpired: print("   liste des décalcomanies : trop long, elle sera refaite", flush=True)          # la voiture se construit quand même
+        exporter_racines(code, faits); communs_shaders(code)   # textures prises dans un autre paquet (mode léger)
+    print("[etape] Construction : %s" % nom, flush=True)      # Blender : plusieurs voitures en parallele
+    mini = os.path.join(MINIA, "%s (%s).png" % (nom, code))
+    res = run([BLENDER, "-b", "--factory-startup", "--python", BASE + r"\scripts\construire_voiture.py", "--", ed, code, nom, dossier] + ([mini] if os.path.exists(mini) else []))
+    m = re.search(r"RAPPORT_JSON (.*)", res.stdout)
+    if not m or not os.path.exists(blend):
+        st["err"] = (res.stdout + res.stderr)[-300:]; chaine.effacer(blend)          # à moitié faite : ne doit pas passer pour une voiture prête
+        return "blender echoue : " + erreur_de(res)
+    rp = json.loads(m.group(1)); st["materiaux"] = [x["type"] for x in rp["materiaux"]]; st["roues"] = len(rp.get("roues") or []); st["manquantes"] = len(rp["manquantes"])
+    sj = rp.get("shaders_jeu") or {}
+    if sj.get("gardes") or sj.get("erreur"): st["ancienne_methode"] = sj.get("gardes") or sj.get("erreur")      # matériaux restés à l'ancienne méthode, et pourquoi (2026-12-22)
+    return "ok"
 
 def traiter(r):
     code, nom = r["Code"], (r["Nom"] or "(sans nom) " + r["Code"])
     label = re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (nom, code)).replace("[", "(").replace("]", ")")
-    dossier = os.path.join(sortie, label); blend = os.path.join(dossier, label + ".blend")
-    st = {"code": code, "nom": nom, "etat": "?", "t": time.strftime("%H:%M:%S")}
-    t0 = time.time()
-    if "--si-ancien" in sys.argv and not os.path.exists(blend):          # ne touche QUE les voitures deja construites (le lot principal fait les autres)
-        return
+    dossier = os.path.join(sortie, label); blend = os.path.join(dossier, label + ".blend"); pk = dispo.get("body_%s_sf.upk" % code.lower())
+    st = {"code": code, "nom": nom, "etat": "?", "t": time.strftime("%H:%M:%S")}; t0 = time.time(); faits = []
     try:
-        ancien = False
-        if "--si-ancien" in sys.argv and os.path.exists(blend):          # refaire si le .blend est plus vieux que les scripts de construction
-            ref = max(os.path.getmtime(os.path.join(BASE, "scripts", s)) for s in ("construire_voiture.py", "rl_voiture_auto.py", "shaders_jeu.py", "shaders_voitures.zip", "pieces_voiture.py", "shaders_pieces.zip") if os.path.isfile(os.path.join(BASE, "scripts", s)))
-            ancien = os.path.getmtime(blend) < ref
-        if os.path.exists(blend) and not force and not ancien: st["etat"] = "deja fait"
-        else:
-            pk = dispo.get("body_%s_sf.upk" % code.lower())
-            if not pk: st["etat"] = "pas de package"
-            else:
-                ed = os.path.join(EXP, os.path.splitext(pk)[0])
-                with VERROU_EXPORT:                                       # une seule extraction a la fois
-                    prend(ed)
-                    print("[etape] Export du jeu : %s" % nom, flush=True)
-                    if not os.path.exists(os.path.join(DEC, pk)):
-                        env = dict(os.environ, RL_OUT=DEC)
-                        res = run([PY, "-I", BASE + r"\scripts\unpack_rl.py", pk], env=env)
-                        if "aucune cle" in res.stdout: st["etat"] = "cle AES manquante"
-                        elif not os.path.exists(os.path.join(DEC, pk)): st["etat"] = "decryptage echoue: " + res.stdout[-200:]
-                    if not st["etat"].startswith(("cle", "decryptage")):
-                        if not os.path.isdir(os.path.join(ed, "SkeletalMesh3")):
-                            run([BASE + r"\umodel\umodel_64.exe", "-game=rocketleague", "-path=" + DEC, "-out=" + EXP, "-export", pk])
-                        if not os.path.isdir(os.path.join(ed, "SkeletalMesh3")): st["etat"] = "export sans mesh"
-                        elif code.lower() in COMMUN and not os.path.exists(MARQUEUR_COMMUN):      # materiaux partages du paquet Startup.upk, prepares une fois
-                            run([PY, "-I", BASE + r"\scripts\preparer_commun.py"], env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL), timeout=1800)
-                        if st["etat"] == "?" and "--sans-decals" not in sys.argv and not os.path.exists(os.path.join(dossier, "decals", "decals.json")):
-                            # décalcomanies préparées AVANT la construction : la voiture sort directement avec son menu de décals (bêta 2026-11-17)
-                            print("[etape] Liste des décalcomanies : %s" % nom, flush=True)          # seulement la liste et les vignettes ; le décal choisi est fait à l'envoi
-                            run([PY, "-I", BASE + r"\scripts\lote_decals.py", sortie, "--avant-construction", code],
-                                env=dict(os.environ, RL_TOOLS=BASE, RL_COOKED=RL, RL_MINIATURES=MINIA), timeout=1800)
-                if st["etat"] == "?":                                     # construction Blender : en parallele
-                    with VERROU_EXPORT: autres_ = exporter_racines(code); communs_shaders(code)   # textures prises dans un autre paquet (mode léger)
-                    print("[etape] Construction : %s" % nom, flush=True)
-                    mini = os.path.join(MINIA, "%s (%s).png" % (nom, code))
-                    res = run([BLENDER, "-b", "--factory-startup", "--python", BASE + r"\scripts\construire_voiture.py", "--", ed, code, nom, dossier] + ([mini] if os.path.exists(mini) else []))
-                    m = re.search(r"RAPPORT_JSON (.*)", res.stdout)
-                    if m and os.path.exists(blend):
-                        rp = json.loads(m.group(1)); st["etat"] = "ok"; st["materiaux"] = [x["type"] for x in rp["materiaux"]]
-                        menage_export(ed, pk)
-                        st["roues"] = len(rp.get("roues") or []); st["manquantes"] = len(rp["manquantes"])
-                        sj = rp.get("shaders_jeu") or {}
-                        if sj.get("gardes") or sj.get("erreur"): st["ancienne_methode"] = sj.get("gardes") or sj.get("erreur")      # matériaux restés à l'ancienne méthode, et pourquoi (2026-12-22)
-                    else: st["etat"] = "blender echoue"; st["err"] = (res.stdout + res.stderr)[-300:]
-                    menage_racines(autres_)
-        if apercu and st["etat"] in ("ok", "deja fait") and os.path.exists(blend) and (force or not os.path.exists(os.path.join(dossier, "apercu.png"))):
-            run([BLENDER, "-b", "--factory-startup", blend, "--python", BASE + r"\scripts\apercu_voiture.py", "--", os.path.join(dossier, "apercu.png")])
-    except Exception as e:
-        st["etat"] = "exception: %s" % e
+        if os.path.exists(blend) and not force: st["etat"] = "deja fait"
+        elif not pk: st["etat"] = "pas de package"
+        else:                                                 # une recette qui emprunte un skin : pas en même temps que la fabrication de ce décal (tenue de Lightning McQueen, 2026-12-29)
+            with chaine.Seul("decals") if any(x.startswith("export_decals/") for x in racines_recette(code)) else contextlib.nullcontext():
+                try: st["etat"] = fabriquer(code, nom, dossier, blend, pk, st, faits)
+                finally: menage(faits)
+    except subprocess.TimeoutExpired: st["etat"] = "trop long"
+    except Exception as e: st["etat"] = "exception: %s" % " ".join(str(e).split())
     st["sec"] = round(time.time() - t0, 1)
     with VERROU_SORTIE:
+        if st["etat"] in ("ok", "deja fait"): REUSSIES.append(code)
         rap.write(json.dumps(st, ensure_ascii=False) + "\n"); rap.flush()
         print(label, "->", st["etat"], "(%ss)" % st["sec"], flush=True)
 
@@ -224,3 +177,5 @@ if WORKERS == 1:
     for r in rows: traiter(r)
 else:
     with cf.ThreadPoolExecutor(WORKERS) as ex: list(ex.map(traiter, rows))
+rap.close()
+if codes and not REUSSIES: sys.exit(1)          # aucune des voitures demandées n'est prête

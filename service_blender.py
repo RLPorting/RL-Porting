@@ -130,7 +130,8 @@ class Service:
         self.ajuster()
 
     def fermer_tout(self):
-        with self.verrou: libres, self.libres = self.libres, []
+        """tous fermés (autre Blender choisi dans les réglages, fin de l'appli) ; le compteur d'échecs repart de zéro : le nouveau Blender a sa chance (2026-12-29)"""
+        with self.verrou: libres, self.libres = self.libres, []; self.echecs = 0; self.connus.clear()
         for pid, c in libres: self._fermer(pid, c)
         with self.verrou: reste = list(self.procs)
         for pid in reste: self._tuer(pid)

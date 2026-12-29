@@ -102,14 +102,6 @@ def forme(nom, polylignes, couleur=(1, 1, 1, 1)):
     return ob
 
 
-def cercle(n=48, r=1.0, plan="XZ"):
-    pts = []
-    for i in range(n):
-        c, s_ = r * math.cos(i * math.tau / n), r * math.sin(i * math.tau / n)
-        pts.append((c, 0, s_) if plan == "XZ" else (c, s_, 0))
-    return pts
-
-
 # Formes de contrôle reprises de Rigacar 8.0 (GPL v3) : sommets (x, y, z) normalisés à ±1, arêtes. Repère Rigacar : avant de la voiture = -Y, sol = plan XY.
 RIGACAR = {
     "root": ([(-0.444, -0.675, 0.0), (-0.342, -0.778, 0.0), (-0.437, -0.714, 0.0), (-0.414, -0.748, 0.0), (-0.381, -0.77, 0.0), (0.342, -0.778, 0.0), (0.444, -0.675, 0.0), (0.381, -0.77, 0.0), (0.414, -0.748, 0.0), (0.437, -0.714, 0.0), (-0.444, 0.897, 0.0), (-0.342, 1.0, 0.0), (-0.437, 0.937, 0.0), (-0.414, 0.97, 0.0), (-0.381, 0.992, 0.0), (0.444, 0.897, 0.0), (0.342, 1.0, 0.0), (0.437, 0.937, 0.0), (0.414, 0.97, 0.0), (0.381, 0.992, 0.0), (0.11, -0.778, 0.0), (-0.11, -0.778, 0.0), (0.11, -0.864, 0.0), (-0.11, -0.864, 0.0), (0.269, -0.864, 0.0), (-0.269, -0.864, 0.0), (0.0, -1.0, 0.0)], [(0, 2), (2, 3), (3, 4), (4, 1), (5, 7), (7, 8), (8, 9), (9, 6), (10, 12), (12, 13), (13, 14), (14, 11), (15, 17), (17, 18), (18, 19), (19, 16), (0, 10), (6, 15), (11, 16), (20, 5), (21, 1), (22, 20), (23, 21), (24, 22), (25, 23), (26, 24), (26, 25)]),
@@ -151,7 +143,6 @@ def _forme_rigacar(cle, plan):
 
 
 def formes(L, W, H):
-    fl = lambda x0, y0, x1, y1: [(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)]
     F = {}
     # flèche au sol (comme sur la référence) : grande flèche vers l'avant + cadre
     src = {"racine": ("root", None), "roue": ("roue", None), "direction": ("steering", None),   # direction : double flèche devant (gauche/droite)
@@ -755,7 +746,8 @@ def capteurs(scene, depsgraph=None):
                 return r[0] is not None, r[0]
         else:
             def tir(o, d):
-                return sol.ray_cast(o, d)[:2]
+                try: return sol.ray_cast(o, d)[:2]
+                except RuntimeError: return False, None      # map tout juste arrivée : Blender n'a pas encore préparé ce sol, la mise à jour suivante le fera
         for lado, n in (("fr_r", "AVD"), ("fr_l", "AVG"), ("bk_r", "ARD"), ("bk_l", "ARG")):
             h = ab[f"wheel_disc_{lado}"].head_local
             w = arm.matrix_world @ (M @ Vector((h.x, h.y, 0.0)))
@@ -1019,7 +1011,7 @@ def poser_fiche(coll, cmd):
         jeu.update_tag(); bpy.context.view_layer.update()
         for d in jeu.animation_data.drivers:
             if any('"%s"' % n in d.data_path for n in V): d.driver.is_valid = True
-    for i, (n, (x, y, z), rot) in enumerate(F.get("sorties", ())):
+    for i, (n, (x, y, z), _) in enumerate(F.get("sorties", ())):
         o_ = jeu.data.bones.get(n)
         if o_ is None: continue
         e = bpy.data.objects.new("Sortie boost" + (" gauche" if y < 0 else " droite" if y > 0 else ""), None)
@@ -1379,7 +1371,18 @@ class VOITURE_OT_manette(bpy.types.Operator):
                 e.default_value = False
             raise
         context.scene.voiture_actif = True
-        self.vues, self.fils = [], []                                 # vue propre comme dans un jeu : squelette et contour de sélection cachés pendant la conduite
+        self.vues, self.fils = [], []; self.vue = self.espace = self.focale = self.effets = self.timer = None
+        try:
+            self._partir(context)
+        except Exception:                                             # la vue, les feux et le bouton reviennent comme avant (2026-12-29 : le bouton restait bloqué sur « Arrêter »)
+            self._ranger(context)
+            raise
+        self.report({"INFO"}, TRAD(f"{nom} : c'est parti" if nom else "Pas de manette : conduite aux flèches du clavier" + souci))
+        return {"RUNNING_MODAL"}
+
+    def _partir(self, context):
+        """vue de conduite, fumée et traces, puis la boucle : 60 fois par seconde"""
+        # vue propre comme dans un jeu : squelette et contour de sélection cachés pendant la conduite
         for a in context.screen.areas:
             if a.type == "VIEW_3D":
                 o = a.spaces.active.overlay
@@ -1388,7 +1391,6 @@ class VOITURE_OT_manette(bpy.types.Operator):
         v3d = context.space_data if context.space_data and context.space_data.type == "VIEW_3D" else next((a.spaces.active for a in context.screen.areas if a.type == "VIEW_3D"), None)
         self.vue = v3d.region_3d if v3d and v3d.region_3d.view_perspective != "CAMERA" else None        # vue 3D ordinaire : elle suit la voiture ; vue par une caméra : on n'y touche pas
         self.espace, self.focale = (v3d, v3d.lens) if self.vue else (None, None)                      # la vue s'élargit avec la vitesse ; rendue à la fin
-        self.effets = None
         try:
             self.effets = Effets(self.arm, self.dyn, self.K, self.siens)
         except Exception as e:                                        # sans fumée ni traces, la conduite marche pareil
@@ -1396,8 +1398,6 @@ class VOITURE_OT_manette(bpy.types.Operator):
         self.t = time.perf_counter(); self.t_info = 0.0
         self.timer = context.window_manager.event_timer_add(1 / 60, window=context.window)
         context.window_manager.modal_handler_add(self)
-        self.report({"INFO"}, TRAD(f"{nom} : c'est parti" if nom else "Pas de manette : conduite aux flèches du clavier" + souci))
-        return {"RUNNING_MODAL"}
 
     def _vue_propre(self):
         """Superpositions pendant la conduite. Allumées : seulement le squelette et les contours en moins. Coupées par l'utilisateur : rallumées mais VIDES, l'image est
@@ -1598,7 +1598,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
             except (ReferenceError, RuntimeError):
                 pass
         self.doubles = []
-        for prise, k, c, pilote, _ in self.feux:
+        for _, _, c, pilote, _ in self.feux:
             try:
                 c.id = self.arm; pilote.is_valid = True
             except (ReferenceError, AttributeError):
@@ -1848,7 +1848,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
         if getattr(self, "effets", None):
             self.effets.fin(); self.effets = None
         _PILOTE[:] = [None, 0.0, None]; _TRAJET[0] = None
-        context.window_manager.event_timer_remove(self.timer)
+        if self.timer is not None: context.window_manager.event_timer_remove(self.timer); self.timer = None
         context.workspace.status_text_set(None)
         self._rendre()
         for o, avant, _ in self.vues:
@@ -2083,7 +2083,7 @@ class BalleRL:
         return j
 
     def pas(s, h, monde, auto):
-        r = s.RAYON; s.repos += h
+        s.repos += h
         s.v.z -= 650.0 * auto.fg * h; s.v *= 0.97 ** h; l = s.v.length
         if l > 6000.0: s.v *= 6000.0 / l
         avant = s.p.copy(); s.p += s.v * h; s.appui = Vector((0, 0, 0)); s._parois(monde)
@@ -2179,7 +2179,7 @@ class ConduiteRL:
         s.g, s.st, s.hbas = max(-1.0, min(1.0, gaz - frein)), stick, haut_bas
         s.derape, s.veut_boost, s.tient = derape, boost, saut
         presse = saut and not s.appuye; s.appuye = saut
-        v0, cap0, sol0 = s.v.copy(), s.cap, s.au_sol; s.impact = 0.0; ay = 0.0
+        v0, cap0, sol0 = s.v.copy(), s.cap, s.au_sol; s.impact = 0.0
         s.monde = monde
         for i in range(n):
             s._pas(h, presse and i == 0)
@@ -2812,7 +2812,6 @@ def creer_camera(scene):
     cam.location = pos
     cam.rotation_euler = (Vector((1.0, 0.0, -0.22))).to_track_quat("-Z", "Y").to_euler()
     bpy.context.view_layer.update()
-    wm = cam.matrix_world.copy()
     cam["Distance"] = 7.5 * K; cam["Hauteur"] = 2.9 * K; cam["Retard"] = 4.0          # réglages : recul, hauteur, vitesse de suivi du cap
     scene.camera = cam
     return cam
@@ -2980,6 +2979,8 @@ def unregister():
     for lst, f in ((bpy.app.handlers.frame_change_post, _h_frame), (bpy.app.handlers.depsgraph_update_post, _h_depsgraph)):
         for h in [h for h in lst if getattr(h, "__name__", "") == f.__name__]:
             lst.remove(h)
+    for k in ("voiture_sol", "voiture_courbe", "voiture_mode", "voiture_balle", "voiture_modes", "voiture_actif", "voiture_enregistrer"):          # avant les classes : l'une d'elles sert à « voiture_modes »
+        if hasattr(bpy.types.Scene, k): delattr(bpy.types.Scene, k)
     for c in reversed(CLASSES):
         try:
             bpy.utils.unregister_class(c)

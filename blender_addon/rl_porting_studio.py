@@ -133,7 +133,7 @@ def garage_ue6(c, r, version):
     so = beton("Sol mouillé", r, .050, 1.0); objet("Sol autour (1)", *tour([(P1, -.01), (3.11, -.01)]), an, r, so); objet("Sol extérieur (1)", *tour([(3.69, -.01), (RM - .5, -.01)]), an, r, so)
     n = 20
     for z, R0, R1 in ((.0, 3.09, 3.13), (.0, 3.66, 3.70)): objet("Rail", *tour([(R0, -.01), (R0, .022), (R0 + .008, .03), (R1 - .008, .03), (R1, .022), (R1, -.01)]), an, r, lisse, False)
-    a = M("Bande percée"); g = a.n("ShaderNodeUVMap"); s = a.n("ShaderNodeSeparateXYZ"); a.l(g.outputs[0], s.inputs[0]); x, y = s.outputs[0], s.outputs[1]; ra = a.math("ADD", y, 0.0)
+    a = M("Bande percée"); g = a.n("ShaderNodeUVMap"); s = a.n("ShaderNodeSeparateXYZ"); a.l(g.outputs[0], s.inputs[0]); x, y = s.outputs[0], s.outputs[1]
     lig = a.math("FLOOR", y); fx = a.math("SUBTRACT", a.math("FRACT", a.math("ADD", x, a.math("MULTIPLY", a.math("MODULO", lig, 2.0), .5))), .5); fy = a.math("SUBTRACT", a.math("FRACT", y), .5); di = a.math("SQRT", a.math("ADD", a.math("MULTIPLY", fx, fx), a.math("MULTIPLY", fy, fy))); pt = a.plage(di, .22, .29, 1, 0)
     b = a.n("ShaderNodeBsdfPrincipled"); mx = a.n("ShaderNodeMix", data_type="RGBA"); a.l(pt, mx.inputs[0]); mx.inputs[6].default_value = (.035, .035, .037, 1); mx.inputs[7].default_value = (.62, .62, .63, 1); a.l(mx.outputs[2], b.inputs["Base Color"]); a.l(a.plage(pt, 0, 1, .42, .22), b.inputs["Roughness"]); b.inputs["Metallic"].default_value = .85
     bp = a.n("ShaderNodeBump"); bp.inputs["Distance"].default_value = .006; bp.inputs["Strength"].default_value = .8; a.l(a.plage(di, .16, .30, 1, 0), bp.inputs["Height"]); a.l(bp.outputs[0], b.inputs["Normal"]); a.l(b.outputs[0], a.out.inputs[0])
@@ -168,7 +168,7 @@ def garage_ue6(c, r, version):
     cams = [camera(ca, r, "Caméra bande-annonce", (2.55, -4.95, 1.38), (.08, 0, .16), 26), camera(ca, r, "Caméra joueurs", (5.0, -3.75, 1.35), (.0, 0, .58), 33), camera(ca, r, "Caméra plongée", (4.6, -4.6, 3.3), (0, 0, .45), 32)]
     return cams
 def sol_sombre(c, racine, p, face):
-    cx = z0 = 0.0
+    cx = 0.0
     """sol et mur d'une seule pièce (cyclo rond) : béton sombre, par endroits humide"""
     n, R, r, H = 160, 27.0, 8.0, 14.0; prof = [(0, 0), (3, 0), (6, 0), (10, 0), (15, 0), (R - r, 0)] + [(R - r + r * math.sin(a), r - r * math.cos(a)) for a in [math.radians(k * 7.5) for k in range(1, 13)]] + [(R, H)]
     V, F = [(0, 0, 0)], []
@@ -234,7 +234,7 @@ def finition(sc):
     for k, v in (("Type", "Bloom"), ("Quality", "High"), ("Threshold", 1.6), ("Strength", .22), ("Size", .55)): b.inputs[k].default_value = v
     g.links.new(a.outputs["Image"], b.inputs["Image"]); g.links.new(b.outputs["Image"], o.inputs[0]); a.location.x, o.location.x = -300, 300; sc.compositing_node_group = g
 def poser(sc, v, genre):
-    deja = studio(); avant = {k: deja[k] for k in deja.keys() if k.startswith("avant_")} if deja else None; monde = deja.get("monde") if deja else sc.world; cam_avant = deja.get("cam") if deja else sc.camera; vue = sc.camera if deja else None; gardee = deja is not None and sc.camera is not None and sc.camera.name in {o.name for o in bpy.data.collections[NOM].all_objects}
+    deja = studio(); avant = {k: deja[k] for k in deja.keys() if k.startswith("avant_")} if deja else None; monde = deja.get("monde") if deja else sc.world; cam_avant = deja.get("cam") if deja else sc.camera; gardee = deja is not None and sc.camera is not None and sc.camera.name in {o.name for o in bpy.data.collections[NOM].all_objects}
     if deja: retirer(sc, False)
     lieu, an, L, large, objets = repere(v); c = coll(NOM, sc.collection); r = bpy.data.objects.new(NOM, None); c.objects.link(r); r.empty_display_type = "CIRCLE"; r.empty_display_size = 3.6; ech = L / 4.6; r.scale = (ech,) * 3; r.rotation_euler.z = an; r.location = lieu - Vector((0, 0, .022 * ech if genre != "sombre" else 0))
     r["genre"] = genre; r["Eevee"] = float("EEVEE" in sc.render.engine)

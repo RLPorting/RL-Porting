@@ -31,7 +31,7 @@ def construire(pkg):
     if not cand: return {"code": stem, "etat": "pas de mesh"}
     bons = sorted([c for c in cand if not EXCLU.search(os.path.basename(c))] or cand, key=os.path.getsize, reverse=True)[:6]
     nom, qual = NOMS.get(stem.lower() + ".upk", (re.sub(r"_SF$", "", re.sub(r"^[a-z]+_", "", stem, count=1, flags=re.I), flags=re.I), ""))
-    label = re.sub(r'[<>:"/\|?*]', "", "%s (%s)" % (nom, stem)); dossier = os.path.join(SORTIE, label); os.makedirs(dossier, exist_ok=True)
+    label = re.sub(r'[<>:"/\\|?*]', "", "%s (%s)" % (nom, stem)); dossier = os.path.join(SORTIE, label); os.makedirs(dossier, exist_ok=True)
     cible = os.path.join(dossier, label + ".blend")
     bpy.ops.wm.read_factory_settings(use_empty=True); build_groups()
     coll = bpy.data.collections.new(label); bpy.context.scene.collection.children.link(coll)
@@ -58,10 +58,7 @@ def construire(pkg):
     coll.asset_mark()
     try: coll.asset_data.description = "%s Rocket League : %s %s" % (ETIQ, nom, ("(" + qual + ")") if qual else ""); coll.asset_data.tags.new("Rocket League"); coll.asset_data.tags.new(ETIQ)
     except Exception: pass
-    bpy.ops.wm.save_as_mainfile(filepath=cible)
-    try: bpy.ops.file.make_paths_relative()
-    except Exception: pass
-    bpy.ops.wm.save_mainfile()
+    enregistrer(cible)
     return {"code": stem, "nom": nom, "qualite": qual, "etat": "ok", "label": label, "textures": nb_tex, "meshes": len(coll.objects)}
 
 liste = PAQUETS or sorted(d for d in os.listdir(EXPD) if os.path.isdir(os.path.join(EXPD, d)))

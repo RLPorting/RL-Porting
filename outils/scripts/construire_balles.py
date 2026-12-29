@@ -4,6 +4,7 @@ reglages dehors : Couleur lumiere, Force lumiere, Rugosite, Metal). Meshes et te
 import bpy, os, sys, json, re
 SC = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + r"\scripts"
 exec(open(os.path.join(SC, "rl_voiture_auto.py"), encoding="utf-8").read())      # lire_psk, mesh_depuis_psk, _group, _tex, _uv, _sock, _new_car_group...
+sys.path.insert(0, SC); from enregistrer_blend import enregistrer
 
 args = sys.argv[sys.argv.index("--") + 1:]
 EXP, SORTIE = args[0], args[1]
@@ -107,9 +108,6 @@ for nom, code, mesh, d, n, e in BALLES:
     try: coll.asset_data.description = "Balle Rocket League : %s" % nom; coll.asset_data.tags.new("Rocket League")
     except Exception: pass
     cible = os.path.join(dossier, label + ".blend")
-    bpy.ops.wm.save_as_mainfile(filepath=cible)
-    try: bpy.ops.file.make_paths_relative()
-    except Exception: pass
-    bpy.ops.wm.save_mainfile()
+    enregistrer(cible)
     resultats.append({"code": code, "nom": nom, "etat": "ok", "fichier": cible, "diffuse": bool(D), "normale": bool(N), "emission": bool(E), "sommets": len(P)})
 print("RAPPORT_BALLES " + json.dumps(resultats, ensure_ascii=False))

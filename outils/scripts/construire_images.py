@@ -46,10 +46,8 @@ def construire(pkg):
         coll.asset_mark()
         try: coll.asset_data.description = "%s Rocket League : %s (relief de la finition, a appliquer sur la peinture)" % (ETIQ, nom); coll.asset_data.tags.new("Rocket League"); coll.asset_data.tags.new(ETIQ)
         except Exception: pass
-        cible = os.path.join(dossier, label + ".blend"); bpy.ops.wm.save_as_mainfile(filepath=cible)
-        try: bpy.ops.file.make_paths_relative()
-        except Exception: pass
-        bpy.ops.wm.save_mainfile()
+        cible = os.path.join(dossier, label + ".blend")
+        enregistrer(cible)
         return {"code": stem, "nom": nom, "qualite": qual, "etat": "ok", "label": label, "textures": len(ims), "type": "finition-normale"}
     x = 0.0
     for f, img in ims.items():
@@ -68,10 +66,8 @@ def construire(pkg):
     coll.asset_mark()
     try: coll.asset_data.description = "%s Rocket League : %s %s" % (ETIQ, nom, ("(" + qual + ")") if qual else ""); coll.asset_data.tags.new("Rocket League"); coll.asset_data.tags.new(ETIQ)
     except Exception: pass
-    cible = os.path.join(dossier, label + ".blend"); bpy.ops.wm.save_as_mainfile(filepath=cible)
-    try: bpy.ops.file.make_paths_relative()
-    except Exception: pass
-    bpy.ops.wm.save_mainfile()
+    cible = os.path.join(dossier, label + ".blend")
+    enregistrer(cible)
     return {"code": stem, "nom": nom, "qualite": qual, "etat": "ok", "label": label, "textures": len(ims)}
 
 liste = PAQUETS or sorted(d for d in os.listdir(EXPD) if os.path.isdir(os.path.join(EXPD, d)))

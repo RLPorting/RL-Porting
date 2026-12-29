@@ -2,6 +2,7 @@
 import bpy, os, sys, json, re
 SC = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + r"\scripts"
 exec(open(os.path.join(SC, "rl_voiture_auto.py"), encoding="utf-8").read())
+sys.path.insert(0, SC); from enregistrer_blend import enregistrer
 RL_RAPIDE = True          # calculs numpy au bit près (rl_calcul.py, 2026-12-05) à la place des boucles Python
 
 args = sys.argv[sys.argv.index("--") + 1:]
@@ -387,10 +388,7 @@ except Exception as e_:
 # ---------------- enregistrement (chemins relatifs) ----------------
 cible = os.path.join(SORTIE, LABEL.replace("/", "-") + ".blend")
 oublier_prechargement()
-bpy.ops.wm.save_as_mainfile(filepath=cible)
-try: bpy.ops.file.make_paths_relative()
-except Exception: pass
-bpy.ops.wm.save_mainfile()
+enregistrer(cible)
 rapport["fichier"] = cible
 try:                                                           # fiche commune asset.json (HUB multi-jeux, audit 2026-11-17)
     sys.path.insert(0, SC); import asset_json

@@ -215,7 +215,6 @@ def importer(blend, nom, variante=None, toutes=False, attacher=None, voiture_nom
     prop = {"antenne": "socket_antenne", "chapeau": "socket_chapeau"}.get(attacher or "")
     voiture = _voiture_cible(prop, [bpy.context.view_layer.objects.active] + list(bpy.context.selected_objects), voiture_nom) if prop else None
     avant_img = set(bpy.data.images.keys())
-    avant_mat = set(bpy.data.materials.keys())
     avant_grp = set(bpy.data.node_groups.keys())
     with bpy.data.libraries.load(blend, link=False) as (src, dst):
         if nom in src.collections:
@@ -606,7 +605,7 @@ def neutraliser_roues(mats):
                 continue
             nt = g.node_tree
             if "Couleur principale" in g.inputs:
-                c = tuple(g.inputs["Couleur principale"].default_value)[:3]; h, sa, v = colorsys.rgb_to_hsv(*c)
+                _, sa, v = colorsys.rgb_to_hsv(*tuple(g.inputs["Couleur principale"].default_value)[:3])
                 if sa > 0.5 and v > 0.4:
                     g.inputs["Couleur principale"].default_value = (0.8, 0.8, 0.8, 1)
                     for it in nt.interface.items_tree:
@@ -832,12 +831,20 @@ def _lot(actions, racines):
     return {"ok": bool(reps) and reps[0].get("ok", False), "reponses": reps, "collection": col}
 
 
+def _occupe():
+    """rendu ou cuisson en cours : ajouter une voiture à ce moment-là peut faire planter Blender (2026-12-29)"""
+    try: return any(bpy.app.is_job_running(j) for j in ("RENDER", "OBJECT_BAKE"))
+    except Exception: return False
+
+
 def _traiter(msg):
     try:
         data = json.loads(msg)
         jeton, racines = _autorisation()
         if not jeton or data.get("jeton") != jeton:
             return {"ok": False, "erreur": "refusé : relance RL Porting (ou mets à jour l'addon depuis les Réglages)"}
+        if data.get("action") != "ping" and _occupe():
+            return {"ok": False, "erreur": "Un rendu est en cours, attends qu'il soit fini"}
         if data.get("action") == "lot":
             return _lot(data.get("actions") or [], racines)
         return _executer(data, racines)
@@ -881,29 +888,37 @@ def poll():
     return 0.05 if n else 0.1
 
 
-def _demarrer():
+_ATTEND = [False]                             # le message « port occupé » n'est écrit qu'une fois
+
+
+def _demarrer(force=False):
+    """se met à l'écoute de l'application. Une autre fenêtre Blender écoute déjà : nouvel essai toutes les 5 s, celle-ci prend le relais dès que l'autre est fermée (2026-12-29)"""
     global _srv
-    if _srv is not None:
-        return
+    if _srv is not None or (bpy.app.background and not force):      # Blender sans fenêtre (rendu en ligne de commande, outils) : il prendrait les envois à la place de celui qui est ouvert
+        return None
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         s.bind(("127.0.0.1", PORT))
     except OSError:
         s.close()
-        print("RL Porting Bridge : port %d occupé (une autre fenêtre Blender l'utilise ?)" % PORT)
-        return
+        if not _ATTEND[0]:
+            print("RL Porting Bridge : une autre fenêtre Blender reçoit déjà les envois ; celle-ci prendra le relais quand elle sera fermée")
+        _ATTEND[0] = True
+        return 5.0
     s.listen(4)
     s.setblocking(False)
-    _srv = s
+    _srv = s; _ATTEND[0] = False
     if not bpy.app.timers.is_registered(poll):
         bpy.app.timers.register(poll, first_interval=0.5, persistent=True)
     print("RL Porting Bridge : à l'écoute sur 127.0.0.1:%d" % PORT)
+    return None
 
 
 def _arreter():
     global _srv
-    if bpy.app.timers.is_registered(poll):
-        bpy.app.timers.unregister(poll)
+    for f in (poll, _demarrer):
+        if bpy.app.timers.is_registered(f):
+            bpy.app.timers.unregister(f)
     if _srv is not None:
         try:
             _srv.close()
@@ -913,7 +928,8 @@ def _arreter():
 
 
 def register():
-    _demarrer()
+    if _demarrer() and not bpy.app.timers.is_registered(_demarrer):
+        bpy.app.timers.register(_demarrer, first_interval=5.0, persistent=True)
     if panneau_voiture is not None:          # avant la conduite : il s'affiche au-dessus
         try:
             panneau_voiture.register(sys.modules[__name__])

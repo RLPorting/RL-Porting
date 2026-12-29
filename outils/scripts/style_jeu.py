@@ -19,7 +19,7 @@ def faire(dossier):
     try:
         subprocess.run([sys.executable, "-I", os.path.join(BASE, "scripts", "unpack_rl.py"), *P], env=dict(os.environ, RL_OUT=T, RL_COOKED=JEU, RL_TOOLS=BASE), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BAS, timeout=300)
         for p, noms in BOUTONS.items():
-            subprocess.run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + T, "-out=" + os.path.join(T, "exp"), "-export", *["-obj=" + x for x in noms], p + ".upk"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BAS, timeout=120)
+            subprocess.run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + T, "-out=" + os.path.join(T, "exp"), "-export", *["-obj=" + x for x in noms], p + ".upk"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BAS, timeout=120, cwd=T)          # cwd : le journal d'UModel part avec le dossier de travail
             for x, so in noms.items():
                 f = next((os.path.join(d, g) for d, _, L in os.walk(os.path.join(T, "exp", p)) for g in L if g.lower() in (x.lower() + ".tga", x.lower() + ".png")), None)
                 if f: garder(Image.open(f).convert("RGBA"), so + ".png", optimize=True); n += 1

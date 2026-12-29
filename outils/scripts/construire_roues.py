@@ -5,6 +5,7 @@ une matiere qui contient a la fois WheelDiffuse et TireDiffuse est coupee en Jan
 import bpy, os, sys, json, re, math
 SC = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) + r"\scripts"
 exec(open(os.path.join(SC, "rl_voiture_auto.py"), encoding="utf-8").read())
+sys.path.insert(0, SC); from enregistrer_blend import enregistrer
 
 args = sys.argv[sys.argv.index("--") + 1:]
 EXPD, SORTIE = args[0], args[1]; PAQUETS = [a for a in args[2:] if not a.startswith("--") and not a.startswith("@")]
@@ -32,9 +33,9 @@ try:
 except Exception as e:
     print("items.json illisible", e)
 
-# ---- index global des textures exportees (nom -> chemin)
-INDEX = {}
-for dp in sorted(os.listdir(EXPD), key=lambda d: d.lower() not in {p.lower() for p in PAQUETS}):      # 2026-12-28 : ses propres images d'abord ; celles d'un objet fabriqué en même temps sont effacées dès qu'il est fini
+# ---- textures exportees (nom -> chemin) : celles des paquets demandes seulement ; un autre objet se fabrique souvent en meme temps, dans le meme dossier (2026-12-29)
+INDEX = {}; _DEMANDES = {p.lower() for p in PAQUETS}
+for dp in sorted(d for d in os.listdir(EXPD) if not _DEMANDES or d.lower() in _DEMANDES):
     td = os.path.join(EXPD, dp, "Texture2D")
     try: fs_ = os.listdir(td)
     except OSError: continue
@@ -749,10 +750,7 @@ def construire(pkg):
     coll = bpy.data.collections.new(label); bpy.context.scene.collection.children.link(coll); coll.objects.link(obj); coll.asset_mark()
     try: coll.asset_data.description = "Roue Rocket League : %s %s" % (nom, ("(" + qual + ")") if qual else ""); coll.asset_data.tags.new("Rocket League"); coll.asset_data.tags.new("Roue")
     except Exception: pass
-    bpy.ops.wm.save_as_mainfile(filepath=cible)
-    try: bpy.ops.file.make_paths_relative()
-    except Exception: pass
-    bpy.ops.wm.save_mainfile()
+    enregistrer(cible)
     return {"code": stem, "nom": nom, "qualite": qual, "etat": "ok", "label": label, "textures": nb_tex, "coupe": bool(coupes), "roles": [r for _, r in slots], "mesh": os.path.basename(mesh), **({"shaders_jeu": jeu.pop("faits"), **jeu} if "faits" in jeu else jeu)}
 
 liste = PAQUETS or sorted(d for d in os.listdir(EXPD) if os.path.isdir(os.path.join(EXPD, d)))

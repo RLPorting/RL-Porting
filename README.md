@@ -60,7 +60,8 @@ Après l'envoi, clique sur la voiture et ouvre le panneau **Voiture** (touche `N
 
 ## Bêta : signaler un problème
 
-Ouvre une *Issue* sur cette page avec : la voiture ou l'objet concerné, ce que tu as fait, ce que tu attendais, et le contenu de **Réglages → Journal** si une tâche a échoué.
+Ouvre une *Issue* sur cette page avec : la voiture ou l'objet concerné, ce que tu as fait et ce que tu attendais.
+Si quelque chose a échoué, ajoute la fin du fichier `erreurs.log` : appuie sur `Windows + R`, colle `%LOCALAPPDATA%\RL Porting`, valide, et ouvre-le. Il ne contient aucun nom d'utilisateur.
 
 ## Pour les développeurs
 
@@ -70,8 +71,7 @@ python app.py
 ```
 
 - [Les étapes de la chaîne de fabrication et les scripts](docs/PIPELINE.md)
-- `python outils/scripts/tests_voitures.py` : contrôle automatique des matériaux de toutes les voitures construites
-- `python outils/pipeline.py verifier` : contrôle des matériaux et du rig
+- `python outils/pipeline.py` : la chaîne en ligne de commande, sans ouvrir l'application
 
 ## Limites connues
 

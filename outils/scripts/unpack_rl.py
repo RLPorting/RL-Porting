@@ -1,5 +1,6 @@
 """Decrypte + decompresse un .upk de Rocket League (formats 868/29..34) vers un .upk clair lisible par UModel.
-Code ecrit pour cette session ; seule dependance externe : cryptography (installee dans pylibs)."""
+    python -I unpack_rl.py <paquet.upk> [...]      (RL_COOKED : dossier du jeu, RL_OUT : dossier de sortie)
+Seule dependance externe : cryptography (installee dans pylibs)."""
 import sys, struct, base64, zlib, os
 BASE = os.environ.get("RL_TOOLS", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # dossier d'outils (pylibs, telechargements...)
 sys.path.insert(0, BASE + r"\pylibs")
@@ -11,17 +12,8 @@ def _cles():
     """cles de la communaute (depot public CrunchyRL/RLUPKTools) : telechargees au premier besoin ; aucune cle n'est fournie avec l'application"""
     f = os.path.join(BASE, "telechargements", "keys.txt")
     if not os.path.isfile(f):
-        import urllib.request
-        os.makedirs(os.path.dirname(f), exist_ok=True)
-        data = urllib.request.urlopen("https://raw.githubusercontent.com/CrunchyRL/RLUPKTools/HEAD/keys.txt", timeout=120).read(5000001)
-        if not data.split() or len(data) > 5000000 or any(len(base64.b64decode(l, validate=True)) != 32 for l in data.split()): raise RuntimeError("liste de cles recue mais refusee : contenu inattendu")      # 2026-12-22
-        t = "%s.%d.tmp" % (f, os.getpid())                     # chacun son fichier provisoire : voiture et roue se construisent en même temps (2026-12-23)
-        with open(t, "wb") as g: g.write(data)
-        try: os.replace(t, f)
-        except OSError:                                        # l'autre programme l'a posé avant et le lit : le sien est aussi bon
-            os.remove(t)
-            if not os.path.isfile(f): raise
-    return [base64.b64decode(l.strip()) for l in open(f) if l.strip()]
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import chaine; chaine.telecharger("keys.txt")
+    with open(f) as g: return [base64.b64decode(l.strip()) for l in g if l.strip()]
 KEYS = _cles()
 
 def ecb(k, d):
@@ -29,7 +21,7 @@ def ecb(k, d):
     return c.update(d) + c.finalize()
 
 def unpack(name):
-    b = open(SRC + "\\" + name, "rb").read()
+    with open(os.path.join(SRC, name), "rb") as f: b = f.read()
     i32 = lambda o: struct.unpack_from("<i", b, o)[0]
     assert struct.unpack_from("<I", b, 0)[0] == 0x9E2A83C1
     hs = i32(8)
@@ -102,11 +94,17 @@ def unpack(name):
     struct.pack_into("<I", out, flags_off, struct.unpack_from("<I", out, flags_off)[0] & ~0x8)
     struct.pack_into("<I", out, comp_flags_off, 0)
     os.makedirs(OUT, exist_ok=True)
-    open(OUT + "\\" + name, "wb").write(out)
+    cible = os.path.join(OUT, name); tmp = "%s.%d.tmp" % (cible, os.getpid())          # écrit à côté puis échangé (2026-12-29) : un arrêt en route laissait un paquet coupé, pris ensuite pour un bon
+    try:
+        with open(tmp, "wb") as f: f.write(out)
+        try: os.replace(tmp, cible)
+        except PermissionError:                                                          # posé et déjà lu par un autre programme : le sien est aussi bon
+            if not os.path.isfile(cible): raise
+    finally:
+        if os.path.exists(tmp): os.remove(tmp)
     print("OK", name, "->", len(out), "octets (taille d'entree", stride, ",", cnt, "chunks)")
 
-for n in sys.argv[1:]:
-    try:
-        unpack(n)
-    except Exception as e:
-        import traceback; traceback.print_exc(); print("ECHEC", n, e)
+if __name__ == "__main__":
+    for n in sys.argv[1:]:
+        try: unpack(n)
+        except Exception as e: import traceback; traceback.print_exc(); print("ECHEC", n, e)

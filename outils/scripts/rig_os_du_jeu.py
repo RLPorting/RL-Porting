@@ -5,13 +5,15 @@ Utilisation dans Blender :  exec(open(r"...\\rig_os_du_jeu.py", encoding="utf-8"
   - propriétés sur le squelette : Braquage (°, + = gauche), Rotation roues (tours), Suspension FL/FR/BL/BR (cm), Roues au sol (0/1),
     Frein, Boost (0..1) ;
   - caisse (chassis_jnt) : hauteur / roulis / tangage par plan moyen des 4 suspensions ; bras (axleShaft) suivant l'écart caisse-roue ;
-    amortisseurs (Shock_A / Shock_B) en Damped Track l'un vers l'autre ;
+    amortisseurs (Shock_A / Shock_B) en Damped Track l'un vers l'autre, sans boucle (voir CIBLE) ;
   - lumières : dans le groupe de châssis, case « Lumières automatiques (rig) » (cochée = Frein / Boost, décochée = les Force du panneau).
 animer(squelette) crée l'animation d'essai (10 s : départ, virages, freinage, saut, réception, bosses)."""
 import bpy, struct, math
 from mathutils import Matrix, Quaternion, Vector
 
 COINS = ("FL", "FR", "BL", "BR")
+CIBLE = "_Shock_B_cible"          # 2026-12-29 : os vide, même place et même parent que Shock_B. Shock_A le vise au lieu de viser Shock_B, qui vise lui-même Shock_A :
+#                                   cette boucle, Blender la coupait au hasard, et le bas de chaque amortisseur visait la place que le haut avait à l'image d'avant
 
 
 def _rapide():
@@ -118,7 +120,8 @@ def commandes(arm):
             if d.length < 1e-6: continue
             d.normalize(); best = max(AX, key=lambda k: (ma.to_3x3() @ AX[k]).dot(d))
             if (ma.to_3x3() @ AX[best]).dot(d) > 0.98:
-                cc = pb[a_].constraints.new("DAMPED_TRACK"); cc.name = "Suit l'amortisseur"; cc.target = arm; cc.subtarget = b_; cc.track_axis = best; amort += 1
+                cc = pb[a_].constraints.new("DAMPED_TRACK"); cc.name = "Suit l'amortisseur"; cc.target = arm; cc.track_axis = best; amort += 1
+                cc.subtarget = p + CIBLE if b_.endswith("_Shock_B_jnt") and p + CIBLE in noms else b_
     _regle(arm)
     return bras, amort
 
@@ -148,6 +151,10 @@ def monter_rig(corps, chemin_psk, nom_squelette=None):
         b.head = m.translation; b.tail = m.translation + m.to_3x3() @ Vector((0, lg, 0)); b.align_roll(m.to_3x3() @ Vector((0, 0, 1))); eb[k] = b
     for k, (nom, par, q, p) in enumerate(os_):
         if k > 0: eb[k].parent = eb[par]
+    for p in COINS:
+        bas = arm_d.edit_bones.get(p + "_Shock_B_jnt")
+        if bas is None or p + "_Shock_A_jnt" not in arm_d.edit_bones: continue
+        c = arm_d.edit_bones.new(p + CIBLE); c.head, c.tail, c.roll, c.parent, c.use_deform = bas.head, bas.tail, bas.roll, bas.parent, False
     bpy.ops.object.mode_set(mode="OBJECT")
     arm.select_set(False)
     for o in sel: o.select_set(True)

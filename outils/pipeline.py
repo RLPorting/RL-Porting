@@ -1,107 +1,43 @@
-"""Point d'entree unique du pipeline Rocket League -> Blender.
+"""La chaîne Rocket League -> Blender en ligne de commande, sans ouvrir l'application.
 
-    python pipeline.py voitures [code ...]   extrait du jeu + construit les voitures (toutes, ou seulement les codes donnes), puis leur donne leurs roues
-    python pipeline.py roues                 (re)donne leurs roues propres aux voitures qui en ont (voitures sous licence...)
-    python pipeline.py decals [code ...]     extrait les decalcomanies des voitures (longue, facultative) et reconstruit les voitures concernees
-    python pipeline.py sockets               ecrit les points d'accroche antenne / topper dans les voitures deja construites
-    python pipeline.py verifier              audit des materiaux + test du rig sur toutes les voitures (rapports dans journaux\\)
-    python pipeline.py etat                  resume : combien de voitures, de roues, etc.
+    python pipeline.py voitures [--force] [code ...]     fabrique ces voitures (sans code : toutes) ; --force : même celles déjà faites
+    python pipeline.py decals [code ...]                 liste et vignettes des décalcomanies de ces voitures
+    python pipeline.py objets <catégorie> <code ...>     roues, toppers, antennes, bannieres ou bordures
+    python pipeline.py balles                            toutes les balles
+    python pipeline.py maps <code ...>                   ces maps (une à trois minutes chacune, Blender 5 ou plus)
+    python pipeline.py catalogue                         comme « Mettre à jour le catalogue » dans les Réglages
+    python pipeline.py etat                              ce qui est déjà fabriqué, dossier par dossier
 
-Les chemins viennent de config.json de l'application RL Porting (ou des valeurs par defaut ci-dessous).
-Voir LISEZ-MOI.md pour le detail de la chaine."""
-import json, os, subprocess, sys, time
+Les dossiers et les réglages sont ceux de l'application (config.json). Le détail de la chaîne est dans LISEZ-MOI.md."""
+import os, subprocess, sys, time
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import app
 
-ICI = os.path.dirname(os.path.abspath(__file__))
-APP = os.environ.get("RL_PORTING") or os.path.dirname(ICI)          # pipeline.py est dans <depot>\outils
-CFG = {}
-try:
-    CFG = json.load(open(os.path.join(APP, "config.json"), encoding="utf-8"))
-except Exception:
-    pass
-PY = CFG.get("python") or sys.executable
-BLENDER = CFG.get("blender") or r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"
-VOITURES = CFG.get("output") or os.path.join(APP, "Voitures")
-SCRIPTS = os.path.join(ICI, "scripts")
-JOURNAUX = os.path.join(ICI, "journaux")
+OBJETS = ("roues", "toppers", "antennes", "bannieres", "bordures")
 
 
-def lancer(cmd, sortie=None):
-    """lance une commande en affichant sa sortie ; renvoie le code de retour"""
-    print(">", " ".join('"%s"' % c if " " in c else c for c in cmd), flush=True)
-    if sortie:
-        os.makedirs(JOURNAUX, exist_ok=True)
-        with open(sortie, "w", encoding="utf-8") as f:
-            return subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
-    return subprocess.run(cmd).returncode
+def lancer(script, *args):
+    return subprocess.run([app.CFG["python"], "-I", app.sc(script), *args], env=app.env_outils()).returncode
 
 
-def blender(script, *args, sortie=None):
-    return lancer([BLENDER, "-b", "--factory-startup", "--python", os.path.join(SCRIPTS, script), "--"] + list(args), sortie)
-
-
-def cmd_voitures(codes):
-    lancer([PY, "-I", os.path.join(SCRIPTS, "lote.py"), VOITURES, "--apercu"] + codes)
-    cmd_roues()
-
-
-def cmd_roues():
-    lancer([PY, "-I", os.path.join(SCRIPTS, "roues_propres_lot.py")])
-
-
-def cmd_decals(codes):
-    lancer([PY, "-I", os.path.join(SCRIPTS, "lote_decals.py"), VOITURES] + codes)
-    cmd_roues()
-
-
-def cmd_sockets():
-    blender("sockets_voitures.py", VOITURES, os.path.join(ICI, "export_voitures"), sortie=os.path.join(JOURNAUX, "sockets.log"))
-
-
-def cmd_verifier():
-    audit = os.path.join(JOURNAUX, "audit.jsonl")
-    blender("verifier_voitures.py", VOITURES, audit, sortie=os.path.join(JOURNAUX, "audit.out"))
-    lignes = [json.loads(l) for l in open(audit, encoding="utf-8")] if os.path.exists(audit) else []
-    sains = [r for r in lignes if not r["pb"]]
-    print("\nMatieres : %d voitures, %d sans probleme" % (len(lignes), len(sains)))
-    for r in lignes:
-        if r["pb"]:
-            print("  -", r["voiture"], ":", "; ".join(r["pb"][:3]))
-    rig = os.path.join(JOURNAUX, "rig.out")
-    blender("verifier_rig.py", VOITURES, sortie=rig)
-    txt = open(rig, encoding="utf-8", errors="replace").read() if os.path.exists(rig) else ""
-    print("\nRig :", next((l for l in txt.splitlines() if l.startswith("BILAN")), "pas de bilan"))
-    for l in txt.splitlines():
-        if l.startswith("KO"):
-            print("  -", l[3:])
-
-
-def cmd_etat():
-    voitures = [d for d in os.listdir(VOITURES) if os.path.isfile(os.path.join(VOITURES, d, d + ".blend"))] if os.path.isdir(VOITURES) else []
-    racine = os.path.dirname(VOITURES)
-    roues = os.path.join(racine, "Roues")
-    flag = os.path.join(racine, "_roues_propres.json")
-    propres = len(json.load(open(flag, encoding="utf-8"))) if os.path.exists(flag) else 0
-    print("Voitures construites :", len(voitures))
-    print("Voitures avec leurs roues propres :", propres)
-    print("Jeux de roues extraits :", len(os.listdir(roues)) if os.path.isdir(roues) else 0)
-    print("Dossier des voitures :", VOITURES)
-
-
-def main():
-    a = sys.argv[1:]
-    cmd = a[0] if a else ""
-    t = time.time()
-    if cmd == "voitures": cmd_voitures(a[1:])
-    elif cmd == "roues": cmd_roues()
-    elif cmd == "decals": cmd_decals(a[1:])
-    elif cmd == "sockets": cmd_sockets()
-    elif cmd == "verifier": cmd_verifier()
-    elif cmd == "etat": cmd_etat()
-    else:
-        print(__doc__); return 1
-    print("\nTermine en %d s." % (time.time() - t))
+def etat():
+    for cle in app.PROFIL["bibliotheques"]:
+        d = app.CFG.get(cle) or ""; n = [x for x in os.listdir(d) if any(f.endswith(".blend") for f in os.listdir(os.path.join(d, x)))] if os.path.isdir(d) else []
+        if n: print("%5d  %s" % (len(n), d))
     return 0
 
 
-if __name__ == "__main__":
-    sys.exit(main())
+def main():
+    cmd, a = (sys.argv[1:2] or [""])[0], sys.argv[2:]; t = time.time()
+    if cmd == "voitures": rc = lancer("lote.py", app.CFG["output"], "--workers=%d" % app.nb_workers(), *a)
+    elif cmd == "decals": rc = lancer("lote_decals.py", app.CFG["output"], *a)
+    elif cmd == "objets" and a and a[0] in OBJETS and a[1:]: rc = lancer("extraire_objet.py", a[0], app.CFG[a[0]], *a[1:])
+    elif cmd == "balles": rc = lancer("lote_balles.py", app.CFG["balles"])
+    elif cmd == "maps" and a: rc = lancer("maps_jeu.py", app.CFG["maps"], *a)
+    elif cmd == "catalogue": rc = lancer("maj_tout.py")
+    elif cmd == "etat": rc = etat()
+    else: print(__doc__); return 1
+    print("\nTerminé en %d s." % (time.time() - t)); return rc
+
+
+if __name__ == "__main__": sys.exit(main())

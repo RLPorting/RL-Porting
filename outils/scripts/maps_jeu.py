@@ -6,10 +6,7 @@ ICI = os.path.dirname(os.path.abspath(__file__)); BASE = os.environ.get("RL_TOOL
 JEU = os.environ.get("RL_COOKED", r"C:\Program Files\Epic Games\rocketleague\TAGame\CookedPCConsole"); BLENDER = os.environ.get("RL_BLENDER", r"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")
 ZIP = os.path.join(ICI, "shaders_maps.zip"); COMMUNS = ("Startup", "TAGame", "Engine"); BAS = 0x40 if os.environ.get("RL_CALME") else 0x4000
 sys.path[:0] = [ICI, os.path.join(BASE, "pylibs")]
-
-
-try: sys.stdout.reconfigure(encoding="utf-8", errors="replace")                    # accents de la progression
-except Exception: pass
+import chaine
 
 
 class Souci(Exception): pass
@@ -18,31 +15,15 @@ class Souci(Exception): pass
 def etape(t): print("[etape] " + t, flush=True)
 
 
-def lier(a, b):
-    """fichiers de textures du jeu : lien (aucune place prise), sinon copie si le jeu est sur un autre disque"""
-    if os.path.exists(b):
-        if os.path.samefile(a, b) or (os.path.getsize(a) == os.path.getsize(b) and os.path.getmtime(b) >= os.path.getmtime(a) - 2): return      # le même, ou une copie plus récente que le jeu (faite aussi par les voitures)
-        os.remove(b)                                                              # le jeu a été mis à jour depuis
-    for f in (os.link, os.symlink):
-        try: f(a, b); return
-        except OSError: pass
-    if shutil.disk_usage(os.path.dirname(b)).free < os.path.getsize(a) + (2 << 30): raise Souci("pas assez de place sur le disque pour les textures du jeu")
-    print("copie de %s (%d Mo), une seule fois : le jeu est sur un autre disque" % (os.path.basename(a), os.path.getsize(a) >> 20), flush=True); shutil.copy2(a, b + ".part"); os.replace(b + ".part", b)
-
-
 def ouvrir(dec, noms):
     """paquets du jeu -> copies lisibles ; ceux déjà ouverts et à jour sont gardés"""
-    os.makedirs(dec, exist_ok=True); la = {f.lower(): f for f in os.listdir(JEU)}; faire = []
+    la = {f.lower(): f for f in os.listdir(JEU)}; P = []
     for n in noms:
         f = la.get(n.lower() + ".upk")
         if not f: raise Souci("%s.upk est introuvable dans le jeu : lance une mise à jour de Rocket League" % n)
-        a, b = os.path.join(JEU, f), os.path.join(dec, n + ".upk")
-        if not os.path.isfile(b) or os.path.getmtime(b) < os.path.getmtime(a): faire.append((f, b))
-    for f, b in faire:
-        r = subprocess.run([sys.executable, "-I", os.path.join(BASE, "scripts", "unpack_rl.py"), f], env=dict(os.environ, RL_OUT=dec, RL_COOKED=JEU, RL_TOOLS=BASE), capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=BAS)
-        if not os.path.isfile(b): raise Souci("%s n'a pas pu être ouvert (%s)" % (f, (r.stdout + r.stderr).strip().split("\n")[-1][:160]))
-    for f in la.values():
-        if f.lower().startswith("textures") and f.lower().endswith(".tfc"): lier(os.path.join(JEU, f), os.path.join(dec, f))
+        P.append(f)
+    for f, raison in chaine.ouvrir(dec, P, delai=1800, creationflags=BAS).items(): raise Souci("%s n'a pas pu être ouvert (%s)" % (f, raison))
+    if not chaine.lier_tfc(dec): raise Souci("pas assez de place sur le disque pour les textures du jeu")
 
 
 def separer(dec, paquets):
@@ -70,8 +51,7 @@ def umodel(dec, exp, paquet, noms, *options):
     """ces objets-là d'un paquet, par lots (une ligne de commande Windows est limitée) -> True si UModel est allé au bout"""
     bien = True
     for i in range(0, max(1, len(noms)), 300):                                        # liste vide = tout le paquet
-        try: bien &= subprocess.run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + dec, "-out=" + exp, "-export", "-noanim", *options, *["-obj=" + n for n in noms[i:i + 300]], paquet + ".upk"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BAS, timeout=900).returncode == 0
-        except subprocess.TimeoutExpired: bien = False
+        bien &= chaine.umodel(dec, exp, paquet + ".upk", "-noanim", *options, *["-obj=" + n for n in noms[i:i + 300]], delai=900, creationflags=BAS)
     return bien
 
 
@@ -89,7 +69,7 @@ def extraire(dec, exp, src):
                 if umodel(dec, exp, p, [] if p in src.get("complets", ()) else sorted(P[p])) and not absents(): break
             for o in absents(): umodel(dec, exp, p, [o])                          # il s'arrête toujours sur un nom : un par un
             if any(a["paquet"] == p for a in A):                                      # animaux : modèle à squelette et sa nage
-                m = sorted({a["modele"] for a in A}); umodel(dec, exp, p, m); subprocess.run([os.path.join(BASE, "umodel", "umodel_64.exe"), "-game=rocketleague", "-path=" + dec, "-out=" + exp, "-export", *["-obj=%s_Anims" % n for n in m], p + ".upk"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BAS, timeout=300)
+                m = sorted({a["modele"] for a in A}); umodel(dec, exp, p, m); chaine.umodel(dec, exp, p + ".upk", *["-obj=%s_Anims" % n for n in m], creationflags=BAS)
             if p in src["lumieres"]:
                 umodel(dec, exp, p, src["lumieres"][p], "-notgacomp") or umodel(dec, exp, p, src["lumieres"][p], "-notgacomp")
                 for n in src["lumieres"][p]:
@@ -140,7 +120,7 @@ def images_officielles(dossier):
     os.makedirs(dossier, exist_ok=True); la = {f.lower(): f for f in os.listdir(JEU)}; L = [(c, la[c.lower() + "_mapimage_sf.upk"]) for c in L if not os.path.isfile(os.path.join(dossier, c + ".jpg")) and c.lower() + "_mapimage_sf.upk" in la]; T = os.path.join(BASE, "decrypte_maps", "images"); n = 0
     if not L: return 0
     try:
-        subprocess.run([sys.executable, "-I", os.path.join(BASE, "scripts", "unpack_rl.py"), *[f for _, f in L]], env=dict(os.environ, RL_OUT=T, RL_COOKED=JEU, RL_TOOLS=BASE), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=BAS)
+        chaine.ouvrir(T, [f for _, f in L], creationflags=BAS)
         for c, f in L:
             try:
                 b = open(os.path.join(T, f), "rb").read()
@@ -172,10 +152,9 @@ def menage(dec, travail):
 
 def fabriquer(maps, code):
     t0 = time.time(); dec = os.path.join(BASE, "decrypte_commun"); boite = os.path.join(BASE, "decrypte_maps"); travail = os.path.join(boite, "travail"); W = os.path.join(travail, code); so = os.path.join(boite, code + ".blend")
-    from preparer_commun import Seul
     try:
         pret()
-        with Seul():                                                              # les voitures ouvrent les mêmes paquets : chacun son tour
+        with chaine.Seul("commun"):                                               # les voitures ouvrent les mêmes paquets : chacun son tour
             menage(dec, travail)
             try:
                 F, src, manque = preparer(code, W, dec)
@@ -201,9 +180,8 @@ def fabriquer(maps, code):
 
 def ranger():
     """après une tâche arrêtée ou ratée : plus rien des maps dans les dossiers de travail"""
-    from preparer_commun import Seul
     boite = os.path.join(BASE, "decrypte_maps")
-    with Seul(): menage(os.path.join(BASE, "decrypte_commun"), os.path.join(boite, "travail"))
+    with chaine.Seul("commun"): menage(os.path.join(BASE, "decrypte_commun"), os.path.join(boite, "travail"))
     for f in os.listdir(boite) if os.path.isdir(boite) else ():
         if f.lower().endswith((".blend", ".blend@")): os.remove(os.path.join(boite, f))
 
