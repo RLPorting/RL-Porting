@@ -1330,6 +1330,34 @@ def separer_feux(arm, siens):
     return fait
 
 
+def _porter_feux(o, arm):
+    """la voiture porte elle-même son Frein et son Boost ; sa matière les lit par un nœud Attribut"""
+    for k in ("Frein", "Boost"):
+        n = "RL " + k; o[n] = 0.0; o.driver_remove('["%s"]' % n); d = o.driver_add('["%s"]' % n).driver; d.type = "SCRIPTED"
+        x = d.variables.new(); x.name = "x"; x.targets[0].id = arm; x.targets[0].data_path = 'pose.bones["C_Racine"]["%s"]' % k; d.expression = "x"
+
+
+def feux_legers(arm, siens):
+    """Feux et boost reliés au rig DANS la matière : Blender recalculait toute la matière à chaque image (2026-12-30, 9 ms par voiture).
+    Ils passent par la voiture elle-même (_porter_feux). À appeler après separer_feux. -> nombre de réglages déplacés"""
+    fait = 0; groupes = set()
+    for m in {x.material for o in siens for x in o.material_slots if x.material and x.material.node_tree}:
+        for g in {m.node_tree} | {n.node_tree for n in m.node_tree.nodes if n.type == "GROUP" and n.node_tree}:
+            for k in ("Frein", "Boost"):
+                v = g.nodes.get(k + " (rig)")
+                if v is None: continue
+                if v.type == "VALUE":
+                    a = g.nodes.new("ShaderNodeAttribute"); a.attribute_type = "OBJECT"; a.attribute_name = "RL " + k; a.location = v.location; a.label = v.label
+                    v.outputs[0].driver_remove("default_value")
+                    for c in [l.to_socket for l in v.outputs[0].links]: g.links.new(a.outputs["Fac"], c)
+                    nom = v.name; g.nodes.remove(v); a.name = nom; fait += 1
+                groupes.add(g)
+            if g in groupes and g.animation_data and not g.animation_data.drivers and not g.animation_data.action: g.animation_data_clear()
+    for o in siens:
+        if any(x.material and x.material.node_tree and (x.material.node_tree in groupes or any(n.type == "GROUP" and n.node_tree in groupes for n in x.material.node_tree.nodes)) for x in o.material_slots): _porter_feux(o, arm)
+    return fait
+
+
 class VOITURE_OT_manette(bpy.types.Operator):
     bl_idname = "voiture.manette"
     bl_label = "Conduire"
@@ -1472,7 +1500,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
             return o is not None
         self._reparer()
         siens = self.siens = [o for o in bpy.data.objects if o.type == "MESH" and a_elle(o)]
-        try: separer_feux(self.arm, siens)
+        try: separer_feux(self.arm, siens); feux_legers(self.arm, siens)
         except Exception as e: print("Conduite : feux non séparés :", e)
         self.feux = []                                                # liens rig -> matières : coupés pendant la conduite (Blender recalculait toute la matière à chaque image)
         for m in {x.material for o in siens for x in o.material_slots if x.material and x.material.node_tree}:
@@ -1550,6 +1578,7 @@ class VOITURE_OT_manette(bpy.types.Operator):
                 entier, me = me, morceau(me, groupe, False)
                 bpy.data.meshes.remove(entier)
             d = bpy.data.objects.new(o.name + " (conduite)", me); d["conduite_provisoire"] = o.name
+            if "RL Boost" in o: _porter_feux(d, self.arm)
             for c in o.users_collection:
                 c.objects.link(d)
             for i, x in enumerate(o.material_slots):
@@ -2782,7 +2811,7 @@ class VOITURE_OT_balle(bpy.types.Operator):
             if s: s.inputs["Base Color"].default_value = c; s.inputs["Roughness"].default_value = 0.45
             me.materials.append(m)
         o = bpy.data.objects.new("Balle", me); context.scene.collection.objects.link(o); arm = armature()
-        if arm: o.location = arm.matrix_world @ arm.pose.bones["C_Racine"].matrix.translation
+        if arm and "C_Racine" in arm.pose.bones: o.location = arm.matrix_world @ arm.pose.bones["C_Racine"].matrix.translation
         context.scene.voiture_balle = o
         return {"FINISHED"}
 
@@ -3511,6 +3540,8 @@ def monter_sur_jeu(coll, jeu):
                     if t.id == jeu and t.data_path.strip('[]"') in ("Lumières animées", "Frein", "Boost"):
                         nom = t.data_path.strip('[]"'); t.id = arm; t.data_path = 'pose.bones["C_Racine"]["%s"]' % nom
                 fc.driver.is_valid = True
+    try: feux_legers(arm, corps)
+    except Exception as e: print("Feux non allégés :", e)
     for k in ("Braquage", "Rotation roues", "Suspension FL", "Suspension FR", "Suspension BL", "Suspension BR", "Roues au sol", "Lumières animées", "Frein", "Boost"):
         if k in jeu: del jeu[k]
     jeu.hide_set(False); jeu.hide_select = False             # squelette du jeu accessible (sa demande du 2026-11-24) : les os pilotés suivent les formes,

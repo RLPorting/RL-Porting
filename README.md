@@ -18,7 +18,7 @@ et enregistrer moteurs, hymnes, boosts et autres sons du jeu.
 
 ## Installation (2 minutes)
 
-1. Télécharge **`RL-Porting-beta-win64.zip`** dans l'onglet **Releases** de cette page, et dézippe-le où tu veux.
+1. Télécharge **`RL-Porting-win64.zip`** dans l'onglet **Releases** de cette page, et dézippe-le où tu veux.
 2. Double-clique sur **RL Porting.exe**. Rien d'autre à installer : l'application contient tout ce qu'il lui faut.
 3. Ouvre **Réglages** et suis les voyants :
    - **Rocket League** et **Blender** (4.2 ou plus) sont trouvés tout seuls ;
@@ -27,6 +27,7 @@ et enregistrer moteurs, hymnes, boosts et autres sons du jeu.
 4. Toujours dans Réglages : **Mettre à jour le catalogue**. C'est long la première fois (de quelques minutes à un peu plus d'une heure), puis c'est fait.
 
 Il faut une connexion internet au premier lancement (liste des clés de la communauté et noms des objets).
+À chaque lancement, l'application regarde sur cette page s'il existe une version plus récente et te le dit ; elle n'envoie rien sur toi et ne télécharge rien toute seule.
 
 ## Utilisation
 
@@ -51,6 +52,8 @@ Après l'envoi, clique sur la voiture et ouvre le panneau **Voiture** (touche `N
 - **Conduite** : bouton **Conduire** pour piloter la voiture à la manette ou aux flèches du clavier, avec quatre modes (Arcade, Rocket League, Drift, Tournage), et *Enregistrer en animation* pour en garder les images clés.
   En mode Rocket League : sauts, flips, boost en l'air, murs, plafond et **balle** ; dans les maps de l'application, la voiture reste dans l'arène.
   Avec une courbe dans **Suivre**, la voiture reste sur la route : il ne reste que les gaz et le frein.
+- **Replay** : une caméra BakkesMod, un enregistrement Cinematics Buddy ou un replay de match (`.replay`) devient une scène animée, avec la caméra, la balle et les voitures. Plusieurs fichiers se posent à la suite.
+- **Coup d'envoi** : la balle au centre et tes voitures aux places de départ de la map, en un clic.
 - **Studio photo** : trois studios prêts à rendre autour de ta voiture, en un clic.
 - **Rig** : braquage, rotation des roues, roulis, tangage, suspension, capteurs de sol.
 
@@ -58,7 +61,7 @@ Après l'envoi, clique sur la voiture et ouvre le panneau **Voiture** (touche `N
 
 *Conduite en direct dans la vue de Blender, avec la fumée et les traces de pneus (circuit non fourni).*
 
-## Bêta : signaler un problème
+## Signaler un problème
 
 Ouvre une *Issue* sur cette page avec : la voiture ou l'objet concerné, ce que tu as fait et ce que tu attendais.
 Si quelque chose a échoué, ajoute la fin du fichier `erreurs.log` : appuie sur `Windows + R`, colle `%LOCALAPPDATA%\RL Porting`, valide, et ouvre-le. Il ne contient aucun nom d'utilisateur.

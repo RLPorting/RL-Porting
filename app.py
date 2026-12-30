@@ -1394,6 +1394,27 @@ def reglage_ok(cle, v):
     if cle == "cooked" and not os.path.isdir(v): return "Dossier de Rocket League introuvable"
     if v.startswith(("\\\\", "//")): return "Chemin réseau refusé"
 
+# Alerte de nouvelle version (2026-12-30) : au lancement, en tâche de fond, on lit la dernière version publiée sur GitHub. Aucune donnée envoyée ; hors ligne ou au
+# moindre doute, rien ne s'affiche. Le numéro vient du tag (v1.0, v1.0.1) : à changer ici ET dans le tag à chaque sortie.
+VERSION = "1.0"
+MAJ_API = "https://api.github.com/repos/RLPorting/RL-Porting/releases?per_page=1"
+MAJ_PAGE = "https://github.com/RLPorting/RL-Porting/"
+MAJ = {}                         # {"version": "1.0.1", "url": page de la version} s'il y a plus récent que VERSION
+def numero_version(t):
+    """« v1.0.1 » -> (1, 0, 1), « v1.0 » -> (1,) ; None si ce n'est pas un numéro simple (bêta)"""
+    if not isinstance(t, str) or not re.fullmatch(r"v?[0-9]{1,4}(\.[0-9]{1,4}){0,3}", t): return None
+    n = [int(x) for x in t.lstrip("v").split(".")]
+    while len(n) > 1 and not n[-1]: n.pop()
+    return tuple(n)
+def chercher_maj():
+    try:
+        import urllib.request
+        with urllib.request.urlopen(urllib.request.Request(MAJ_API, headers={"User-Agent": "RL-Porting", "Accept": "application/vnd.github+json"}), timeout=6) as r: L = json.loads(r.read(1 << 20))
+        v = L[0]; n = numero_version(v["tag_name"]); url = v["html_url"]
+        if v.get("draft") or v.get("prerelease") or not n or n <= numero_version(VERSION) or not url.startswith(MAJ_PAGE): return
+        MAJ.update(version=v["tag_name"].lstrip("v"), url=url)
+    except Exception: pass
+
 class H(BaseHTTPRequestHandler):
     # 2026-12-22 : connexions gardées ouvertes (HTTP/1.1) et réponses envoyées d'un bloc ; avant, chaque image ouvrait et fermait la sienne
     protocol_version = "HTTP/1.1"; disable_nagle_algorithm = True; wbufsize = 1 << 16; timeout = 60
@@ -1464,6 +1485,7 @@ class H(BaseHTTPRequestHandler):
             etat_ = ({"cfg": CFG, "umodel_inconnu": UMODEL_INCONNU[0], "jeu_ok": os.path.isdir(CFG["cooked"]), "blender_ok": os.path.isfile(CFG["blender"]), "blender_v": list(version_exe(CFG["blender"])), "outils_ok": os.path.isfile(sc("lote.py")), "umodel_ok": installer_umodel(),
                                "miniatures_ok": os.path.isfile(os.path.join(CFG["miniatures"], "Index des voitures.csv")),
                                "pont_ok": bool(pg and pg.get("ok")), "pont_info": (pg or {}).get("fichier", "")})
+            etat_["version"] = VERSION; etat_["maj"] = MAJ.get("version", "")
             etat_["style"] = style_pret()                                     # [style]
             etat_["maps"] = len(maps_connues())                               # [maps] la page montre l'onglet s'il y en a
             return self._json(etat_)
@@ -1516,6 +1538,9 @@ class H(BaseHTTPRequestHandler):
             finally: ENVOI.release()
         return self._action(body)
     def _action(self, body):
+        if self.path == "/api/maj_page":                                  # l'adresse vient du serveur (déjà vérifiée), jamais de la page
+            if not MAJ.get("url"): return self._json({"ok": False, "erreur": "aucune nouvelle version"})
+            return self._json({"ok": bool(webbrowser.open(MAJ["url"]))})
         if self.path == "/api/config":
             neufs = {k: body[k].strip().strip('"') for k in ("tools", "cooked", "blender", "python") if isinstance(body.get(k), str) and body[k].strip()}
             for k, v in neufs.items():
@@ -1695,6 +1720,7 @@ def main():
     ecrire_autorisation_pont()
     threading.Thread(target=prechauffer, daemon=True).start()
     threading.Thread(target=_veille_pont, daemon=True).start()
+    threading.Thread(target=chercher_maj, daemon=True).start()
     port, srv = 8765, None
     while srv is None:
         try: srv = Srv(("127.0.0.1", port), H)

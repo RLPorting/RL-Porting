@@ -49,6 +49,11 @@ try:                                         # panneau N > Voiture > Studio phot
 except Exception as _e:
     studio_photo = None
     print("RL Porting Bridge : studio photo indisponible (%s)" % _e)
+try:                                         # panneau N > Voiture > Replay (fichier voisin rl_porting_camera.py, copié avec l'addon, 2026-12-29)
+    import rl_porting_camera as replay
+except Exception as _e:
+    replay = None
+    print("RL Porting Bridge : replay indisponible (%s)" % _e)
 try:
     _RIG_DATE = [os.path.getmtime(rig_voiture.__file__)]      # date du fichier au moment du chargement
 except Exception:
@@ -940,6 +945,11 @@ def register():
             studio_photo.register(sys.modules[__name__])
         except Exception as e:
             print("RL Porting Bridge : studio photo non enregistré (%s)" % e)
+    if replay is not None:                   # avant la conduite (long panneau) : il s'affiche au-dessus
+        try:
+            replay.register()
+        except Exception as e:
+            print("RL Porting Bridge : panneau Replay non enregistré (%s)" % e)
     if rig_voiture is not None:
         try:
             rig_voiture.register()           # panneau N > Voiture + capteurs de sol
@@ -949,6 +959,11 @@ def register():
 
 def unregister():
     _arreter()
+    if replay is not None:
+        try:
+            replay.unregister()
+        except Exception:
+            pass
     if studio_photo is not None:
         try:
             studio_photo.unregister()
